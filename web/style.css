@@ -253,7 +253,7 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 /* Takımlar: şampiyon listesine yer kalsın diye üst sınırlı, aşarsa kendi içinde kayar */
 .cs-teams { flex: none; max-height: 32dvh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); }
 .col { display: flex; flex-direction: column; background: var(--bg); }
-.trow { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 3px 10px; border-bottom: 1px solid #1C1E22; flex-wrap: wrap; }
+.trow { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 3px 10px; border-bottom: 1px solid #1C1E22; }
 .trow.me { background: var(--panel-hi); box-shadow: inset 3px 0 0 var(--gold); }
 .trow.acting { background: #13203A; }
 .col.theirs .trow { flex-direction: row-reverse; text-align: right; }
@@ -272,10 +272,13 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .tinfo .st { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tinfo .st.act { color: var(--gold-hi); }
 .col.theirs .tinfo .st.act { color: var(--copper-hi); }
-.swaps { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 0 3px 44px; }
-.swap-btn { padding: 2px 7px; font-size: 10px; background: var(--bg); border: 1px solid var(--edge); color: var(--gold-soft); }
+.swap-btn { flex: none; width: 32px; height: 32px; padding: 0; font-size: 16px; line-height: 1; background: var(--bg); border: 1px solid var(--edge); color: var(--gold-soft); white-space: nowrap; }
+.swap-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; text-align: left; background: var(--panel-2); border: 1px solid var(--edge); }
+.swap-opt b { font-weight: 600; color: var(--gold-soft); }
+.swap-opt.sent { border-color: var(--gold); }
+.swap-opt.sent b { color: var(--gold-hi); }
 .cs-list { min-height: 230px; }
-.swap-btn.sent { color: var(--gold-hi); border-color: var(--gold); }
+.swap-btn.sent { color: var(--gold-ink); background: var(--gold-btn); border-color: var(--gold-hi); }
 .requests { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; flex: none; background: var(--bg-2); }
 .req.compact { flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; }
 .req-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
@@ -487,10 +490,12 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .perk-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .perk-row img { width: 26px; height: 26px; border-radius: 50%; background: var(--bg); }
 .rec-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
-.rec .rec-spells { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line-2); text-align: left; font-weight: 500; }
-.rec-spells .tag { margin-left: auto; }
-.rec-spell { display: flex; align-items: center; gap: 5px; font-size: 13px; }
-.rec-spell img { width: 22px; height: 22px; }
+.rec-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.rec-spells { display: flex; gap: 4px; }
+.rec-spells img, .rec-spell-missing { width: 22px; height: 22px; border: 1px solid var(--edge); }
+.rec-spell-missing { display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+.rec-actions .ghost { height: 44px; }
+.rec-actions .primary { height: 44px; }
 .page-wrap { display: flex; gap: 6px; }
 .page-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 12px 8px 8px; background: var(--panel-2); border: 1px solid var(--edge); }
 .page-row img { width: 34px; height: 34px; border-radius: 50%; background: var(--bg); }
