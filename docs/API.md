@@ -9,27 +9,36 @@ Her `/api/*` isteği erişim kodunu taşır:
 - Başlık: `X-Key: <kod>` (tercih edilen), veya
 - Sorgu: `?k=<kod>` (görseller `<img>` ile yüklendiği için `/icon` ve `/asset`'te gerekli)
 
-Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı"}`.
-İstemci kapalı → `503 {"message": "League istemcisi bulunamadı"}`.
+Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı", "code": "BAD_KEY"}`.
+İstemci kapalı → `503 {"message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"}`.
+
+## Dil desteği
+
+Sunucunun ürettiği metinler (hatalar, mod grupları, analiz etiketleri, otomatik mod
+kayıtları…) Türkçedir ve geriye dönük uyumluluk için **aynen kalır**. Her birinin yanında
+dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu kendi diline
+çevirir, tanımadığı kodda Türkçe metne düşer. İstemciden (LCU) gelen adlar (sıra adları,
+şampiyon, büyü, rün, kostüm adları) zaten istemcinin dilindedir, kod taşımaz.
+`/api/state` → `locale` istemcinin dilini verir (ör. `"tr_TR"`). Kod tablosu: [Kodlar](#kodlar).
 
 ## Okuma uçları (GET)
 
 | Uç | Dönen |
 |---|---|
 | `/api/state` | Uygulamanın tüm ekranını belirleyen anlık durum (aşağıda). Saniyede bir sorgulanır. |
-| `/api/queues` | Oynanabilir modlar: `[{id?, custom?, name, group}]`. `custom` varsa (`sr`, `aram`, `practice`) `create_custom` ile kurulur. |
+| `/api/queues` | Oynanabilir modlar: `[{id?, custom?, name, nameCode?, group, groupCode}]`. `custom` varsa (`sr`, `aram`, `practice`) `create_custom` ile kurulur; bunlarda `nameCode` var (sunucu adı). `groupCode`: `ranked normal aram arena bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (isme göre sıralı). |
 | `/api/spells` | Şu anki modda seçilebilir büyüler: `[{id, name, icon}]` (`icon` → `/asset`). |
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (şampiyon seçiminde). |
 | `/api/rune-tree` | Rün düzenleyici için ağaçlar: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Kilitli şampiyonun açık kostümleri: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. |
+| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`. |
 | `/api/friends` | Arkadaşlar (çevrimiçiler önce). |
-| `/api/conversations` | Sohbetler (grup sohbetleri önce). |
-| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from}]`. `system` = ortada gösterilecek bildirim. |
+| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, unread, last}]`. `nameCode` sadece grup sohbetlerinde. |
+| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, notice}]`. `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
 | `/api/recent-players` | Son oynanan oyuncular (davet için). |
 | `/api/bots` | Özel oyunda eklenebilir botlar `[{id, difficulties}]`. |
-| `/api/autopilot` | `{settings, events, pages}`. |
+| `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
 | `/icon/<championId>` | Şampiyon simgesi (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | İstemcinin oyun görselleri (büyü, rün, profil simgesi, kostüm). Sadece bu önek kabul edilir. |
 
@@ -40,13 +49,17 @@ Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı"}`.
   "connected": true,                 // false ise diğer alanlar yok
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
-  "webVersion": "…",                 // web arayüzü dosya sürümü (web istemcisi kendini yeniler)
+  "webVersion": "…",                 // web arayüzü dosya sürümü (web/ ve alt klasörleri; web istemcisi kendini yeniler)
+  "locale": "tr_TR",                 // istemcinin dili (/riotclient/region-locale), bilinmiyorsa null
   "summoner": {"name": "…", "tag": "EUW"},
-  "social": {"unread": 0, "invites": [{"id", "from", "fromId", "queue"}]},
-  "autopilot": {"enabled": false, "last": {"time", "text"} | null},
+  "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
+                                       "queue", "queueNameCode", "queueNameParams"}]},
+  "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
 
   "lobby": {                         // Lobby/Matchmaking/ReadyCheck'te
     "queueId": 420, "queueName": "Ranked Solo/Duo", "isCustom": false,
+    "queueNameCode": null,           // ad sunucuda üretildiyse kod (ör. "custom_sr"), istemci adıysa null
+    "queueNameParams": null,         // queue_unknown için {"id": 1234}
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobi sohbet odası (sohbet id'si bununla başlar)
@@ -70,7 +83,7 @@ Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı"}`.
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
     "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24,
-    "side": "blue"|"red", "queueName": "…"
+    "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
 }
@@ -82,7 +95,16 @@ Swap `state`: `AVAILABLE | SENT | RECEIVED | INVALID | BUSY`.
 ## Komutlar (POST `/api/action`)
 
 Gövde: `{"type": "<komut>", ...}`. Yanıt her zaman 200:
-`{"ok": bool, "status": <istemci kodu>, "message": <istemci mesajı | null>, "spells": <not>}`.
+
+```jsonc
+{"ok": bool, "status": <istemci kodu>, "message": <mesaj | null>, "spells": <not | null>,
+ "code": <sunucu hata kodu | null>,   // sadece mesajı sunucu ürettiyse; LCU mesajlarında null
+ "params": {...},                     // varsa (ör. UNKNOWN_COMMAND → {"type"})
+ "spellsCode": <büyü notu kodu | null>, "spellsParams": {...}}  // apply_runes + withSpells
+```
+
+İstek çözülemezse `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`,
+istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
 
 | type | Alanlar | Açıklama |
 |---|---|---|
@@ -97,7 +119,7 @@ Gövde: `{"type": "<komut>", ...}`. Yanıt her zaman 200:
 | `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok) |
 | `spells` | `spell1`, `spell2` | |
 | `rune_page` | `pageId` | Aktif sayfa |
-| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Önerilen rün; boş sayfa yoksa `message: "need_overwrite"` (409) |
+| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Önerilen rün; boş sayfa yoksa `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
 | `save_page` | `pageId` (`"new"` olabilir), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rün düzenleyici |
 | `skin` | `skinId` | Kostüm/renk |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Değişim |
@@ -112,3 +134,133 @@ Gövde: `{"type": "<komut>", ...}`. Yanıt her zaman 200:
 
 Bot zorlukları: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
 Sık hata kodları: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
+
+## Kodlar
+
+### Hata kodları (`code`)
+
+Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
+
+| Kod | Türkçe mesaj | params |
+|---|---|---|
+| `BAD_KEY` | Erişim kodu hatalı | |
+| `CLIENT_NOT_FOUND` | League istemcisi bulunamadı | |
+| `BAD_REQUEST` | Hatalı istek | |
+| `NOT_FOUND` | Bulunamadı | |
+| `NO_CONVERSATION` | Sohbet seçilmedi | |
+| `INVALID_PATH` | Geçersiz yol | |
+| `ASSET_NOT_FOUND` | Görsel yok | |
+| `ICON_NOT_FOUND` | Simge yok | |
+| `UNKNOWN_COMMAND` | Bilinmeyen komut: … | `type` |
+| `UNKNOWN_CUSTOM_MODE` | Bilinmeyen özel mod | |
+| `INVALID_POSITION` | Geçersiz rol | |
+| `SPELLS_NOT_ALLOWED` | Bu büyüler bu modda seçilemez | |
+| `INVALID_OP` | Geçersiz işlem | |
+| `INVALID_SWAP` | Geçersiz değişim isteği | |
+| `RUNES_INVALID` | Rün seçimi eksik veya kurallara aykırı | |
+| `CANNOT_ADD_PAGE` | Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet | |
+| `PAGE_NOT_EDITABLE` | Bu sayfa düzenlenemiyor | |
+| `PICK_CHAMPION_FIRST` | Önce bir şampiyon seç | |
+| `RECOMMENDATION_NOT_FOUND` | Öneri bulunamadı | |
+| `NEED_OVERWRITE` | `need_overwrite` (409; uygulama sayfa sormalı) | |
+| `SKIN_NOT_SELECTABLE` | Bu kostüm seçilemiyor | |
+| `EMPTY_MESSAGE` | Boş mesaj gönderilemez | |
+| `MESSAGE_TOO_LONG` | Mesaj çok uzun | `max` |
+| `AUTOPILOT_INVALID_RUNES` | Geçersiz rün seçimi | |
+| `AUTOPILOT_NEED_TWO_SPELLS` | İki büyü seçmelisin | |
+
+`code` null ise `message` istemcinin (LCU) kendi mesajıdır; sık görülenler:
+`GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`, `LOBBY_NOT_FOUND`,
+`INVALID_PARTY_SIZE`, `QUEUE_NOT_ENABLED`, `SUMMONER_NOT_FOUND`, `INVITE_FAILED`.
+
+### Büyü notu (`spellsCode`)
+
+| Kod | Anlamı | params |
+|---|---|---|
+| `SPELLS_NO_DATA` | Öneride büyü bilgisi yok | |
+| `SPELLS_NOT_IN_MODE` | Önerilen büyüler bu modda seçilemiyor | `spell1`, `spell2` |
+| `SPELLS_REJECTED` | İstemci kabul etmedi | `detail` |
+
+### Mod grupları (`groupCode`)
+
+`ranked` Dereceli · `normal` Normal · `aram` ARAM · `arena` Arena ve etkinlik ·
+`bots` Yapay zekaya karşı · `custom` Özel oyun ve antrenman
+
+### Sunucu mod adları (`nameCode` / `queueNameCode`)
+
+| Kod | Türkçe ad | İstemci sıra no. |
+|---|---|---|
+| `custom_sr` | Sihirdar Vadisi — özel oyun | 3100 |
+| `custom_draft` | Sihirdar Vadisi — özel oyun (seçmeli) | 3110 |
+| `custom_all_random` | Sihirdar Vadisi — özel oyun (tamamen rastgele) | 3120 |
+| `custom_tournament` | Sihirdar Vadisi — özel oyun (turnuva seçmeli) | 3130 |
+| `practice` | Antrenman aracı | 3140 |
+| `custom_aram` | ARAM — özel oyun | 3200 |
+| `custom_aram_draft` | ARAM — özel oyun (seçmeli) | 3210 |
+| `custom_aram_all_random` | ARAM — özel oyun (tamamen rastgele) | 3220 |
+| `custom_aram_tournament` | ARAM — özel oyun (turnuva seçmeli) | 3230 |
+| `custom_aram_mayhem` | ARAM: Mayhem — özel oyun | 3270 |
+| `custom` | Özel oyun (bilinmeyen özel oyun) | |
+| `queue_unknown` | Mod {id} (`params: {"id"}`) | |
+
+Tabloda olmayan sıra numaraları için önce istemcinin kendi (yerelleştirilmiş) adı kullanılır.
+
+### Lig sırası (`rank.queueCode`)
+
+`solo` (Tek/Çift) · `flex` (Esnek)
+
+### Analiz etiketleri (`tags[].code`)
+
+| Kod | Türkçe | kind | params |
+|---|---|---|---|
+| `new_on_champ` | Bu şampiyonda yeni | bad | |
+| `main_champ` | Ana şampiyonu | good | |
+| `champ_expert` | Şampiyon uzmanı | good | |
+| `champ_long_break` | Bu şampiyonu uzun süredir oynamıyor | info | |
+| `win_streak` | {n} galibiyet serisi | good | `n` |
+| `loss_streak` | {n} mağlubiyet serisi | bad | `n` |
+| `in_form` | Formda | good | |
+| `out_of_form` | Formsuz | bad | |
+| `good_on_champ` | Bu şampiyonda başarılı | good | |
+| `no_recent_games` | Son maç bilgisi yok | info | |
+
+### Sohbet
+
+Grup sohbeti `nameCode`: `champ_select` · `lobby` · `post_game` · `club` · `group`.
+
+Bildirim `notice.code` (`name` = ilgili oyuncu, yoksa boş):
+
+| Kod | Türkçe |
+|---|---|
+| `you_party_owner` | Artık lobi liderisin. |
+| `party_owner` | {name} artık lobi lideri. |
+| `joined_lobby` | {name} lobiye katıldı. |
+| `left_lobby` | {name} lobiden ayrıldı. |
+| `kicked_lobby` | {name} lobiden atıldı. |
+| `joined_room` / `you_joined_room` | {name} katıldı / Sen katıldın |
+| `left_room` / `you_left_room` | {name} ayrıldı / Sen ayrıldın |
+
+Davet: `fromCode: "unknown_friend"` → ad bulunamadı ("Bir arkadaşın").
+
+### Otomatik mod kayıtları (`events[].code`, `autopilot.last.code`)
+
+| Kod | Türkçe | params |
+|---|---|---|
+| `autopilot_enabled` | Otomatik mod açıldı | |
+| `settings_saved` | Ayarlar kaydedildi | |
+| `match_accepted` | Maç kabul edildi | |
+| `match_accept_failed` | Maç kabul edilemedi ({status}) | `status` |
+| `spells_set` | Büyüler ayarlandı | |
+| `spells_failed` | Büyüler ayarlanamadı: … | `reason` (büyü notu kodu) + o kodun params'ı |
+| `champ_hovered` | {champion} gösterildi | `championId`, `champion` |
+| `champ_banned` / `champ_ban_failed` | {champion} yasaklandı / yasaklanamadı ({status}) | `championId`, `champion`, `status`? |
+| `champ_locked` / `champ_lock_failed` | {champion} kilitlendi / kilitlenemedi ({status}) | `championId`, `champion`, `status`? |
+| `no_champion_left` | Uygun şampiyon kalmadı, yasak/seçim sana kaldı | `kind`: `ban`/`pick` |
+| `runes_applied` | Önerilen rünler uygulandı | |
+| `runes_failed` | Rünler uygulanamadı ({status}) | `status` |
+| `runes_need_page` | Önerilen rünler için boş sayfa yok; … | |
+| `rune_page_set` | Rün sayfası seçildi | |
+| `rune_page_failed` | Rün sayfası seçilemedi ({status}) | `status` |
+| `error` | Hata: … | `error` |
+
+`champion` istemci dilindeki addır; çeviride `championId` ile kendi şampiyon listenizden ad alın.
