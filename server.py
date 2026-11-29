@@ -1,0 +1,1865 @@
+#!/usr/bin/env python3
+"""
+LoL Kumanda — prototip sunucu.
+
+Bu program:
+  1. Bilgisayarda açık olan League istemcisini bulur (port + geçici şifre).
+  2. Telefona web arayüzünü sunar.
+  3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
+
+Sadece Python'un yerleşik kütüphanelerini kullanır. Çalıştırmak için:
+    python3 server.py
+"""
+
+import base64
+import json
+import os
+import re
+import secrets
+import socket
+import ssl
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = os.path.join(HERE, "web")
+KEY_FILE = os.path.join(HERE, ".kumanda_key")
+PORT = int(os.environ.get("PORT", "8765"))
+
+# Windows'ta varsayılan lockfile yeri (ps komutu olmadığında yedek yol)
+LOCKFILE_FALLBACKS = [
+    r"C:\Riot Games\League of Legends\lockfile",
+    "/Applications/League of Legends.app/Contents/LoL/lockfile",
+]
+
+# Sıra listesinde öne çıkarılacak modlar (gerisi alfabetik gelir)
+QUEUE_ORDER = [420, 440, 400, 490, 480, 450, 1700, 900]
+
+
+# ---------------------------------------------------------------------------
+# Erişim kodu: telefon bu kodu bilmeden komut gönderemez.
+# ---------------------------------------------------------------------------
+def load_access_key():
+    if os.path.exists(KEY_FILE):
+        with open(KEY_FILE) as f:
+            key = f.read().strip()
+            if key:
+                return key
+    key = secrets.token_urlsafe(6)
+    with open(KEY_FILE, "w") as f:
+        f.write(key)
+    os.chmod(KEY_FILE, 0o600)
+    return key
+
+
+ACCESS_KEY = load_access_key()
+
+
+# ---------------------------------------------------------------------------
+# League istemcisiyle konuşan kısım
+# ---------------------------------------------------------------------------
+class LCUOffline(Exception):
+    """İstemci kapalı veya bulunamadı."""
+
+
+def _json(raw):
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+class LCU:
+    def __init__(self):
+        self.port = None
+        self.auth = None
+        # İstemci kendi imzaladığı sertifikayı kullanıyor, doğrulamayı kapatıyoruz.
+        # Sadece 127.0.0.1'e bağlandığımız için bu güvenli.
+        self.ctx = ssl.create_default_context()
+        self.ctx.check_hostname = False
+        self.ctx.verify_mode = ssl.CERT_NONE
+
+    def discover(self):
+        """Çalışan istemcinin komut satırından port ve şifreyi bulur."""
+        try:
+            out = subprocess.run(
+                ["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=5
+            ).stdout
+        except Exception:
+            out = ""
+        for line in out.splitlines():
+            if "LeagueClientUx" in line and "--app-port=" in line:
+                port = re.search(r"--app-port=(\d+)", line)
+                token = re.search(r"--remoting-auth-token=([\w-]+)", line)
+                if port and token:
+                    return int(port.group(1)), token.group(1)
+        # Yedek: lockfile  (ad:pid:port:şifre:protokol)
+        for path in LOCKFILE_FALLBACKS:
+            try:
+                with open(path) as f:
+                    parts = f.read().strip().split(":")
+                if len(parts) >= 4:
+                    return int(parts[2]), parts[3]
+            except OSError:
+                pass
+        return None
+
+    def request(self, method, path, body=None, raw=False, timeout=5):
+        """İstemciye istek gönderir. (durum_kodu, veri) döndürür."""
+        for attempt in range(2):
+            if not self.port:
+                found = self.discover()
+                if not found:
+                    raise LCUOffline()
+                self.port, token = found
+                self.auth = "Basic " + base64.b64encode(f"riot:{token}".encode()).decode()
+
+            data = json.dumps(body).encode() if body is not None else None
+            req = urllib.request.Request(
+                f"https://127.0.0.1:{self.port}{path}", data=data, method=method
+            )
+            req.add_header("Authorization", self.auth)
+            req.add_header("Accept", "application/json")
+            if data is not None:
+                req.add_header("Content-Type", "application/json")
+            try:
+                with urllib.request.urlopen(req, context=self.ctx, timeout=timeout) as r:
+                    content = r.read()
+                    return r.status, (content if raw else _json(content))
+            except urllib.error.HTTPError as e:
+                if e.code == 401 and attempt == 0:
+                    # İstemci yeniden başlamış olabilir: şifreyi tekrar bul.
+                    self.port = None
+                    continue
+                content = e.read()
+                return e.code, (content if raw else _json(content))
+            except TimeoutError:
+                # İstemci açık ama cevap yavaş (ör. Riot sunucusundan veri bekliyor).
+                return 504, None
+            except OSError:
+                self.port = None
+                if attempt == 0:
+                    continue
+                raise LCUOffline()
+        raise LCUOffline()
+
+    def get(self, path, timeout=5):
+        status, data = self.request("GET", path, timeout=timeout)
+        return data if 200 <= status < 300 else None
+
+
+lcu = LCU()
+
+# Değişmeyen verileri bir kez alıp saklıyoruz.
+_cache = {"champions": None, "queues": None, "icons": {}}
+_cache_lock = threading.Lock()
+
+
+def champions():
+    with _cache_lock:
+        if _cache["champions"] is None:
+            data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
+            # İstemcinin kendi rol filtresinde kullandığı öneriler (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
+            pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
+            items = [{"id": c["id"], "name": c["name"],
+                      "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
+                     for c in data if 0 < c.get("id", -1) < 10000]
+            if items:
+                _cache["champions"] = sorted(items, key=lambda c: c["name"])
+        return _cache["champions"] or []
+
+
+GROUP_ORDER = ["Dereceli", "Normal", "ARAM", "Arena ve etkinlik", "Yapay zekaya karşı"]
+
+# Sıra gerektirmeyen modlar: özel oyun ve antrenman. İstemci bunlar için de
+# "Custom" kategorisindeki bir sıra numarası (queueId) istiyor.
+CUSTOM_PRESETS = {
+    "sr": {"name": "Sihirdar Vadisi — özel oyun", "group": "Özel oyun ve antrenman",
+           "queueId": 3100, "gameMode": "CLASSIC", "mapId": 11, "teamSize": 5},
+    "aram": {"name": "ARAM — özel oyun", "group": "Özel oyun ve antrenman",
+             "queueId": 3200, "gameMode": "ARAM", "mapId": 12, "teamSize": 5},
+    "practice": {"name": "Antrenman aracı", "group": "Özel oyun ve antrenman",
+                 "queueId": 3140, "gameMode": "PRACTICETOOL", "mapId": 11, "teamSize": 1},
+}
+
+
+def queue_group(q):
+    mode = (q.get("gameMode") or "").upper()
+    qtype = (q.get("type") or "").upper()
+    if "BOT" in qtype or q.get("category") == "VersusAi":
+        return "Yapay zekaya karşı"
+    if q.get("isRanked"):
+        return "Dereceli"
+    if mode in ("ARAM", "KIWI"):
+        return "ARAM"
+    if mode in ("CLASSIC", "SWIFTPLAY"):
+        return "Normal"
+    return "Arena ve etkinlik"
+
+
+def queues():
+    with _cache_lock:
+        if _cache["queues"] is None:
+            data = lcu.get("/lol-game-queues/v1/queues") or []
+            items = []
+            for q in data:
+                if q.get("queueAvailability") != "Available":
+                    continue
+                if q.get("category") not in ("PvP", "VersusAi"):
+                    continue  # "Custom" sıraları ayrıca, ayar ile kuruyoruz
+                mode = (q.get("gameMode") or "").upper()
+                qtype = (q.get("type") or "").upper()
+                name = q.get("description") or q.get("name") or q.get("shortName")
+                # TFT, eğitim ve Clash (kayıt gerektirir) modlarını, adsız modları atla
+                if not name or mode.startswith(("TFT", "TUTORIAL")) or "CLASH" in qtype or "Clash" in name:
+                    continue
+                items.append({"id": q["id"], "name": name, "group": queue_group(q)})
+
+            def order(q):
+                return (
+                    GROUP_ORDER.index(q["group"]),
+                    QUEUE_ORDER.index(q["id"]) if q["id"] in QUEUE_ORDER else 99,
+                    q["name"],
+                )
+
+            if items:
+                _cache["queues"] = sorted(items, key=order)
+        return _cache["queues"] or []
+
+
+def mode_list():
+    """Telefonda gösterilecek tüm modlar: sıralı modlar + özel oyun/antrenman."""
+    customs = [{"custom": k, "name": v["name"], "group": v["group"]} for k, v in CUSTOM_PRESETS.items()]
+    return queues() + customs
+
+
+def queue_name(queue_id):
+    for q in queues():
+        if q["id"] == queue_id:
+            return q["name"]
+    return f"Mod {queue_id}"
+
+
+def custom_name(gc):
+    mode = (gc.get("gameMode") or "").upper()
+    for preset in CUSTOM_PRESETS.values():
+        if preset["gameMode"] == mode:
+            return preset["name"]
+    return "Özel oyun"
+
+
+_names = {}
+
+
+def member_name(m):
+    """Lobi üyesinin adını bulur. Lobi bilgisinde ad yok, puuid ile soruyoruz."""
+    name = m.get("gameName") or m.get("summonerName")
+    if name:
+        return name
+    puuid = m.get("puuid")
+    if not puuid:
+        return "?"
+    if puuid not in _names:
+        s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}") or {}
+        found = s.get("gameName") or s.get("displayName")
+        if not found:
+            return "?"  # Önbelleğe alma, sonra tekrar dene.
+        _names[puuid] = found
+    return _names[puuid]
+
+
+# ---------------------------------------------------------------------------
+# Sihirdar büyüleri ve rünler
+# ---------------------------------------------------------------------------
+def current_map():
+    """Şu anki oyunun modu ve haritası (ör. CLASSIC, 11)."""
+    m = (lcu.get("/lol-gameflow/v1/session") or {}).get("map") or {}
+    return m.get("gameMode") or "CLASSIC", m.get("id") or 11
+
+
+def all_spells():
+    with _cache_lock:
+        if "spells" not in _cache:
+            _cache["spells"] = lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []
+        return _cache["spells"]
+
+
+def spells_for_mode(mode):
+    return [
+        {"id": s["id"], "name": s["name"], "icon": s.get("iconPath", "")}
+        for s in all_spells()
+        if mode in (s.get("gameModes") or []) and s.get("name")
+    ]
+
+
+def perk_info():
+    """Rün ve rün ağacı adları/simgeleri: {id: {name, icon}}"""
+    with _cache_lock:
+        if "perks" not in _cache:
+            info = {}
+            for p in lcu.get("/lol-game-data/assets/v1/perks.json") or []:
+                info[p["id"]] = {"name": p.get("name", ""), "icon": p.get("iconPath", "")}
+            styles = (lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
+            for s in styles:
+                info[s["id"]] = {"name": s.get("name", ""), "icon": s.get("iconPath", "")}
+            if info:
+                _cache["perks"] = info
+            return info
+        return _cache["perks"]
+
+
+def my_champ_info():
+    """Şampiyon seçimindeki kendi şampiyonumuz, rolümüz ve büyülerimiz."""
+    s = lcu.get("/lol-champ-select/v1/session") or {}
+    me = s.get("localPlayerCellId")
+    for p in s.get("myTeam", []):
+        if p.get("cellId") == me:
+            return {
+                "championId": p.get("championId") or p.get("championPickIntent") or 0,
+                "position": (p.get("assignedPosition") or "").upper(),
+                "spell1": p.get("spell1Id") or 0,
+                "spell2": p.get("spell2Id") or 0,
+            }
+    return None
+
+
+def recommended_pages(champion_id, position, map_id):
+    if not champion_id:
+        return []
+    pos = position.upper() if position else "NONE"
+    recs = lcu.get(f"/lol-perks/v1/recommended-pages/champion/{champion_id}/position/{pos}/map/{map_id}")
+    if not recs and pos != "NONE":
+        recs = lcu.get(f"/lol-perks/v1/recommended-pages/champion/{champion_id}/position/NONE/map/{map_id}")
+    return recs or []
+
+
+def runes_state():
+    info = perk_info()
+    icon = lambda pid: (info.get(pid) or {}).get("icon", "")
+    name = lambda pid: (info.get(pid) or {}).get("name", "")
+
+    pages = []
+    for p in lcu.get("/lol-perks/v1/pages") or []:
+        if not p.get("isValid", True):
+            continue
+        perks = p.get("selectedPerkIds") or []
+        pages.append({
+            "id": p["id"],
+            "name": p.get("name", ""),
+            "current": bool(p.get("current")),
+            "isEditable": bool(p.get("isEditable")),
+            "keystone": icon(perks[0]) if perks else "",
+            "primary": icon(p.get("primaryStyleId")),
+            "secondary": icon(p.get("subStyleId")),
+            # Düzenleyici için ham bilgiler
+            "primaryStyleId": p.get("primaryStyleId"),
+            "subStyleId": p.get("subStyleId"),
+            "perkIds": perks,
+        })
+    inv = lcu.get("/lol-perks/v1/inventory") or {}
+
+    me = my_champ_info() or {}
+    _, map_id = current_map()
+    recs = []
+    for i, r in enumerate(recommended_pages(me.get("championId"), me.get("position"), map_id)):
+        perks = [p.get("id") for p in r.get("perks", [])]
+        if not perks:
+            continue
+        recs.append({
+            "index": i,
+            "keystone": {"name": name(perks[0]), "icon": icon(perks[0])},
+            "descriptor": (r.get("keystone") or {}).get("recommendationDescriptor", ""),
+            "primary": {"name": name(r.get("primaryPerkStyleId")), "icon": icon(r.get("primaryPerkStyleId"))},
+            "secondary": {"name": name(r.get("secondaryPerkStyleId")), "icon": icon(r.get("secondaryPerkStyleId"))},
+            "perks": [{"name": name(p), "icon": icon(p)} for p in perks],
+            "spells": r.get("summonerSpellIds") or [],
+            "primaryStyleId": r.get("primaryPerkStyleId"),
+            "subStyleId": r.get("secondaryPerkStyleId"),
+            "perkIds": perks,
+        })
+    return {"pages": pages, "canAdd": bool(inv.get("canAddCustomPage")), "recommended": recs}
+
+
+def _plain(text):
+    """Açıklamalardaki HTML etiketlerini temizler."""
+    text = re.sub(r"<br\s*/?>", " ", text or "")
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def rune_tree():
+    """Rün düzenleyici için tüm ağaçlar: ana rün, satırlar ve istatistik parçaları."""
+    with _cache_lock:
+        if "tree" in _cache:
+            return _cache["tree"]
+    perks = {p["id"]: p for p in lcu.get("/lol-perks/v1/perks") or []}
+    styles = []
+    for s in lcu.get("/lol-perks/v1/styles") or []:
+        slots = []
+        for sl in s.get("slots", []):
+            slots.append({
+                "type": sl.get("type"),
+                "perks": [
+                    {"id": pid, "name": perks.get(pid, {}).get("name", ""),
+                     "icon": perks.get(pid, {}).get("iconPath", ""),
+                     "desc": _plain(perks.get(pid, {}).get("shortDesc", ""))}
+                    for pid in sl.get("perks", [])
+                ],
+            })
+        styles.append({
+            "id": s["id"], "name": s.get("name", ""), "icon": s.get("iconPath", ""),
+            "allowedSubStyles": s.get("allowedSubStyles", []), "slots": slots,
+        })
+    if styles:
+        with _cache_lock:
+            _cache["tree"] = styles
+    return styles
+
+
+def validate_page(primary, sub, ids):
+    """Rün seçiminin kurallara uygun olup olmadığını kontrol eder."""
+    tree = {s["id"]: s for s in rune_tree()}
+    p, s = tree.get(primary), tree.get(sub)
+    if not p or not s or primary == sub or sub not in p["allowedSubStyles"] or len(ids) != 9:
+        return False
+    rows = lambda style, kind: [[x["id"] for x in sl["perks"]] for sl in style["slots"] if sl["type"] == kind]
+    p_key = rows(p, "kKeyStone")
+    p_rows = rows(p, "kMixedRegularSplashable")
+    s_rows = rows(s, "kMixedRegularSplashable")
+    shards = rows(p, "kStatMod")
+    if not p_key or ids[0] not in p_key[0]:
+        return False
+    if any(ids[1 + i] not in row for i, row in enumerate(p_rows[:3])):
+        return False
+    sec_rows = [next((i for i, row in enumerate(s_rows) if pid in row), None) for pid in ids[4:6]]
+    if None in sec_rows or sec_rows[0] == sec_rows[1]:
+        return False
+    return all(ids[6 + i] in row for i, row in enumerate(shards[:3]))
+
+
+def save_page(a):
+    """Düzenleyicide hazırlanan rün sayfasını kaydeder ve aktif yapar."""
+    primary, sub = int(a["primaryStyleId"]), int(a["subStyleId"])
+    ids = [int(x) for x in a["selectedPerkIds"]]
+    if not validate_page(primary, sub, ids):
+        return 400, {"message": "Rün seçimi eksik veya kurallara aykırı"}
+    name = (str(a.get("name") or "").strip() or KUMANDA_PAGE)[:40]
+    body = {"name": name, "primaryStyleId": primary, "subStyleId": sub,
+            "selectedPerkIds": ids, "current": True}
+
+    target = a.get("pageId")
+    if target == "new":
+        if not (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
+            return 400, {"message": "Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet"}
+        status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
+        page_id = data.get("id") if isinstance(data, dict) else None
+    else:
+        page_id = int(target)
+        page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p["id"] == page_id), None)
+        if not page or not page.get("isEditable"):
+            return 400, {"message": "Bu sayfa düzenlenemiyor"}
+        status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{page_id}", {**body, "id": page_id})
+    if not 200 <= status < 300:
+        return status, data
+    if page_id is not None:
+        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+    return 200, {"message": None}
+
+
+KUMANDA_PAGE = "Kumanda"
+
+
+def apply_recommended(a):
+    me = my_champ_info()
+    if not me or not me["championId"]:
+        return 400, {"message": "Önce bir şampiyon seç"}
+    mode, map_id = current_map()
+    recs = recommended_pages(me["championId"], me["position"], map_id)
+    idx = int(a.get("index", 0))
+    if not 0 <= idx < len(recs):
+        return 400, {"message": "Öneri bulunamadı"}
+    r = recs[idx]
+
+    champ = next((c["name"] for c in champions() if c["id"] == me["championId"]), "")
+    body = {
+        "name": f"{KUMANDA_PAGE}: {champ}".strip(),
+        "primaryStyleId": r["primaryPerkStyleId"],
+        "subStyleId": r["secondaryPerkStyleId"],
+        "selectedPerkIds": [p["id"] for p in r["perks"]],
+        "current": True,
+    }
+
+    # Hedef sayfa: 1) daha önce Kumanda'nın açtığı sayfa, 2) yeni sayfa,
+    # 3) kullanıcının açıkça seçtiği sayfa. Başka sayfaya sormadan yazmıyoruz.
+    pages = lcu.get("/lol-perks/v1/pages") or []
+    target = next((p for p in pages if p.get("isEditable") and p.get("name", "").startswith(KUMANDA_PAGE)), None)
+    if not target and a.get("overwritePageId") is not None:
+        target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
+        if not target:
+            return 400, {"message": "Bu sayfa düzenlenemiyor"}
+
+    if target:
+        status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{target['id']}", {**body, "id": target["id"]})
+        page_id = target["id"]
+    elif (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
+        status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
+        page_id = data.get("id") if isinstance(data, dict) else None
+    else:
+        return 409, {"message": "need_overwrite"}
+
+    if not 200 <= status < 300:
+        return status, data
+    if page_id is not None:
+        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+
+    # Önerilen büyüleri de uygula (o modda geçerliyse) ve sonucunu doğrula.
+    spells_note = None
+    if a.get("withSpells"):
+        spells_note = apply_spells(r.get("summonerSpellIds") or [], mode)
+    return 200, {"message": None, "spells": spells_note}
+
+
+def apply_spells(ids, mode):
+    """Büyüleri ayarlar, istemciden geri okuyarak doğrular. Sonuç: None (tamam) veya hata metni."""
+    if len(ids) != 2:
+        return "Öneride büyü bilgisi yok"
+    allowed = {s["id"] for s in spells_for_mode(mode)}
+    s1, s2 = int(ids[0]), int(ids[1])
+    if s1 not in allowed or s2 not in allowed:
+        return f"Önerilen büyüler bu modda seçilemiyor ({s1}, {s2})"
+    last = None
+    for attempt in range(2):
+        status, data = lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
+                                   {"spell1Id": s1, "spell2Id": s2})
+        time.sleep(0.4)
+        me = my_champ_info() or {}
+        if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
+            return None
+        last = f"{status} {(data or {}).get('message') if isinstance(data, dict) else ''}".strip()
+        print(f"  büyü ayarlanamadı (deneme {attempt + 1}): istemci {last}, şu anki büyüler {me.get('spell1')}/{me.get('spell2')}")
+    return f"İstemci kabul etmedi ({last})"
+
+
+# ---------------------------------------------------------------------------
+# Maç öncesi analiz: oyun başlayınca 10 oyuncuyu arka planda inceler.
+# ---------------------------------------------------------------------------
+from concurrent.futures import ThreadPoolExecutor
+
+TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]
+DIVISIONS = {"IV": 0, "III": 1, "II": 2, "I": 3}
+_analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0}
+_analysis_lock = threading.Lock()
+
+
+def rank_info(puuid):
+    rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=25) or {}
+    queues = {q.get("queueType"): q for q in rs.get("queues", [])}
+    for qt, label in (("RANKED_SOLO_5x5", "Tek/Çift"), ("RANKED_FLEX_SR", "Esnek")):
+        q = queues.get(qt) or {}
+        tier = q.get("tier") or ""
+        if tier and tier not in ("NONE", "UNRANKED"):
+            return {"queue": label, "tier": tier, "division": q.get("division") if q.get("division") != "NA" else "",
+                    "lp": q.get("leaguePoints", 0)}
+    return None
+
+
+def rank_score(r):
+    """Ortalama lig hesabı için sayısal değer (Iron IV = 0)."""
+    if not r or r["tier"] not in TIERS:
+        return None
+    return TIERS.index(r["tier"]) * 4 + DIVISIONS.get(r["division"], 3)
+
+
+def score_to_rank(score):
+    tier = TIERS[min(int(score // 4), len(TIERS) - 1)]
+    div = ["IV", "III", "II", "I"][int(score % 4)] if tier not in ("MASTER", "GRANDMASTER", "CHALLENGER") else ""
+    return {"tier": tier, "division": div}
+
+
+def recent_games(puuid, count=20):
+    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç)."""
+    # İstemci aynı anda çok sorguda bazen cevap vermiyor: bir kez daha dene
+    mh = None
+    for attempt in range(2):
+        mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}", timeout=25)
+        if mh:
+            break
+        time.sleep(1)
+    mh = mh or {}
+    out = []
+    for gm in (mh.get("games") or {}).get("games") or []:
+        if gm.get("gameType") != "MATCHED_GAME" or gm.get("gameMode") in ("PRACTICETOOL", "TUTORIAL"):
+            continue
+        p = (gm.get("participants") or [{}])[0]
+        st = p.get("stats") or {}
+        if gm.get("gameDuration", 0) < 300:  # erken biten (remake) maçları sayma
+            continue
+        out.append({"championId": p.get("championId"), "win": bool(st.get("win")),
+                    "k": st.get("kills", 0), "d": st.get("deaths", 0), "a": st.get("assists", 0),
+                    "time": gm.get("gameCreation", 0), "queueId": gm.get("queueId")})
+    out.sort(key=lambda g: g["time"], reverse=True)
+    return out[:count]
+
+
+def analyze_player(p):
+    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+    res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
+    puuid = p.get("puuid")
+    if not puuid or p.get("bot"):
+        return res
+    try:
+        if not res.get("name"):
+            # Oyun sırasında istemci adı göndermiyor; kimlikle soruyoruz.
+            s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}", timeout=10) or {}
+            res["name"] = s.get("gameName") or s.get("displayName") or ""
+            res["tag"] = s.get("tagLine") or res.get("tag", "")
+        res["rank"] = rank_info(puuid)
+        games = recent_games(puuid)
+        if games:
+            wins = sum(g["win"] for g in games)
+            streak = 0
+            for g in games:
+                if g["win"] == games[0]["win"]:
+                    streak += 1
+                else:
+                    break
+            res["form"] = {"games": len(games), "wins": wins, "streak": streak if games[0]["win"] else -streak,
+                           "last": [g["win"] for g in games[:10]]}
+        cg = [g for g in games if g["championId"] == p.get("championId")]
+        if cg:
+            k, d, a = (sum(g[x] for g in cg) for x in "kda")
+            res["champ"] = {"games": len(cg), "wins": sum(g["win"] for g in cg),
+                            "kda": round((k + a) / max(d, 1), 2), "avg": [round(k / len(cg), 1), round(d / len(cg), 1), round(a / len(cg), 1)]}
+        mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=25) or []
+        top = sorted(mastery, key=lambda m: m.get("championPoints", 0), reverse=True)
+        m = next((x for x in mastery if x.get("championId") == p.get("championId")), None)
+        if m:
+            res["mastery"] = {"level": m.get("championLevel", 0), "points": m.get("championPoints", 0),
+                              "lastPlay": m.get("lastPlayTime", 0),
+                              "rank": next((i + 1 for i, x in enumerate(top) if x.get("championId") == p.get("championId")), None)}
+        res["tags"] = player_tags(res, games)
+    except LCUOffline:
+        pass
+    return res
+
+
+def player_tags(r, games):
+    """Göze çarpan durumlar: (metin, 'good' | 'bad' | 'info')"""
+    tags = []
+    m, c, f = r["mastery"], r["champ"], r["form"]
+    points = (m or {}).get("points", 0)
+    if points < 10000 and not c:
+        tags.append(("Bu şampiyonda yeni", "bad"))
+    elif m and m.get("rank") == 1:
+        tags.append(("Ana şampiyonu", "good"))
+    elif points >= 200000:
+        tags.append(("Şampiyon uzmanı", "good"))
+    if m and m.get("lastPlay") and time.time() * 1000 - m["lastPlay"] > 60 * 24 * 3600 * 1000:
+        tags.append(("Bu şampiyonu uzun süredir oynamıyor", "info"))
+    if f:
+        if f["streak"] >= 3:
+            tags.append((f"{f['streak']} galibiyet serisi", "good"))
+        elif f["streak"] <= -3:
+            tags.append((f"{-f['streak']} mağlubiyet serisi", "bad"))
+        if f["games"] >= 8:
+            wr = f["wins"] / f["games"]
+            if wr >= 0.65:
+                tags.append(("Formda", "good"))
+            elif wr <= 0.35:
+                tags.append(("Formsuz", "bad"))
+    if c and c["games"] >= 4 and c["wins"] / c["games"] >= 0.65:
+        tags.append(("Bu şampiyonda başarılı", "good"))
+    if not games:
+        tags.append(("Son maç bilgisi yok", "info"))
+    return [{"text": t, "kind": k} for t, k in tags]
+
+
+def live_game_players():
+    """Oyundaki 10 oyuncuyu istemciden alır: (anahtar, [benim takım, rakip takım])."""
+    gs = lcu.get("/lol-gameflow/v1/session") or {}
+    gd = gs.get("gameData") or {}
+    sel = {}
+    for s in gd.get("playerChampionSelections") or []:
+        sel[s.get("puuid") or s.get("summonerInternalName")] = s
+    me = (lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+    teams = []
+    for team in (gd.get("teamOne") or [], gd.get("teamTwo") or []):
+        players = []
+        for p in team:
+            s = sel.get(p.get("puuid")) or sel.get(p.get("summonerInternalName")) or {}
+            players.append({
+                "puuid": p.get("puuid"),
+                "bot": bool(p.get("botDifficulty") and p.get("botDifficulty") != "NONE") or not p.get("puuid"),
+                "name": p.get("gameName") or p.get("summonerName") or p.get("riotIdGameName") or "",
+                "tag": p.get("tagLine") or p.get("riotIdTagLine") or "",
+                "championId": p.get("championId") or s.get("championId") or 0,
+                "position": p.get("selectedPosition") or "",
+                "spells": [s.get("spell1Id") or 0, s.get("spell2Id") or 0],
+                "isMe": p.get("puuid") == me,
+            })
+        teams.append(players)
+    if teams and teams[1] and any(p["isMe"] for p in teams[1]):
+        teams.reverse()  # kendi takımımız hep önce
+    return gd.get("gameId"), teams
+
+
+def match_players(game_id):
+    """Test için: geçmiş bir maçın 10 oyuncusunu 'şu anki maç' gibi kurar."""
+    full = lcu.get(f"/lol-match-history/v1/games/{game_id}", timeout=25) or {}
+    me = (lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+    ids = {i["participantId"]: i["player"] for i in full.get("participantIdentities", [])}
+    by_team = {}
+    for p in full.get("participants", []):
+        pl = ids.get(p["participantId"], {})
+        by_team.setdefault(p.get("teamId"), []).append({
+            "puuid": pl.get("puuid"), "bot": not pl.get("puuid"),
+            "name": pl.get("gameName") or pl.get("summonerName") or "", "tag": pl.get("tagLine", ""),
+            "championId": p.get("championId"), "position": "",
+            "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0], "isMe": pl.get("puuid") == me,
+        })
+    teams = [by_team.get(100, []), by_team.get(200, [])]
+    if any(p["isMe"] for p in teams[1]):
+        teams.reverse()
+    return f"test-{game_id}", teams
+
+
+def _run_analysis(key, teams):
+    flat = [p for t in teams for p in t]
+    with ThreadPoolExecutor(max_workers=5) as pool:  # 10 aynı anda istemciyi zorluyor
+        futures = [pool.submit(analyze_player, p) for p in flat]
+        results = []
+        for f in futures:
+            results.append(f.result())
+            with _analysis_lock:
+                if _analysis["key"] == key:
+                    _analysis["done"] += 1
+    it = iter(results)
+    out = []
+    for t in teams:
+        players = [next(it) for _ in t]
+        scores = [s for s in (rank_score(p["rank"]) for p in players) if s is not None]
+        avg = score_to_rank(sum(scores) / len(scores)) if scores else None
+        out.append({"players": players, "avgRank": avg, "ranked": len(scores)})
+    with _analysis_lock:
+        if _analysis["key"] == key:
+            _analysis.update(status="ready", data={"teams": out})
+
+
+_live = {"key": None, "players": None}
+_last_bans = {"mine": [], "theirs": [], "time": 0}
+
+
+def live_client_players():
+    """Oyun içi veri (oyun yüklendikten sonra 2999 portunda açılır): botlar dahil
+    tüm oyuncuların büyüleri ve rünleri."""
+    try:
+        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/playerlist",
+                                    context=lcu.ctx, timeout=2) as r:
+            data = json.load(r)
+            return data if isinstance(data, list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def enrich_analysis(data, key):
+    """Hazır analize oyun içi büyü/rün bilgisi, botlar ve yasakları ekler."""
+    out = {**data, "teams": [{**t, "players": [dict(p) for p in t["players"]]} for t in data["teams"]]}
+    if time.time() - _last_bans["time"] < 20 * 60:
+        out["teams"][0]["bans"] = _last_bans["mine"]
+        out["teams"][1]["bans"] = _last_bans["theirs"]
+
+    if _live["key"] != key:
+        pl = live_client_players()
+        if not pl:
+            return out
+        _live.update(key=key, players=pl)
+    pl = _live["players"]
+
+    info = perk_info()
+    spell_by_name = {}
+    for s in sorted(all_spells(), key=lambda s: -s["id"]):  # aynı adlılarda küçük numara kalsın
+        spell_by_name[s.get("name")] = s
+    champ_ids = {c["name"]: c["id"] for c in champions()}
+
+    def attach(p, lp):
+        runes = lp.get("runes") or {}
+        key_id = (runes.get("keystone") or {}).get("id")
+        sec_id = (runes.get("secondaryRuneTree") or {}).get("id")
+        p["runes"] = {"keystone": (info.get(key_id) or {}).get("icon", ""),
+                      "keystoneName": (runes.get("keystone") or {}).get("displayName", ""),
+                      "secondary": (info.get(sec_id) or {}).get("icon", "")}
+        ss = lp.get("summonerSpells") or {}
+        p["spellIcons"] = [
+            (spell_by_name.get((ss.get(k) or {}).get("displayName")) or {}).get("iconPath", "")
+            for k in ("summonerSpellOne", "summonerSpellTwo")
+        ]
+
+    by_riot_id = {lp.get("riotId"): lp for lp in pl}
+    my_side = None
+    for ti, t in enumerate(out["teams"]):
+        for p in t["players"]:
+            lp = by_riot_id.get(f"{p.get('name')}#{p.get('tag')}")
+            if lp:
+                attach(p, lp)
+                if ti == 0:
+                    my_side = lp.get("team")
+    if my_side:  # botları doğru takıma ekle
+        for lp in pl:
+            if lp.get("isBot"):
+                bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False,
+                       "championId": champ_ids.get(lp.get("championName"), 0),
+                       "position": lp.get("position", ""), "tags": []}
+                attach(bot, lp)
+                out["teams"][0 if lp.get("team") == my_side else 1]["players"].append(bot)
+    return out
+
+
+def analysis_state(test_game=None):
+    """Analizi gerekirse başlatır ve durumunu döndürür."""
+    if test_game:
+        key, teams = match_players(int(test_game))
+    else:
+        if lcu.get("/lol-gameflow/v1/gameflow-phase") not in ("GameStart", "InProgress", "Reconnect"):
+            return {"status": "idle"}
+        key, teams = live_game_players()
+    if not teams or not any(teams):
+        return {"status": "nodata"}
+    with _analysis_lock:
+        if _analysis["key"] != key:
+            _analysis.update(key=key, status="loading", data=None, done=0,
+                             total=sum(len(t) for t in teams))
+            threading.Thread(target=_run_analysis, args=(key, teams), daemon=True).start()
+        res = {k: _analysis[k] for k in ("status", "data", "done", "total")}
+    if res["status"] == "ready" and res["data"]:
+        res["data"] = enrich_analysis(res["data"], key)
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Arkadaşlar, davetler ve sohbet
+# ---------------------------------------------------------------------------
+from urllib.parse import quote
+
+AVAIL_ORDER = {"chat": 0, "away": 1, "dnd": 2, "mobile": 3, "offline": 4}
+GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame": "Lobi sohbeti",
+                    "lobby": "Lobi sohbeti", "postGame": "Maç sonu sohbeti", "club": "Kulüp sohbeti"}
+_summoner_names = {}
+
+
+def my_chat_id():
+    with _cache_lock:
+        if "chat_me" not in _cache:
+            _cache["chat_me"] = (lcu.get("/lol-chat/v1/me") or {}).get("pid")
+        return _cache["chat_me"]
+
+
+def friends_state():
+    out = []
+    for f in lcu.get("/lol-chat/v1/friends") or []:
+        lol = f.get("lol") or {}
+        out.append({
+            "id": f.get("pid") or f.get("id"),
+            "summonerId": f.get("summonerId"),
+            "puuid": f.get("puuid"),
+            "name": f.get("gameName") or f.get("name") or "",
+            "tag": f.get("gameTag") or "",
+            "icon": f.get("icon"),
+            "availability": f.get("availability") or "offline",
+            "product": f.get("product") or "",
+            "status": lol.get("gameStatus") or "",
+            "queueId": int(lol["queueId"]) if str(lol.get("queueId") or "").lstrip("-").isdigit() else None,
+            "championId": int(lol["championId"]) if str(lol.get("championId") or "").isdigit() else 0,
+            "since": int(lol["timeStamp"]) if str(lol.get("timeStamp") or "").isdigit() else 0,
+            "lastSeen": f.get("lastSeenOnlineTimestamp") or 0,
+            "statusMessage": f.get("statusMessage") or "",
+        })
+    out.sort(key=lambda f: (AVAIL_ORDER.get(f["availability"], 5), f["name"].lower()))
+    return out
+
+
+def sender_name(msg, friends_by_id):
+    pid = msg.get("fromPid") or msg.get("fromId")
+    if pid and pid in friends_by_id:
+        return friends_by_id[pid]
+    sid = msg.get("fromSummonerId")
+    if sid:
+        if sid not in _summoner_names:
+            s = lcu.get(f"/lol-summoner/v1/summoners/{sid}") or {}
+            _summoner_names[sid] = s.get("gameName") or s.get("displayName") or ""
+        if _summoner_names[sid]:
+            return _summoner_names[sid]
+    return ""
+
+
+def conversations_state():
+    out = []
+    for c in lcu.get("/lol-chat/v1/conversations") or []:
+        last = c.get("lastMessage") or {}
+        group = c.get("type") != "chat"
+        out.append({
+            "id": c["id"],
+            "type": c.get("type"),
+            "group": group,
+            "name": GROUP_CHAT_NAMES.get(c.get("type"), "Grup sohbeti") if group else (c.get("gameName") or c.get("name") or ""),
+            "tag": "" if group else (c.get("gameTag") or ""),
+            "unread": c.get("unreadMessageCount") or 0,
+            "last": {"body": last.get("body", ""), "time": last.get("timestamp", ""),
+                     "mine": (last.get("fromPid") or last.get("fromId")) == my_chat_id(),
+                     "system": last.get("type") not in CHAT_TYPES} if last else None,
+        })
+    # En son mesaja göre sırala, grup (lobi) sohbetleri en üstte kalsın
+    out.sort(key=lambda c: (c["last"] or {}).get("time", ""), reverse=True)
+    out.sort(key=lambda c: not c["group"])
+    return out
+
+
+CHAT_TYPES = ("chat", "groupchat")
+_NOTICE_TR = [
+    (r"^You are now the party owner\.?$", "Artık lobi liderisin."),
+    (r"^(.+) is now the party owner\.?$", r"\1 artık lobi lideri."),
+    (r"^(.+) has joined the lobby\.?$", r"\1 lobiye katıldı."),
+    (r"^(.+) has left the lobby\.?$", r"\1 lobiden ayrıldı."),
+    (r"^(.+) was kicked from the lobby\.?$", r"\1 lobiden atıldı."),
+]
+
+
+def translate_notice(text):
+    """İstemcinin İngilizce bildirimlerini Türkçeye çevirir (bilinmeyenler olduğu gibi kalır)."""
+    for pattern, repl in _NOTICE_TR:
+        if re.match(pattern, text or ""):
+            return re.sub(pattern, repl, text)
+    return text
+
+
+def messages_state(conv_id):
+    me = my_chat_id()
+    friends = {f["id"]: f["name"] for f in friends_state()}
+    msgs = lcu.get(f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages") or []
+    conv = next((c for c in lcu.get("/lol-chat/v1/conversations") or [] if c.get("id") == conv_id), {})
+    group = conv.get("type", "chat") != "chat"
+    out = []
+    for m in msgs[-100:]:
+        mine = (m.get("fromPid") or m.get("fromId")) == me
+        body = m.get("body", "")
+        # Sohbet dışı her tür (system, information, celebration…) ortada bildirim olarak gösterilir
+        system = m.get("type") not in CHAT_TYPES
+        if system:
+            body = translate_notice(body)
+        name = "" if mine else sender_name(m, friends)
+        if system and body in ("joined_room", "left_room"):
+            # İstemcinin iç mesajları: özel sohbette gizle, grupta anlaşılır yaz
+            if not group:
+                continue
+            body = f"{'Sen' if mine else (name or 'Bir oyuncu')} {'katıldı' if body == 'joined_room' else 'ayrıldı'}"
+        out.append({"id": m.get("id"), "body": body, "time": m.get("timestamp", ""),
+                    "mine": mine, "system": system, "from": name})
+    return out
+
+
+def social_summary():
+    """Her saniye telefona giden kısa özet: okunmamış mesaj ve bekleyen davetler."""
+    unread = sum(c.get("unreadMessageCount") or 0 for c in lcu.get("/lol-chat/v1/conversations") or [])
+    invites = []
+    for inv in lcu.get("/lol-lobby/v2/received-invitations") or []:
+        if (inv.get("state") or "").lower() != "pending":
+            continue
+        q = (inv.get("gameConfig") or {}).get("queueId")
+        invites.append({"id": inv.get("invitationId"),
+                        "from": inv.get("fromSummonerName") or inv.get("fromGameName") or "",
+                        "fromId": inv.get("fromSummonerId"),
+                        "queue": queue_name(q) if q else ""})
+    # Davet edenin adı boşsa kimlikle bul
+    for inv in invites:
+        if not inv["from"] and inv["fromId"]:
+            s = lcu.get(f"/lol-summoner/v1/summoners/{inv['fromId']}") or {}
+            inv["from"] = s.get("gameName") or s.get("displayName") or "Bir arkadaşın"
+    return {"unread": unread, "invites": invites}
+
+
+def recent_players():
+    """Son oynanan oyuncular (davet paneli için): en yeniler önce, her kişi bir kez,
+    arkadaşlar ve kendimiz hariç."""
+    me = (lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
+    friends = {f.get("puuid") for f in lcu.get("/lol-chat/v1/friends") or []}
+    rows = lcu.get("/lol-match-history/v1/recently-played-summoners", timeout=15) or []
+    rows.sort(key=lambda r: r.get("gameCreationDate") or "", reverse=True)
+    out, seen = [], set()
+    for r in rows:
+        p = r.get("puuid")
+        if not p or p in seen or p == me or p in friends or not r.get("summonerId"):
+            continue
+        seen.add(p)
+        out.append({"summonerId": r["summonerId"], "name": r.get("gameName") or r.get("summonerName") or "",
+                    "tag": r.get("tagLine") or "", "championId": r.get("championId") or 0,
+                    "time": r.get("gameCreationDate") or ""})
+    return out[:25]
+
+
+def send_message(conv_id, body, group):
+    body = (body or "").strip()
+    if not body:
+        return 400, {"message": "Boş mesaj gönderilemez"}
+    if len(body) > 500:
+        return 400, {"message": "Mesaj çok uzun"}
+    return lcu.request("POST", f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages",
+                       {"body": body, "type": "groupchat" if group else "chat"})
+
+
+# ---------------------------------------------------------------------------
+# Otomatik mod: maçı kabul et, yasakla, seç, rün ve büyüleri uygula.
+# Telefon kilitliyken de çalışsın diye sunucuda, arka planda çalışır.
+# ---------------------------------------------------------------------------
+from collections import deque
+
+AUTO_FILE = os.path.join(HERE, "autopilot.json")
+AUTO_DEFAULTS = {"enabled": False, "autoAccept": True, "picks": [], "bans": [], "spells": [], "runes": "none"}
+_auto_events = deque(maxlen=30)
+_auto_done = {"session": None, "actions": set(), "intent": False, "spells": False, "runes": None, "ready": None}
+
+
+def load_autopilot():
+    try:
+        with open(AUTO_FILE) as f:
+            return {**AUTO_DEFAULTS, **json.load(f)}
+    except (OSError, ValueError):
+        return dict(AUTO_DEFAULTS)
+
+
+_auto = load_autopilot()
+
+
+def save_autopilot(a):
+    """Telefondan gelen ayarları doğrulayıp kaydeder."""
+    def ids(v, n):
+        out = []
+        for x in v or []:
+            x = int(x)
+            if x > 0 and x not in out:
+                out.append(x)
+        return out[:n]
+    new = {
+        "enabled": bool(a.get("enabled")),
+        "autoAccept": bool(a.get("autoAccept", True)),
+        "picks": ids(a.get("picks"), 3),
+        "bans": ids(a.get("bans"), 3),
+        "spells": ids(a.get("spells"), 2),
+        "runes": str(a.get("runes") or "none"),
+    }
+    if new["runes"] not in ("none", "recommended") and not new["runes"].isdigit():
+        return 400, {"message": "Geçersiz rün seçimi"}
+    if len(new["spells"]) == 1:
+        return 400, {"message": "İki büyü seçmelisin"}
+    _auto.clear()
+    _auto.update(new)
+    with open(AUTO_FILE, "w") as f:
+        json.dump(_auto, f)
+    auto_log("Otomatik mod açıldı" if new["enabled"] else "Ayarlar kaydedildi")
+    return 200, {"message": None}
+
+
+def auto_log(text):
+    _auto_events.appendleft({"time": time.strftime("%H:%M:%S"), "text": text})
+    print(f"  otomatik: {text}")
+
+
+def champ_name_of(cid):
+    return next((c["name"] for c in champions() if c["id"] == cid), str(cid))
+
+
+def autopilot_state():
+    pages = [{"id": p["id"], "name": p.get("name", "")} for p in lcu.get("/lol-perks/v1/pages") or []
+             if p.get("isValid", True) and not p.get("isTemporary")]
+    return {"settings": dict(_auto), "events": list(_auto_events), "pages": pages}
+
+
+def _auto_champ_select():
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s:
+        return
+    sid = s.get("gameId") or s.get("id")
+    if _auto_done["session"] != sid:
+        _auto_done.update(session=sid, actions=set(), intent=False, spells=False, runes=None)
+    me = s.get("localPlayerCellId")
+    mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
+    planning = (s.get("timer") or {}).get("phase") == "PLANNING"
+
+    # Kimin neyi aldığı/yasakladığı
+    taken, team_intents = set(), set()
+    for p in s.get("myTeam", []) + s.get("theirTeam", []):
+        if p.get("championId"):
+            taken.add(p["championId"])
+    for p in s.get("myTeam", []):
+        if p.get("cellId") != me and p.get("championPickIntent"):
+            team_intents.add(p["championPickIntent"])
+    my_pick = None
+    for group in s.get("actions", []):
+        for a in group:
+            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
+                taken.add(a["championId"])
+            if a.get("actorCellId") == me and a.get("type") == "pick" and not a.get("completed") and my_pick is None:
+                my_pick = a
+
+    def first_available(prefs, kind):
+        listed = [i for i in (lcu.get(f"/lol-champ-select/v1/{kind}-champion-ids") or []) if isinstance(i, int) and i > 0]
+        for cid in prefs:
+            if cid in taken or (kind == "bannable" and cid in team_intents):
+                continue
+            if listed and cid not in listed:
+                continue
+            return cid
+        return None
+
+    # 1) Büyüler: seçimin başında bir kez
+    if _auto["spells"] and not _auto_done["spells"]:
+        _auto_done["spells"] = True
+        mode, _ = current_map()
+        err = apply_spells(_auto["spells"], mode)
+        auto_log("Büyüler ayarlandı" if not err else f"Büyüler ayarlanamadı: {err}")
+
+    # 2) Gösterme aşaması: ilk uygun şampiyonu göster
+    if planning and my_pick and _auto["picks"] and not _auto_done["intent"]:
+        cid = first_available(_auto["picks"], "pickable")
+        _auto_done["intent"] = True
+        if cid:
+            lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
+            auto_log(f"{champ_name_of(cid)} gösterildi")
+
+    # 3) Sıra bende: yasakla veya seç
+    if not planning:
+        for group in s.get("actions", []):
+            for a in group:
+                if a.get("actorCellId") != me or a.get("completed") or not a.get("isInProgress"):
+                    continue
+                if a["id"] in _auto_done["actions"]:
+                    continue
+                kind = a.get("type")
+                prefs = _auto["bans"] if kind == "ban" else _auto["picks"] if kind == "pick" else []
+                if not prefs:
+                    continue
+                _auto_done["actions"].add(a["id"])
+                cid = first_available(prefs, "bannable" if kind == "ban" else "pickable")
+                if not cid:
+                    auto_log(f"Uygun şampiyon kalmadı, {'yasak' if kind == 'ban' else 'seçim'} sana kaldı")
+                    continue
+                time.sleep(1.5)  # istemci ekranının yetişmesi için kısa bekleme
+                st, d = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{a['id']}",
+                                    {"championId": cid, "completed": True})
+                ok_text, fail_text = ("yasaklandı", "yasaklanamadı") if kind == "ban" else ("kilitlendi", "kilitlenemedi")
+                auto_log(f"{champ_name_of(cid)} {ok_text}" if 200 <= st < 300
+                         else f"{champ_name_of(cid)} {fail_text} ({st})")
+
+    # 4) Şampiyon kilitlenince rünler
+    locked = mine.get("championId") or 0
+    if locked and _auto["runes"] != "none" and _auto_done["runes"] != locked:
+        _auto_done["runes"] = locked
+        if _auto["runes"] == "recommended":
+            st, d = apply_recommended({"index": 0, "withSpells": False})
+            if st == 409:
+                auto_log("Önerilen rünler için boş sayfa yok; telefondan bir kez sayfa seçmelisin")
+            else:
+                auto_log("Önerilen rünler uygulandı" if 200 <= st < 300 else f"Rünler uygulanamadı ({st})")
+        else:
+            st, d = lcu.request("PUT", "/lol-perks/v1/currentpage", int(_auto["runes"]))
+            auto_log("Rün sayfası seçildi" if 200 <= st < 300 else f"Rün sayfası seçilemedi ({st})")
+
+
+def autopilot_loop():
+    while True:
+        time.sleep(1)
+        if not _auto.get("enabled"):
+            continue
+        try:
+            phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+            if phase == "ReadyCheck" and _auto.get("autoAccept"):
+                rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
+                if rc.get("playerResponse") == "None":
+                    st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
+                    auto_log("Maç kabul edildi" if 200 <= st < 300 else f"Maç kabul edilemedi ({st})")
+            elif phase == "ChampSelect":
+                _auto_champ_select()
+        except LCUOffline:
+            pass
+        except Exception as e:  # otomasyon hiçbir zaman sunucuyu düşürmesin
+            auto_log(f"Hata: {e}")
+            time.sleep(3)
+
+
+def skins_state():
+    """Kilitlenen şampiyonun açık kostümleri ve açık renkleri."""
+    car = lcu.get("/lol-champ-select/v1/skin-carousel-skins") or []
+    out, locked = [], 0
+    for sk in car:
+        if not sk.get("unlocked") or sk.get("disabled"):
+            locked += 1
+            continue
+        out.append({
+            "id": sk["id"], "name": sk.get("name", ""),
+            "tile": sk.get("tilePath") or sk.get("splashPath") or "",
+            "chromas": [
+                {"id": c["id"], "name": c.get("name", ""), "color": (c.get("colors") or ["#888"])[0],
+                 "preview": c.get("chromaPreviewPath", "")}
+                for c in sk.get("childSkins") or [] if c.get("unlocked") and not c.get("disabled")
+            ],
+        })
+    return {"skins": out, "lockedCount": locked}
+
+
+def set_skin(skin_id):
+    allowed = set()
+    for sk in skins_state()["skins"]:
+        allowed.add(sk["id"])
+        allowed.update(c["id"] for c in sk["chromas"])
+    if skin_id not in allowed:
+        return 400, {"message": "Bu kostüm seçilemiyor"}
+    return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin_id})
+
+
+def asset(path):
+    """İstemcinin oyun içi görsellerini (büyü/rün simgeleri) telefona iletir."""
+    icons = _cache["icons"]
+    if path not in icons:
+        status, data = lcu.request("GET", path, raw=True)
+        if status != 200:
+            return None
+        icons[path] = data
+    return icons[path]
+
+
+def champion_icon(cid):
+    icons = _cache["icons"]
+    if cid not in icons:
+        status, data = lcu.request(
+            "GET", f"/lol-game-data/assets/v1/champion-icons/{cid}.png", raw=True
+        )
+        if status != 200:
+            return None
+        icons[cid] = data
+    return icons[cid]
+
+
+# ---------------------------------------------------------------------------
+# Telefona gönderilen sadeleştirilmiş durum
+# ---------------------------------------------------------------------------
+def time_left(timer):
+    """Kalan saniye. İstemci süreyi sadece bir şey değişince güncelliyor,
+    bu yüzden son güncellemeden bu yana geçen zamanı çıkarıyoruz."""
+    if timer.get("isInfinite"):
+        return 0
+    left = timer.get("adjustedTimeLeftInPhase") or 0
+    stamp = timer.get("internalNowInEpochMs")
+    if stamp:
+        left -= time.time() * 1000 - stamp
+    return max(0, int(left / 1000))
+
+
+DEBUG_DIR = os.path.join(HERE, "debug")
+_last_snapshot = None
+
+
+def record_snapshot(s, extra):
+    """Şampiyon seçimindeki ham veriyi (sadece değiştiğinde) yerel dosyaya yazar.
+    Sorun çıkınca tahmin yerine gerçek veriye bakabilmek için."""
+    global _last_snapshot
+    key = json.dumps({
+        "timer": (s.get("timer") or {}).get("phase"),
+        "actions": s.get("actions"),
+        "teams": [(p.get("cellId"), p.get("championId"), p.get("championPickIntent"))
+                  for p in s.get("myTeam", []) + s.get("theirTeam", [])],
+        "swaps": {f: s.get(f) for f in SWAP_FIELDS},
+        "extra": extra,
+    }, sort_keys=True)
+    if key == _last_snapshot:
+        return
+    _last_snapshot = key
+    try:
+        os.makedirs(DEBUG_DIR, exist_ok=True)
+        path = os.path.join(DEBUG_DIR, "champselect.jsonl")
+        if os.path.exists(path) and os.path.getsize(path) > 5_000_000:
+            os.replace(path, path + ".old")
+        with open(path, "a") as f:
+            f.write(json.dumps({"time": time.strftime("%H:%M:%S"), "extra": extra, "session": s}) + "\n")
+    except OSError:
+        pass
+
+
+# İstemci alanı -> bizim tür adımız, ve istek adresindeki adı
+SWAP_FIELDS = {"positionSwaps": "position", "pickOrderSwaps": "order", "trades": "trade"}
+SWAP_PATHS = {"position": "position-swaps", "order": "pick-order-swaps", "trade": "trades"}
+SWAP_OPS = {"request", "accept", "decline", "cancel"}
+
+
+def fallback_allowed(kind, taken):
+    """İstemcinin seçilebilir/yasaklanabilir listesi boş gelirse kendi listemizi kurarız."""
+    if kind == "ban":
+        ids = [c["id"] for c in champions()]
+    else:
+        ids = []
+        for c in lcu.get("/lol-champions/v1/owned-champions-minimal") or []:
+            own = c.get("ownership") or {}
+            if own.get("owned") or c.get("freeToPlay") or (own.get("rental") or {}).get("rented"):
+                ids.append(c["id"])
+    return [i for i in ids if i not in taken]
+
+
+def champ_select_state():
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s:
+        return None
+    me = s.get("localPlayerCellId")
+    timer = s.get("timer", {})
+    planning = timer.get("phase") == "PLANNING"
+
+    my_action = None
+    my_next_pick = None  # gösterme aşamasında kullanılacak seçim eylemimiz
+    bans = []
+    acting = {}  # şu an sırası olan oyuncular: cellId -> "pick"/"ban"
+    for group in s.get("actions", []):
+        for a in group:
+            # Boş yasak (-1) bir şampiyon değil, listeye alma.
+            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
+                bans.append(a["championId"])
+            if a.get("isInProgress") and not a.get("completed") and not planning:
+                acting[a.get("actorCellId")] = a.get("type")
+            if a.get("actorCellId") != me or a.get("completed"):
+                continue
+            if a.get("type") == "pick" and my_next_pick is None:
+                my_next_pick = a
+            if a.get("isInProgress") and not planning:
+                my_action = {
+                    "id": a["id"],
+                    "type": a.get("type"),
+                    "championId": a.get("championId") or 0,
+                    "intent": False,
+                }
+
+    mine_p = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
+    # Seçim sırası gelince, gösterme aşamasında gösterdiğimiz şampiyon hazır seçili gelsin.
+    if my_action and my_action["type"] == "pick" and not my_action["championId"]:
+        my_action["championId"] = mine_p.get("championPickIntent") or 0
+
+    # Gösterme (planlama) aşaması: henüz sıra kimsede değil ama kendi seçim
+    # eylemimize şampiyon yazarak takıma "bunu oynayacağım" diyebiliriz.
+    if planning and my_next_pick:
+        my_action = {
+            "id": my_next_pick["id"],
+            "type": "pick",
+            "championId": my_next_pick.get("championId") or mine_p.get("championPickIntent") or 0,
+            "intent": True,
+        }
+
+    # Takas/değişim istekleri: her takım arkadaşı için {tür: {id, state}}
+    swaps = {}
+    for field, kind in SWAP_FIELDS.items():
+        for x in s.get(field) or []:
+            swaps.setdefault(x.get("cellId"), {})[kind] = {"id": x.get("id"), "state": x.get("state")}
+
+    def player(p):
+        locked = p.get("championId") or 0
+        return {
+            "cellId": p.get("cellId"),
+            "swaps": {} if p.get("cellId") == me else swaps.get(p.get("cellId"), {}),
+            "championId": locked or p.get("championPickIntent") or 0,
+            "locked": bool(locked),           # kilitledi mi, yoksa sadece üzerine mi geldi
+            "acting": acting.get(p.get("cellId")),  # şu an sırası onda mı
+            "position": (p.get("assignedPosition") or "").upper(),
+            "isMe": p.get("cellId") == me,
+            # Dereceli maçlarda takım arkadaşlarının adı gizli olabilir
+            "name": p.get("gameName", "") if p.get("nameVisibilityType", "VISIBLE") == "VISIBLE" else "",
+            "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0],
+        }
+
+    def enemy(p):
+        locked = p.get("championId") or 0
+        return {
+            # Riot rakibin gösterdiği şampiyonu normalde göndermez; gönderirse gösteririz.
+            "championId": locked or p.get("championPickIntent") or 0,
+            "locked": bool(locked),
+            "acting": acting.get(p.get("cellId")),
+            "position": (p.get("assignedPosition") or "").upper(),
+        }
+
+    mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
+    allowed = None
+    source = None
+    if my_action:
+        kind = "pickable" if my_action["type"] == "pick" else "bannable"
+        # İstemci yasak başında sadece [-1] ("yasak yok") gönderebiliyor; geçersizleri at.
+        allowed = [i for i in (lcu.get(f"/lol-champ-select/v1/{kind}-champion-ids") or []) if isinstance(i, int) and i > 0]
+        source = "client"
+        if not allowed:
+            taken = set(bans) | {p.get("championId") for p in s.get("myTeam", []) + s.get("theirTeam", []) if p.get("championId")}
+            allowed = fallback_allowed(my_action["type"], taken)
+            source = "fallback"
+
+    record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source})
+
+    # Yasakları takımlara ayırıp sakla: oyun başlayınca analizde gösterilecek.
+    my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
+    mine_b, theirs_b = [], []
+    for group in s.get("actions", []):
+        for a in group:
+            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
+                (mine_b if a.get("actorCellId") in my_cells else theirs_b).append(a["championId"])
+    _last_bans.update(mine=mine_b, theirs=theirs_b, time=time.time())
+
+    return {
+        "myAction": my_action,
+        "allowed": allowed,
+        "myTeam": [player(p) for p in s.get("myTeam", [])],
+        "theirTeam": [enemy(p) for p in s.get("theirTeam", [])],
+        "bans": bans,
+        "myChampionId": mine.get("championId") or mine.get("championPickIntent") or 0,
+        "myPosition": (mine.get("assignedPosition") or "").upper(),
+        "spells": [mine.get("spell1Id") or 0, mine.get("spell2Id") or 0],
+        "skinId": mine.get("selectedSkinId") or 0,
+        # Kostüm, şampiyon kilitlendikten sonra seçilebilir
+        "skinSelectable": bool(s.get("allowSkinSelection", True)) and bool(mine.get("championId")),
+        "timerPhase": timer.get("phase", ""),
+        "timeLeft": time_left(timer),
+        # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
+        "side": "red" if mine.get("team") == 2 else "blue",
+        "queueName": queue_name(s.get("queueId")) if s.get("queueId") and s.get("queueId") > 0 else "",
+        "bansMine": [cid for cid in _last_bans["mine"]],
+        "bansTheirs": [cid for cid in _last_bans["theirs"]],
+    }
+
+
+def game_status():
+    """Yükleme ekranı mı, oyun mu? Oyun içi veri kaynağı (2999) yükleme bitince açılır.
+    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor."""
+    try:
+        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/gamestats",
+                                    context=lcu.ctx, timeout=1) as r:
+            d = json.load(r)
+        return {"loaded": True, "gameTime": int(d.get("gameTime") or 0)}
+    except (OSError, ValueError):
+        return {"loaded": False}
+
+
+def web_version():
+    """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler."""
+    stamp = 0
+    for name in os.listdir(WEB_DIR):
+        stamp = max(stamp, os.stat(os.path.join(WEB_DIR, name)).st_mtime_ns)
+    return str(stamp)
+
+
+BOT_DIFFICULTIES = ("RSINTRO", "RSBEGINNER", "RSINTERMEDIATE")
+
+
+def available_bots():
+    """Özel oyunda eklenebilecek bot şampiyonları ve zorlukları."""
+    return [{"id": b["id"], "difficulties": b.get("botDifficulties") or []}
+            for b in lcu.get("/lol-lobby/v2/lobby/custom/available-bots") or [] if b.get("active")]
+
+
+def _bot_params(a):
+    diff = a.get("difficulty") or "RSINTERMEDIATE"
+    team = str(a.get("team") or "100")
+    if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
+        raise ValueError("geçersiz bot ayarı")
+    # İstemcinin LolLobbyLobbyBotParams biçimi: rol ve botUuid alanları da bekleniyor
+    return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
+            "position": a.get("position") or "", "botUuid": a.get("botUuid") or ""}
+
+
+def bot_add(a):
+    return lcu.request("POST", "/lol-lobby/v1/lobby/custom/bots", _bot_params(a))
+
+
+def bot_remove(a):
+    uuid, team = quote(str(a["botUuid"]), safe=""), str(a.get("team") or "100")
+    name = quote(str(a.get("internalName") or ""), safe="")
+    # Botlarda summonerInternalName boş geliyor; istemcinin kabul ettiği yolu sırayla dene
+    status, data = 404, None
+    for n in dict.fromkeys([name, "bot", uuid]):
+        status, data = lcu.request("DELETE", f"/lol-lobby/v1/lobby/custom/bots/{n}/{uuid}/{team}")
+        if 200 <= status < 300:
+            break
+    return status, data
+
+
+def bot_update(a):
+    """Zorluk/şampiyon değiştir: önce istemcinin güncelleme adresi, olmazsa çıkar + yeniden ekle."""
+    uuid = quote(str(a["botUuid"]), safe="")
+    name = quote(str(a.get("internalName") or ""), safe="")
+    params = _bot_params(a)
+    for n in dict.fromkeys([name, "bot", uuid]):
+        status, data = lcu.request("POST", f"/lol-lobby/v1/lobby/custom/bots/{n}/{uuid}", params)
+        if 200 <= status < 300:
+            return status, data
+    status, data = bot_remove(a)
+    if not 200 <= status < 300:
+        return status, data
+    return bot_add({**a, "botUuid": ""})
+
+
+def lobby_members(lb, gc, is_custom):
+    """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
+    me = (lb.get("localMember") or {}).get("puuid")
+    if is_custom and (gc.get("customTeam100") or gc.get("customTeam200")):
+        src = [(m, 100) for m in gc.get("customTeam100", [])] + [(m, 200) for m in gc.get("customTeam200", [])]
+    else:
+        src = [(m, None) for m in lb.get("members") or []]
+    out = []
+    for m, team in src:
+        bot = bool(m.get("isBot"))
+        champ = m.get("botChampionId") or 0
+        out.append({
+            "name": (champ_name_of(champ) if champ else "Bot") if bot else member_name(m),
+            "icon": m.get("summonerIconId") or 0,
+            "bot": bot,
+            "champion": champ,
+            "team": team,
+            "puuid": m.get("puuid") or "",
+            "botUuid": m.get("botUuid") or m.get("botId") or "",
+            "internalName": m.get("summonerInternalName") or "",
+            "difficulty": m.get("botDifficulty") if bot else "",
+            "botPosition": m.get("botPosition") or "",
+            "isMe": bool(me) and m.get("puuid") == me,
+            "isLeader": bool(m.get("isLeader")),
+            "pos1": m.get("firstPositionPreference") or "",
+            "pos2": m.get("secondPositionPreference") or "",
+        })
+    return out
+
+
+def build_state():
+    try:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+    except LCUOffline:
+        return {"connected": False, "webVersion": web_version()}
+
+    st = {"connected": True, "phase": phase or "None", "webVersion": web_version(),
+          "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None}}
+
+    me = lcu.get("/lol-summoner/v1/current-summoner") or {}
+    st["summoner"] = {
+        "name": me.get("gameName") or me.get("displayName") or "",
+        "tag": me.get("tagLine", ""),
+    }
+    try:
+        st["social"] = social_summary()
+    except LCUOffline:
+        raise
+    except Exception:
+        st["social"] = {"unread": 0, "invites": []}
+
+    if phase in ("Lobby", "Matchmaking", "ReadyCheck"):
+        lb = lcu.get("/lol-lobby/v2/lobby")
+        if lb:
+            gc = lb.get("gameConfig", {})
+            lm = lb.get("localMember", {})
+            is_custom = bool(gc.get("isCustom"))
+            members = lb.get("members") or (gc.get("customTeam100", []) + gc.get("customTeam200", []))
+            st["lobby"] = {
+                "queueId": gc.get("queueId"),
+                "queueName": custom_name(gc) if is_custom else queue_name(gc.get("queueId")),
+                "isCustom": is_custom,
+                "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
+                "pos1": lm.get("firstPositionPreference", ""),
+                "pos2": lm.get("secondPositionPreference", ""),
+                "isLeader": lm.get("isLeader", True),
+                "maxSize": gc.get("maxLobbySize") or 5,
+                "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
+                # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
+                "restrictions": [{"code": r.get("restrictionCode") or "", "puuids": r.get("puuids") or [],
+                                  "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []],
+                # İstemci rolleri burada büyük harfle veriyor (MIDDLE); boşsa seçilmemiş
+                "members": lobby_members(lb, gc, is_custom),
+                "maxTeam": gc.get("maxTeamSize") or 5,
+            }
+
+    if phase == "Matchmaking":
+        sr = lcu.get("/lol-matchmaking/v1/search") or {}
+        st["search"] = {
+            "timeInQueue": int(sr.get("timeInQueue") or 0),
+            "estimate": int(sr.get("estimatedQueueTime") or 0),
+        }
+
+    if phase == "ReadyCheck":
+        rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
+        st["readyCheck"] = {
+            "response": rc.get("playerResponse", "None"),
+            "timer": int(rc.get("timer") or 0),
+        }
+
+    if phase == "ChampSelect":
+        st["champSelect"] = champ_select_state()
+
+    if phase in ("GameStart", "InProgress", "Reconnect"):
+        st["game"] = game_status()
+
+    return st
+
+
+# ---------------------------------------------------------------------------
+# Telefondan gelen komutlar
+# ---------------------------------------------------------------------------
+POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "FILL", "UNSELECTED"}
+
+
+def do_action(a):
+    t = a.get("type")
+    if t == "create_lobby":
+        return lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": int(a["queueId"])})
+    if t == "create_custom":
+        p = CUSTOM_PRESETS.get(a.get("preset"))
+        if not p:
+            return 400, {"message": "Bilinmeyen özel mod"}
+        return lcu.request("POST", "/lol-lobby/v2/lobby", {
+            "isCustom": True,
+            "queueId": p["queueId"],
+            "customGameLobby": {
+                "lobbyName": f"Kumanda {secrets.randbelow(9000) + 1000}",
+                "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
+                "configuration": {
+                    "gameMode": p["gameMode"],
+                    "mapId": p["mapId"],
+                    "teamSize": p["teamSize"],
+                    "mutators": {"id": 1},  # 1 = kapalı seçim (blind pick)
+                    "spectatorPolicy": "NotAllowed",
+                    "gameMutator": "",
+                    "gameServerRegion": "",
+                },
+            },
+        })
+    if t == "start_custom":
+        return lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
+    if t == "leave_lobby":
+        return lcu.request("DELETE", "/lol-lobby/v2/lobby")
+    if t == "positions":
+        p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
+        if p1 not in POSITIONS or p2 not in POSITIONS:
+            return 400, {"message": "Geçersiz rol"}
+        return lcu.request(
+            "PUT",
+            "/lol-lobby/v2/lobby/members/localMember/position-preferences",
+            {"firstPreference": p1, "secondPreference": p2},
+        )
+    if t == "search_start":
+        return lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
+    if t == "search_cancel":
+        return lcu.request("DELETE", "/lol-lobby/v2/lobby/matchmaking/search")
+    if t == "accept":
+        return lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
+    if t == "decline":
+        return lcu.request("POST", "/lol-matchmaking/v1/ready-check/decline")
+    if t == "hover":
+        aid, cid = int(a["actionId"]), int(a["championId"])
+        return lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{aid}", {"championId": cid})
+    if t == "lock":
+        aid, cid = int(a["actionId"]), int(a["championId"])
+        # Not: ".../actions/{id}/complete" adresi 204 döndürüp hiçbir şey yapmıyor.
+        # Şampiyonu ve "tamamlandı" bilgisini tek istekte göndermek çalışıyor.
+        return lcu.request(
+            "PATCH", f"/lol-champ-select/v1/session/actions/{aid}",
+            {"championId": cid, "completed": True},
+        )
+    if t == "spells":
+        s1, s2 = int(a["spell1"]), int(a["spell2"])
+        mode, _ = current_map()
+        allowed = {s["id"] for s in spells_for_mode(mode)}
+        if s1 not in allowed or s2 not in allowed or s1 == s2:
+            return 400, {"message": "Bu büyüler bu modda seçilemez"}
+        return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
+                           {"spell1Id": s1, "spell2Id": s2})
+    if t == "rune_page":
+        return lcu.request("PUT", "/lol-perks/v1/currentpage", int(a["pageId"]))
+    if t == "apply_runes":
+        return apply_recommended(a)
+    if t == "save_page":
+        return save_page(a)
+    if t == "skin":
+        return set_skin(int(a["skinId"]))
+    if t == "bot_add":
+        return bot_add(a)
+    if t == "bot_remove":
+        return bot_remove(a)
+    if t == "bot_update":
+        return bot_update(a)
+    if t == "autopilot_save":
+        return save_autopilot(a.get("settings") or {})
+    if t == "send_message":
+        return send_message(str(a["conversationId"]), a.get("body"), bool(a.get("group")))
+    if t == "invite":
+        return lcu.request("POST", "/lol-lobby/v2/lobby/invitations",
+                           [{"toSummonerId": int(a["summonerId"])}])
+    if t == "invite_answer":
+        op = a.get("op")
+        if op not in ("accept", "decline"):
+            return 400, {"message": "Geçersiz işlem"}
+        return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{quote(str(a['invitationId']), safe='')}/{op}")
+    if t == "swap":
+        kind, op, sid = a.get("kind"), a.get("op"), int(a["id"])
+        if kind not in SWAP_PATHS or op not in SWAP_OPS:
+            return 400, {"message": "Geçersiz değişim isteği"}
+        return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
+    if t == "play_again":
+        return lcu.request("POST", "/lol-lobby/v2/play-again")
+    return 400, {"message": f"Bilinmeyen komut: {t}"}
+
+
+# ---------------------------------------------------------------------------
+# Web sunucusu
+# ---------------------------------------------------------------------------
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Terminali her istekle doldurmayalım.
+
+    def _send(self, code, body, ctype="application/json", cache="no-store"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Telefon isteği yarıda bıraktı (ör. sayfa değişti); sorun değil.
+
+    def _authed(self, qs):
+        key = self.headers.get("X-Key") or qs.get("k", [""])[0]
+        return bool(key) and secrets.compare_digest(key, ACCESS_KEY)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        qs = parse_qs(u.query)
+
+        if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
+            if not self._authed(qs):
+                return self._send(401, {"message": "Erişim kodu hatalı"})
+            try:
+                if u.path == "/api/state":
+                    return self._send(200, build_state())
+                if u.path == "/api/champions":
+                    return self._send(200, champions())
+                if u.path == "/api/queues":
+                    return self._send(200, mode_list())
+                if u.path == "/api/spells":
+                    return self._send(200, spells_for_mode(current_map()[0]))
+                if u.path == "/api/runes":
+                    return self._send(200, runes_state())
+                if u.path == "/api/autopilot":
+                    return self._send(200, autopilot_state())
+                if u.path == "/api/bots":
+                    return self._send(200, available_bots())
+                if u.path == "/api/recent-players":
+                    return self._send(200, recent_players())
+                if u.path == "/api/friends":
+                    return self._send(200, friends_state())
+                if u.path == "/api/conversations":
+                    return self._send(200, conversations_state())
+                if u.path == "/api/messages":
+                    cid = qs.get("id", [""])[0]
+                    if not cid:
+                        return self._send(400, {"message": "Sohbet seçilmedi"})
+                    return self._send(200, messages_state(cid))
+                if u.path == "/api/skins":
+                    return self._send(200, skins_state())
+                if u.path == "/api/rune-tree":
+                    return self._send(200, rune_tree())
+                if u.path == "/api/analysis":
+                    test = qs.get("test", [""])[0]
+                    return self._send(200, analysis_state(test if test.isdigit() else None))
+                if u.path == "/asset":
+                    p = qs.get("p", [""])[0]
+                    # Sadece oyun görsellerine izin ver, istemcinin diğer adreslerine değil.
+                    if not p.startswith("/lol-game-data/assets/") or ".." in p or "?" in p:
+                        return self._send(400, {"message": "Geçersiz yol"})
+                    data = asset(p)
+                    if data is None:
+                        return self._send(404, {"message": "Görsel yok"})
+                    ctype = "image/jpeg" if p.lower().endswith((".jpg", ".jpeg")) else "image/png"
+                    return self._send(200, data, ctype, "max-age=86400")
+                m = re.fullmatch(r"/icon/(\d+)", u.path)
+                if m:
+                    png = champion_icon(int(m.group(1)))
+                    if png is None:
+                        return self._send(404, {"message": "Simge yok"})
+                    return self._send(200, png, "image/png", "max-age=86400")
+            except LCUOffline:
+                return self._send(503, {"message": "League istemcisi bulunamadı"})
+            return self._send(404, {"message": "Bulunamadı"})
+
+        # Statik dosyalar (arayüz). Bunlarda gizli bilgi yok, kod gerekmez.
+        rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
+        path = os.path.realpath(os.path.join(WEB_DIR, rel))
+        if not path.startswith(os.path.realpath(WEB_DIR) + os.sep) or not os.path.isfile(path):
+            return self._send(404, b"Not found", "text/plain")
+        with open(path, "rb") as f:
+            data = f.read()
+        ctype = CONTENT_TYPES.get(os.path.splitext(path)[1], "application/octet-stream")
+        return self._send(200, data, ctype)
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if u.path != "/api/action":
+            return self._send(404, {"message": "Bulunamadı"})
+        if not self._authed(parse_qs(u.query)):
+            return self._send(401, {"message": "Erişim kodu hatalı"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            status, data = do_action(body)
+        except LCUOffline:
+            return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı"})
+        except (KeyError, ValueError, TypeError):
+            return self._send(400, {"ok": False, "message": "Hatalı istek"})
+        ok = 200 <= status < 300
+        message = data.get("message") if isinstance(data, dict) else None
+        spells_note = data.get("spells") if isinstance(data, dict) else None
+        print(f"  komut: {body.get('type'):<14} → {status}{'' if ok else '  ' + str(message)}")
+        return self._send(200, {"ok": ok, "status": status, "message": message, "spells": spells_note})
+
+
+def lan_ip():
+    """Bilgisayarın yerel ağdaki IP adresini bulur (dışarı paket göndermez)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def main():
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    threading.Thread(target=autopilot_loop, daemon=True).start()
+    ip = lan_ip()
+    print()
+    print("  LoL Kumanda çalışıyor")
+    print("  ─────────────────────")
+    print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
+    print(f"  Bu Mac'te aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
+    print()
+    print("  Telefon ve Mac aynı Wi-Fi'da olmalı. Durdurmak için Ctrl+C.")
+    print()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  Kapatıldı.")
+
+
+if __name__ == "__main__":
+    main()
