@@ -1,0 +1,12 @@
+# Kişisel / yerel dosyalar — depoya girmez
+.kumanda_key
+autopilot.json
+debug/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
