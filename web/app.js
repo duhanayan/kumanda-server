@@ -464,19 +464,33 @@ function swap(kind, id, op) {
   });
 }
 
-// Takım arkadaşı satırındaki düğmeler: istek gönder / gönderilen isteği iptal et
+// Takım arkadaşı satırının sağındaki tek değişim düğmesi; dokununca seçenekler açılır
+function swapOptions(p) {
+  return SWAP_KINDS.map((kind) => ({ kind, sw: p.swaps && p.swaps[kind] }))
+    .filter(({ sw }) => sw && (sw.state === "AVAILABLE" || sw.state === "SENT"));
+}
+
 function swapButtons(p) {
-  const out = [];
-  for (const kind of SWAP_KINDS) {
-    const sw = p.swaps && p.swaps[kind];
-    if (!sw) continue;
-    if (sw.state === "AVAILABLE") {
-      out.push(el("button", { class: "swap-btn", onclick: () => swap(kind, sw.id, "request") }, `⇄ ${SWAP_LABEL[kind]}`));
-    } else if (sw.state === "SENT") {
-      out.push(el("button", { class: "swap-btn sent", onclick: () => swap(kind, sw.id, "cancel") }, `${SWAP_LABEL[kind]} istendi · İptal`));
-    }
-  }
-  return out.length ? el("div", { class: "swaps" }, ...out) : "";
+  const opts = swapOptions(p);
+  if (!opts.length) return "";
+  const sent = opts.some(({ sw }) => sw.state === "SENT");
+  return el("button", {
+    class: "swap-btn" + (sent ? " sent" : ""),
+    "aria-label": sent ? "Değişim istendi" : "Değişim iste",
+    title: sent ? "Değişim istendi" : "Değişim iste",
+    onclick: () => openSwapMenu(p),
+  }, "⇄");
+}
+
+function openSwapMenu(p) {
+  const who = p.name || (POS_SHORT[p.position] ? `${POS_SHORT[p.position]} oyuncusu` : "Takım arkadaşın");
+  const items = swapOptions(p).map(({ kind, sw }) =>
+    sw.state === "SENT"
+      ? el("button", { class: "swap-opt sent", onclick: () => { closeSheet(); swap(kind, sw.id, "cancel"); } },
+          el("b", {}, `${SWAP_LABEL[kind]} değişimi istendi`), el("span", { class: "muted small" }, "Dokun: isteği iptal et"))
+      : el("button", { class: "swap-opt", onclick: () => { closeSheet(); swap(kind, sw.id, "request"); } },
+          el("b", {}, `${SWAP_LABEL[kind]} değişimi`), el("span", { class: "muted small" }, `${who} ile ${SWAP_WHAT[kind]} değiş`)));
+  openSheet("swap", "Değişim iste", items);
 }
 
 // Size gelen istekler: ekranın üstünde Kabul/Reddet kartı + uyarı
@@ -654,7 +668,7 @@ function resetLoadout() {
   // Sadece şampiyon seçimine ait panelleri kapat (davet, rol, otomatik mod panelleri açık kalsın)
   if (CHAMP_SELECT_SHEETS.has(sheetKind)) closeSheet();
 }
-const CHAMP_SELECT_SHEETS = new Set(["spell1", "spell2", "runes", "overwrite", "editor"]);
+const CHAMP_SELECT_SHEETS = new Set(["spell1", "spell2", "runes", "overwrite", "editor", "swap"]);
 
 async function loadSpells() {
   if (spellList) return;
@@ -755,11 +769,12 @@ function openRunes() {
             el("div", { class: "rec-top" },
               img(r.keystone.icon, r.keystone.name),
               el("div", { class: "rec-title" }, el("b", {}, r.keystone.name), el("span", { class: "muted small" }, r.descriptor)),
-              el("div", { class: "styles" }, img(r.primary.icon, r.primary.name), img(r.secondary.icon, r.secondary.name))),
+              el("div", { class: "rec-side" },
+                el("div", { class: "styles" }, img(r.primary.icon, r.primary.name), img(r.secondary.icon, r.secondary.name)),
+                recSpells(r.spells))),
             el("div", { class: "perk-row" }, ...r.perks.slice(1).map((p) => img(p.icon, p.name))),
-            recSpells(r.spells),
             el("div", { class: "rec-actions" },
-              el("button", { onclick: () => openEditor({ name: `Kumanda: ${champ}`.trim(), ...r }) }, "Düzenle"),
+              el("button", { class: "ghost", onclick: () => openEditor({ name: `Kumanda: ${champ}`.trim(), ...r }) }, "Düzenle"),
               el("button", { class: "primary", onclick: () => applyRunes(r.index) }, "Uygula")))
         ),
       ]
@@ -771,33 +786,19 @@ function openRunes() {
       el("div", { class: "page-wrap" },
         el("button", { class: "page-row" + (p.current ? " cur" : ""), onclick: () => choosePage(p.id) },
           img(p.keystone), el("span", { class: "name" }, p.name), p.current ? el("span", { class: "now" }, "Aktif") : ""),
-        p.isEditable ? el("button", { class: "small-btn", onclick: () => openEditor({ pageId: p.id, ...p }) }, "Düzenle") : "")
+        p.isEditable ? el("button", { class: "ghost small-btn", onclick: () => openEditor({ pageId: p.id, ...p }) }, "Düzenle") : "")
     ),
     el("button", { class: "ghost", onclick: () => openEditor({ name: "Kumanda" }) }, "Boş sayfayla başla"),
   ];
   openSheet("runes", "Rünler", [...recSection, ...pageSection]);
 }
 
-// Önerinin büyüleri: simge + ad (bu modda seçilemeyen büyü varsa belirtilir)
+// Önerinin büyüleri: köşede sadece iki küçük simge (seçim yok; "Önerilen büyüleri de uygula" ile gelir)
 function recSpells(ids) {
   if (!ids || ids.length !== 2 || !spellList) return "";
-  const items = ids.map((id) => {
-    const s = spellById(id);
-    return s
-      ? el("span", { class: "rec-spell" }, img(s.icon, s.name), s.name)
-      : el("span", { class: "rec-spell muted" }, "bu modda yok");
-  });
-  const usable = ids.every((id) => spellById(id));
-  // Dokununca sadece bu büyüleri seç (rünlere dokunmadan), istemcideki gibi.
-  return el("button", {
-    class: "rec-spells",
-    disabled: usable ? null : "",
-    title: "Sadece bu büyüleri seç",
-    onclick: async () => {
-      const res = await act("spells", { spell1: ids[0], spell2: ids[1] });
-      if (res.ok) { mySpells = [...ids]; renderSpellSlots(); toast("Büyüler seçildi"); }
-    },
-  }, el("span", { class: "muted small" }, "Büyüler:"), ...items, usable ? el("span", { class: "tag" }, "Seç ›") : "");
+  const names = ids.map((id) => (spellById(id) || {}).name || "bu modda yok");
+  return el("div", { class: "rec-spells", title: `Önerilen büyüler: ${names.join(" + ")}`, "aria-label": `Önerilen büyüler: ${names.join(" + ")}` },
+    ...ids.map((id) => { const sp = spellById(id); return sp ? img(sp.icon, sp.name) : el("span", { class: "rec-spell-missing" }, "?"); }));
 }
 
 async function choosePage(id) {
