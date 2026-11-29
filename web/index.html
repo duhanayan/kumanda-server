@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" class="i18n-loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,6 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <!-- Dil: etkin dil dosyasını (web/i18n/<dil>.js) yükler, <html lang/dir> ayarlar -->
+  <script src="i18n.js"></script>
 </head>
 <body>
   <!-- Gelen lobi davetleri: her ekranda en üstte -->
@@ -23,12 +25,12 @@
   <main>
     <!-- Erişim kodu -->
     <section id="v-key" class="screen" hidden>
-      <header class="page-head"><h1>Erişim kodu</h1></header>
+      <header class="page-head"><h1 data-i18n="key.title">Erişim kodu</h1></header>
       <div class="page-body">
-        <p class="muted">Kodu, Mac'te sunucuyu başlattığınızda terminalde yazan adresin sonunda (<code>?k=</code> sonrası) bulabilirsiniz.</p>
+        <p id="key-help" class="muted">Kodu, Mac'te sunucuyu başlattığınızda terminalde yazan adresin sonunda (<code>?k=</code> sonrası) bulabilirsiniz.</p>
         <p id="key-error" class="error"></p>
-        <label class="block"><span class="label">Kod</span><input id="key-input" class="field" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <button id="key-save" class="gold-btn">Bağlan</button>
+        <label class="block"><span class="label" data-i18n="key.label">Kod</span><input id="key-input" class="field" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+        <button id="key-save" class="gold-btn" data-i18n="key.connect">Bağlan</button>
       </div>
     </section>
 
@@ -36,53 +38,53 @@
     <section id="v-offline" class="screen" hidden>
       <div class="center-card" style="margin-top: 80px">
         <svg class="big-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
-        <h2 id="offline-title">League istemcisi bulunamadı</h2>
-        <p id="offline-text" class="muted">Mac'te League istemcisini açıp giriş yapın. Bağlantı kendiliğinden kurulacak.</p>
+        <h2 id="offline-title" data-i18n="offline.clientTitle">League istemcisi bulunamadı</h2>
+        <p id="offline-text" class="muted" data-i18n="offline.clientText">Mac'te League istemcisini açıp giriş yapın. Bağlantı kendiliğinden kurulacak.</p>
       </div>
     </section>
 
     <!-- Ana menü: mod seçimi -->
     <section id="v-home" class="screen" hidden>
       <header class="page-head">
-        <div><p class="eyebrow">Oyna</p><h1>Oyun modu seç</h1></div>
-        <button id="btn-back-lobby" class="outline-btn" hidden>‹ Lobiye dön</button>
+        <div><p class="eyebrow" data-i18n="home.eyebrow">Oyna</p><h1 data-i18n="home.title">Oyun modu seç</h1></div>
+        <button id="btn-back-lobby" class="outline-btn" hidden><span class="chev-back" aria-hidden="true"></span><span data-i18n="home.backToLobby">Lobiye dön</span></button>
       </header>
-      <div class="page-body"><div id="queues" class="groups"><p class="muted">Modlar yükleniyor…</p></div></div>
+      <div class="page-body"><div id="queues" class="groups"><p class="muted" data-i18n="home.loadingModes">Modlar yükleniyor…</p></div></div>
     </section>
 
     <!-- Lobi -->
     <section id="v-lobby" class="screen" hidden>
       <header class="page-head">
-        <div style="min-width: 0"><p class="eyebrow">Lobi</p><h1 id="lobby-queue"></h1></div>
-        <button id="btn-change-mode" class="outline-btn">Modu değiştir</button>
+        <div style="min-width: 0"><p class="eyebrow" data-i18n="lobby.eyebrow">Lobi</p><h1 id="lobby-queue"></h1></div>
+        <button id="btn-change-mode" class="outline-btn" data-i18n="lobby.changeMode">Modu değiştir</button>
       </header>
       <div class="lobby-body">
         <div class="block">
-          <span id="lobby-count" class="label">Takım</span>
+          <span id="lobby-count" class="label" data-i18n="lobby.team">Takım</span>
           <div id="lobby-members"></div>
         </div>
         <div id="positions" class="block">
-          <span class="label">Rol tercihin</span>
+          <span class="label" data-i18n="lobby.rolePref">Rol tercihin</span>
           <div class="pos-grid">
-            <button id="pos1-btn" class="pos-select"><span id="pos1-icon" class="ic"></span><span class="tx"><small>1. ROL</small><b id="pos1-name">Seç</b></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-            <button id="pos2-btn" class="pos-select"><span id="pos2-icon" class="ic"></span><span class="tx"><small>2. ROL</small><b id="pos2-name">Seç</b></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button id="pos1-btn" class="pos-select"><span id="pos1-icon" class="ic"></span><span class="tx"><small data-i18n="lobby.role1">1. ROL</small><b id="pos1-name" data-i18n="common.select">Seç</b></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button id="pos2-btn" class="pos-select"><span id="pos2-icon" class="ic"></span><span class="tx"><small data-i18n="lobby.role2">2. ROL</small><b id="pos2-name" data-i18n="common.select">Seç</b></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           </div>
         </div>
-        <section class="lobby-chat" aria-label="Lobi sohbeti">
-          <div class="lc-head"><span class="label" style="color: #B49A66">Lobi sohbeti</span><span id="lobby-chat-count" class="small muted"></span></div>
-          <div id="lobby-msgs" class="lc-msgs"><p class="muted small center">Sohbet yükleniyor…</p></div>
+        <section class="lobby-chat" aria-label="Lobi sohbeti" data-i18n-attr="aria-label:lobby.chat">
+          <div class="lc-head"><span class="label" style="color: #B49A66" data-i18n="lobby.chat">Lobi sohbeti</span><span id="lobby-chat-count" class="small muted"></span></div>
+          <div id="lobby-msgs" class="lc-msgs"><p class="muted small center" data-i18n="lobby.chatLoading">Sohbet yükleniyor…</p></div>
           <form id="lobby-chat-form" class="lc-form">
-            <label class="sr" for="lobby-chat-input">Lobiye mesaj yaz</label>
-            <input id="lobby-chat-input" class="field" autocomplete="off" placeholder="Lobiye yaz…" maxlength="500">
-            <button class="icon-sq" type="submit" aria-label="Gönder"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button>
+            <label class="sr" for="lobby-chat-input" data-i18n="lobby.chatInputLabel">Lobiye mesaj yaz</label>
+            <input id="lobby-chat-input" class="field" autocomplete="off" placeholder="Lobiye yaz…" maxlength="500" dir="auto" data-i18n-attr="placeholder:lobby.chatPlaceholder">
+            <button class="icon-sq" type="submit" aria-label="Gönder" data-i18n-attr="aria-label:common.send"><svg class="flip-rtl" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button>
           </form>
         </section>
         <div class="lobby-actions">
-          <button id="btn-search" class="gold-btn">Sıraya gir</button>
+          <button id="btn-search" class="gold-btn" data-i18n="lobby.findMatch">Sıraya gir</button>
           <p id="lobby-note" class="muted small center"></p>
           <div class="two">
-            <button id="btn-invite" class="outline-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg>Davet et</button>
-            <button id="btn-leave" class="outline-btn copper">Lobiden çık</button>
+            <button id="btn-invite" class="outline-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span data-i18n="lobby.invite">Davet et</span></button>
+            <button id="btn-leave" class="outline-btn copper" data-i18n="lobby.leave">Lobiden çık</button>
           </div>
         </div>
       </div>
@@ -90,19 +92,19 @@
 
     <!-- Sırada -->
     <section id="v-queue" class="screen" hidden>
-      <header class="page-head"><div><p class="eyebrow">Sırada</p><h1 id="queue-name">Sırada</h1></div></header>
+      <header class="page-head"><div><p class="eyebrow" data-i18n="queue.eyebrow">Sırada</p><h1 id="queue-name" data-i18n="queue.inQueue">Sırada</h1></div></header>
       <div class="center-card" style="margin-top: 40px">
         <div class="pulse"></div>
         <div id="q-time" class="queue-timer">0:00</div>
         <p id="q-est" class="muted"></p>
       </div>
-      <div class="page-body"><button id="btn-cancel" class="outline-btn copper" style="height: 48px">Sıradan çık</button></div>
+      <div class="page-body"><button id="btn-cancel" class="outline-btn copper" style="height: 48px" data-i18n="queue.leave">Sıradan çık</button></div>
     </section>
 
     <!-- Maç bulundu -->
     <section id="v-ready" class="screen" hidden>
       <div>
-        <p id="ready-mode" class="eyebrow">Maç bulundu</p>
+        <p id="ready-mode" class="eyebrow" data-i18n="ready.matchFound">Maç bulundu</p>
       </div>
       <div class="ready-ring">
         <svg class="ring" width="200" height="200" viewBox="0 0 200 200" fill="none" aria-hidden="true">
@@ -112,12 +114,12 @@
         <div class="diamond"><span id="r-timer">12</span></div>
       </div>
       <div>
-        <h1 class="found">MAÇ BULUNDU</h1>
+        <h1 class="found" data-i18n="ready.title">MAÇ BULUNDU</h1>
         <p id="r-status" class="muted" style="margin-top: 8px"></p>
       </div>
       <div class="ready-actions">
-        <button id="btn-accept" class="gold-btn accept">Kabul et</button>
-        <button id="btn-decline" class="outline-btn copper" style="height: 46px">Reddet</button>
+        <button id="btn-accept" class="gold-btn accept" data-i18n="ready.accept">Kabul et</button>
+        <button id="btn-decline" class="outline-btn copper" style="height: 46px" data-i18n="ready.decline">Reddet</button>
       </div>
     </section>
 
@@ -129,31 +131,31 @@
         <div class="diamond" role="timer"><span id="cs-timer"></span></div>
       </header>
       <div id="cs-requests" class="requests"></div>
-      <div class="cs-bans" aria-label="Yasaklar">
-        <div id="cs-bans-mine" class="ban-row" aria-label="Takımının yasakları"></div>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8C8270" stroke-width="2" stroke-linecap="round" role="img" aria-label="Yasaklar"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
-        <div id="cs-bans-theirs" class="ban-row theirs" aria-label="Rakibin yasakları"></div>
+      <div class="cs-bans" aria-label="Yasaklar" data-i18n-attr="aria-label:cs.bans">
+        <div id="cs-bans-mine" class="ban-row" aria-label="Takımının yasakları" data-i18n-attr="aria-label:cs.teamBans"></div>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8C8270" stroke-width="2" stroke-linecap="round" role="img" aria-label="Yasaklar" data-i18n-attr="aria-label:cs.bans"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
+        <div id="cs-bans-theirs" class="ban-row theirs" aria-label="Rakibin yasakları" data-i18n-attr="aria-label:cs.enemyBans"></div>
       </div>
       <div class="cs-teams">
-        <div id="cs-team" class="col mine" aria-label="Takımın"></div>
-        <div id="cs-enemy" class="col theirs" aria-label="Rakip takım"></div>
+        <div id="cs-team" class="col mine" aria-label="Takımın" data-i18n-attr="aria-label:cs.yourTeam"></div>
+        <div id="cs-enemy" class="col theirs" aria-label="Rakip takım" data-i18n-attr="aria-label:cs.enemyTeam"></div>
       </div>
 
       <div id="cs-action" class="cs-list" hidden>
         <h3 id="cs-action-title"></h3>
         <div class="search-row">
-          <div id="cs-roles" class="role-icons" role="group" aria-label="Rol filtresi">
-            <button data-role="" class="sel" aria-label="Tüm roller"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/></svg></button>
-            <button data-role="TOP" aria-label="Üst koridor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M5 19V5h14" stroke-width="3"/></svg></button>
-            <button data-role="JUNGLE" aria-label="Orman"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20h17"/><path d="M6 20 4 12.5l4 4.5"/><path d="M9.5 20 9 7.5l3.5 8"/><path d="M12.5 15.5 15.5 5l.5 15"/><path d="M16 14l4.5-3.5L18.5 20"/></svg></button>
-            <button data-role="MIDDLE" aria-label="Orta koridor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M6 18 18 6" stroke-width="3" stroke-linecap="round"/></svg></button>
-            <button data-role="BOTTOM" aria-label="Alt koridor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M5 19h14V5" stroke-width="3"/></svg></button>
-            <button data-role="UTILITY" aria-label="Destek"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg></button>
+          <div id="cs-roles" class="role-icons" role="group" aria-label="Rol filtresi" data-i18n-attr="aria-label:cs.roleFilter">
+            <button data-role="" class="sel" aria-label="Tüm roller" data-i18n-attr="aria-label:role.all"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/></svg></button>
+            <button data-role="TOP" aria-label="Üst koridor" data-i18n-attr="aria-label:roleLong.TOP"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M5 19V5h14" stroke-width="3"/></svg></button>
+            <button data-role="JUNGLE" aria-label="Orman" data-i18n-attr="aria-label:roleLong.JUNGLE"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20h17"/><path d="M6 20 4 12.5l4 4.5"/><path d="M9.5 20 9 7.5l3.5 8"/><path d="M12.5 15.5 15.5 5l.5 15"/><path d="M16 14l4.5-3.5L18.5 20"/></svg></button>
+            <button data-role="MIDDLE" aria-label="Orta koridor" data-i18n-attr="aria-label:roleLong.MIDDLE"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M6 18 18 6" stroke-width="3" stroke-linecap="round"/></svg></button>
+            <button data-role="BOTTOM" aria-label="Alt koridor" data-i18n-attr="aria-label:roleLong.BOTTOM"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" opacity="0.35" stroke-width="1.8"/><path d="M5 19h14V5" stroke-width="3"/></svg></button>
+            <button data-role="UTILITY" aria-label="Destek" data-i18n-attr="aria-label:roleLong.UTILITY"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg></button>
           </div>
           <label class="search">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <span class="sr">Şampiyon ara</span>
-            <input id="cs-search" type="search" placeholder="Ara" autocomplete="off">
+            <span class="sr" data-i18n="cs.searchChampion">Şampiyon ara</span>
+            <input id="cs-search" type="search" placeholder="Ara" autocomplete="off" data-i18n-attr="placeholder:cs.search">
           </label>
         </div>
         <div id="cs-grid" class="grid"></div>
@@ -162,20 +164,20 @@
       <!-- Kilitledikten sonra: kostümler listenin yerinde -->
       <div id="cs-skins" class="cs-list" hidden></div>
 
-      <p id="cs-wait" class="muted center">Sıranı bekle…</p>
+      <p id="cs-wait" class="muted center" data-i18n="cs.waitTurn">Sıranı bekle…</p>
 
       <div class="lock-area">
-        <button id="btn-lock" class="gold-btn" disabled>Kilitle</button>
-        <button id="btn-skip-ban" class="outline-btn" hidden>Yasaklamadan geç</button>
+        <button id="btn-lock" class="gold-btn" disabled data-i18n="cs.lockIn">Kilitle</button>
+        <button id="btn-skip-ban" class="outline-btn" hidden data-i18n="cs.skipBan">Yasaklamadan geç</button>
         <div id="cs-locked" class="locked-state" hidden></div>
       </div>
-      <div class="loadout" aria-label="Büyüler ve rünler">
-        <button id="spell1" class="spell-slot" aria-label="1. büyü"></button>
-        <button id="spell2" class="spell-slot" aria-label="2. büyü"></button>
+      <div class="loadout" aria-label="Büyüler ve rünler" data-i18n-attr="aria-label:cs.loadout">
+        <button id="spell1" class="spell-slot" aria-label="1. büyü" data-i18n-attr="aria-label:cs.spell1"></button>
+        <button id="spell2" class="spell-slot" aria-label="2. büyü" data-i18n-attr="aria-label:cs.spell2"></button>
         <button id="rune-btn" class="rune-btn">
           <span id="rune-key" class="rune-key"></span>
-          <span class="rune-text"><small>RÜN SAYFASI</small><b id="rune-name">Yükleniyor…</b></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <span class="rune-text"><small data-i18n="cs.runePage">RÜN SAYFASI</small><b id="rune-name" data-i18n="common.loading">Yükleniyor…</b></span>
+          <svg class="flip-rtl" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A99C80" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
       </div>
     </section>
@@ -185,90 +187,94 @@
       <header class="game-head">
         <span id="game-side" class="side blue" hidden></span>
         <div class="cs-mode">
-          <b>Maç öncesi analiz</b>
-          <p id="game-status" class="game-status"><span class="pulse-sm"></span><span id="game-status-text">Yükleme ekranı…</span></p>
+          <b data-i18n="game.title">Maç öncesi analiz</b>
+          <p id="game-status" class="game-status"><span class="pulse-sm"></span><span id="game-status-text" data-i18n="game.loading">Yükleme ekranı…</span></p>
         </div>
         <span id="game-time" class="game-time"></span>
       </header>
       <div class="an-body">
         <div id="an-loading" class="an-loading">
-          <p id="an-status" class="muted small">Oyuncular analiz ediliyor…</p>
+          <p id="an-status" class="muted small" data-i18n="game.analyzing">Oyuncular analiz ediliyor…</p>
           <div class="progress"><div id="an-bar"></div></div>
         </div>
         <div id="an-teams" class="an-teams"></div>
-        <p class="muted small center">Son 20 maç ve şampiyon ustalığına göre · noktalar: son 10 maç, soldaki en yeni</p>
+        <p class="muted small center" data-i18n="game.footer">Son 20 maç ve şampiyon ustalığına göre · noktalar: son 10 maç, soldaki en yeni</p>
       </div>
     </section>
 
     <!-- Maç sonu -->
     <section id="v-end" class="screen" hidden>
-      <header class="page-head"><h1>Maç bitti</h1></header>
+      <header class="page-head"><h1 data-i18n="end.title">Maç bitti</h1></header>
       <div class="page-body">
-        <p class="muted">Aynı modda tekrar oynamak ister misin?</p>
-        <button id="btn-again" class="gold-btn">Tekrar oyna</button>
+        <p class="muted" data-i18n="end.question">Aynı modda tekrar oynamak ister misin?</p>
+        <button id="btn-again" class="gold-btn" data-i18n="end.playAgain">Tekrar oyna</button>
       </div>
     </section>
 
     <!-- Diğer durumlar -->
     <section id="v-other" class="screen" hidden>
-      <div class="center-card" style="margin-top: 80px"><h2>Bekleniyor</h2><p id="other-phase" class="muted"></p></div>
+      <div class="center-card" style="margin-top: 80px"><h2 data-i18n="other.waiting">Bekleniyor</h2><p id="other-phase" class="muted"></p></div>
     </section>
   </main>
 
   <!-- Arkadaşlar ve sohbet -->
   <div id="social" class="overlay" hidden>
     <div class="social-head">
-      <button id="social-back" class="outline-btn" hidden>‹ Geri</button>
-      <h3 id="social-title">Arkadaşlar</h3>
-      <button id="social-close" class="outline-btn" aria-label="Kapat">Kapat</button>
+      <button id="social-back" class="outline-btn" hidden><span class="chev-back" aria-hidden="true"></span><span data-i18n="common.back">Geri</span></button>
+      <h3 id="social-title" data-i18n="social.friends">Arkadaşlar</h3>
+      <button id="social-close" class="outline-btn" data-i18n="common.close">Kapat</button>
     </div>
     <div id="social-tabs" class="social-tabs">
-      <button data-tab="friends" class="tab sel">Arkadaşlar</button>
-      <button data-tab="chats" class="tab">Sohbetler <span id="chats-badge" class="badge" hidden></span></button>
+      <button data-tab="friends" class="tab sel" data-i18n="social.friends">Arkadaşlar</button>
+      <button data-tab="chats" class="tab"><span data-i18n="social.chats">Sohbetler</span> <span id="chats-badge" class="badge" hidden></span></button>
     </div>
     <div id="social-body" class="social-body"></div>
     <form id="chat-form" class="chat-form" hidden>
-      <label class="sr" for="chat-input">Mesaj</label>
-      <input id="chat-input" autocomplete="off" placeholder="Mesaj yaz…" maxlength="500">
-      <button class="primary" type="submit">Gönder</button>
+      <label class="sr" for="chat-input" data-i18n="social.message">Mesaj</label>
+      <input id="chat-input" autocomplete="off" placeholder="Mesaj yaz…" maxlength="500" dir="auto" data-i18n-attr="placeholder:social.messagePlaceholder">
+      <button class="primary" type="submit" data-i18n="common.send">Gönder</button>
     </form>
   </div>
 
   <!-- Otomatik mod -->
   <div id="auto" class="overlay" hidden>
-    <div class="social-head"><h3>Otomatik mod</h3><button id="auto-close" class="outline-btn">Kapat</button></div>
+    <div class="social-head"><h3 data-i18n="auto.title">Otomatik mod</h3><button id="auto-close" class="outline-btn" data-i18n="common.close">Kapat</button></div>
     <div id="auto-body" class="social-body auto-body"></div>
   </div>
 
   <!-- Profil -->
   <div id="profile" class="overlay" hidden>
-    <div class="social-head"><h3>Profil</h3><button id="profile-close" class="outline-btn">Kapat</button></div>
+    <div class="social-head"><h3 data-i18n="profile.title">Profil</h3><button id="profile-close" class="outline-btn" data-i18n="common.close">Kapat</button></div>
     <div class="profile-body">
       <div class="profile-card">
         <span id="profile-av" class="av">?</span>
         <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
           <b id="who" style="font-family: var(--serif); font-weight: 400; font-size: 19px"></b>
-          <span class="status-row"><span id="dot" class="dot"></span><span id="conn-text">Bağlantı yok</span></span>
+          <span class="status-row"><span id="dot" class="dot"></span><span id="conn-text" data-i18n="profile.noConnection">Bağlantı yok</span></span>
         </div>
       </div>
-      <p class="muted small">Kumanda, Mac'te çalışan sunucu üzerinden League istemcisine bağlanır. Telefon ve Mac aynı Wi-Fi'da olmalı.</p>
+      <label class="block lang-row">
+        <span class="label" data-i18n="profile.language">Dil</span>
+        <select id="lang-select" class="field"></select>
+      </label>
+      <p class="muted small" data-i18n="profile.about">Kumanda, Mac'te çalışan sunucu üzerinden League istemcisine bağlanır. Telefon ve Mac aynı Wi-Fi'da olmalı.</p>
     </div>
   </div>
 
   <!-- Alt sekme çubuğu -->
-  <nav class="tabbar" aria-label="Ana menü">
+  <nav class="tabbar" aria-label="Ana menü" data-i18n-attr="aria-label:tab.nav">
     <button id="tab-play" class="tab-btn active">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/></svg>Oyna
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/></svg><span data-i18n="tab.play">Oyna</span>
     </button>
     <button id="social-btn" class="tab-btn">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Sohbet
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span data-i18n="tab.chat">Sohbet</span>
       <span id="social-badge" class="badge" hidden></span>
     </button>
     <button id="auto-btn" class="tab-btn">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Otomatik
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span data-i18n="tab.auto">Otomatik</span>
     </button>
     <button id="tab-profile" class="tab-btn">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Profil
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-i18n="tab.profile">Profil</span>
     </button>
   </nav>
 
@@ -277,7 +283,7 @@
   <div id="sheet" class="sheet" hidden>
     <div class="sheet-head">
       <h3 id="sheet-title"></h3>
-      <button id="sheet-close" class="outline-btn">Kapat</button>
+      <button id="sheet-close" class="outline-btn" data-i18n="common.close">Kapat</button>
     </div>
     <div id="sheet-body" class="sheet-body"></div>
   </div>
