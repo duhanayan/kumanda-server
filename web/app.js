@@ -252,14 +252,11 @@ function render(st) {
         show("v-lobby");
       }
       break;
-    case "Matchmaking": {
-      const q = st.search || {};
-      $("#queue-name").textContent = st.lobby ? lobbyTitle(st.lobby) : t("queue.inQueue");
-      $("#q-time").textContent = mmss(Math.round(q.timeInQueue || 0));
-      $("#q-est").textContent = q.estimate ? t("queue.estimate", { time: mmss(q.estimate) }) : "";
-      show("v-queue");
+    case "Matchmaking":
+      // Ayrı sıra ekranı yok: lobi kalır, "Sıraya gir" düğmesi arama durumuna dönüşür.
+      renderLobby(st.lobby, st.search || {});
+      show("v-lobby");
       break;
-    }
     case "ReadyCheck": {
       const rc = st.readyCheck || {};
       const left = Math.max(0, 12 - (rc.timer || 0));
@@ -356,12 +353,20 @@ function memberCard(m, lb, team) {
     roleLine);
 }
 
-function renderLobby(lb) {
+function renderLobby(lb, search) {
   if (!lb) return;
   currentLobby = lb;
   $("#lobby-queue").textContent = lobbyTitle(lb);
   $("#btn-search").textContent = lb.isCustom ? t("lobby.startGame") : t("lobby.findMatch");
-  $("#btn-change-mode").hidden = !lb.isLeader;
+  // Sıra aranırken: arama düğmesi görünür, mod değiştirilemez
+  $("#btn-search").hidden = !!search;
+  $("#btn-searching").hidden = !search;
+  if (search) {
+    $("#q-time").textContent = mmss(Math.round(search.timeInQueue || 0));
+    $("#q-est").textContent = search.estimate ? t("queue.estimate", { time: mmss(search.estimate) }) : "";
+    $("#btn-searching").setAttribute("aria-label", `${t("queue.inQueue")} ${$("#q-time").textContent}. ${t("queue.leave")}`);
+  }
+  $("#btn-change-mode").hidden = !lb.isLeader || !!search;
 
   // Üyeler yan yana kartlarda: profil simgesi, isim, iki rol. Normal lobi 5'li tek satır,
   // özel oyun iki takım için 5'li iki satır.
@@ -1678,7 +1683,7 @@ $("#btn-search").onclick = () => act(currentLobby && currentLobby.isCustom ? "st
 $("#btn-change-mode").onclick = () => { pickingMode = true; poll(); };
 $("#btn-back-lobby").onclick = () => { pickingMode = false; poll(); };
 $("#btn-leave").onclick = () => act("leave_lobby");
-$("#btn-cancel").onclick = () => act("search_cancel");
+$("#btn-searching").onclick = () => act("search_cancel");
 $("#btn-accept").onclick = () => act("accept");
 $("#btn-decline").onclick = () => act("decline");
 $("#btn-again").onclick = () => act("play_again");

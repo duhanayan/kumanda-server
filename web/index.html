@@ -81,6 +81,13 @@
         </section>
         <div class="lobby-actions">
           <button id="btn-search" class="gold-btn" data-i18n="lobby.findMatch">Sıraya gir</button>
+          <!-- Sıra aranırken "Sıraya gir" yerine: geçen süre, tahmini süre, dokununca iptal -->
+          <button id="btn-searching" class="searching-btn" hidden>
+            <span class="s-diamond" aria-hidden="true"></span>
+            <span class="s-text"><b data-i18n="queue.inQueue">Sırada</b><small id="q-est"></small></span>
+            <span id="q-time" class="s-time">0:00</span>
+            <span class="s-x" aria-hidden="true">✕</span>
+          </button>
           <p id="lobby-note" class="muted small center"></p>
           <div class="two">
             <button id="btn-invite" class="outline-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span data-i18n="lobby.invite">Davet et</span></button>
@@ -88,17 +95,6 @@
           </div>
         </div>
       </div>
-    </section>
-
-    <!-- Sırada -->
-    <section id="v-queue" class="screen" hidden>
-      <header class="page-head"><div><p class="eyebrow" data-i18n="queue.eyebrow">Sırada</p><h1 id="queue-name" data-i18n="queue.inQueue">Sırada</h1></div></header>
-      <div class="center-card" style="margin-top: 40px">
-        <div class="pulse"></div>
-        <div id="q-time" class="queue-timer">0:00</div>
-        <p id="q-est" class="muted"></p>
-      </div>
-      <div class="page-body"><button id="btn-cancel" class="outline-btn copper" style="height: 48px" data-i18n="queue.leave">Sıradan çık</button></div>
     </section>
 
     <!-- Maç bulundu -->
