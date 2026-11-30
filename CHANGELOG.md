@@ -1,6 +1,6 @@
 # Değişiklik günlüğü
 
-## Yayınlanmamış
+## 1.1.0 — 2026-11-30
 
 - Masaüstü uygulaması (`kumanda_desktop.py`, PyInstaller ile Kumanda.app / Kumanda.exe): eşleştirme QR'ı,
   bilgisayar adı, istemci / bağlı telefon / oyun durumu, "Yeni kod oluştur", "Web arayüzünü aç", 22 dil
