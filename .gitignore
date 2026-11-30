@@ -2,6 +2,9 @@
 .kumanda_key
 autopilot.json
 debug/
+apns.json
+*.p8
+push_devices.json
 
 # Python
 __pycache__/
