@@ -78,6 +78,28 @@ body.desk {
   background: var(--panel-hi); border: 1px solid var(--gold); color: var(--gold-soft); padding: 10px 16px; font-size: 13px; z-index: 60;
 }
 
+/* ---------- Bildirimler (APNs anahtarı) ---------- */
+.push-badge { float: right; float: inline-end; display: inline-flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-2); }
+.push-body { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.push-body input { user-select: text; -webkit-user-select: text; }
+.push-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.push-ids { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.push-ids .field { font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; font-size: 13px; }
+.file-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.file-row .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.push-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.push-devices { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); }
+.push-devices li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 13px; color: var(--text-2); }
+.push-devices li + li { border-top: 1px solid var(--line); }
+.push-devices li.empty { color: var(--muted); font-size: 12px; }
+.push-devices .dev-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.push-devices .dev-meta { color: var(--muted-2); font-size: 11px; }
+.push-devices .dev-remove { background: transparent; border: 0; color: var(--muted-2); font-size: 16px; line-height: 1; padding: 2px 4px; }
+.push-devices .dev-remove:hover { color: var(--copper-hi); }
+.push-msg { margin: 0; min-height: 1em; color: var(--text-2); }
+.push-msg.bad { color: var(--copper-hi); }
+.push-msg.good { color: var(--green); }
+
 @media (max-width: 640px) {
   .desk-main { grid-template-columns: 1fr; }
   .qr-card { max-width: 320px; margin: 0 auto; width: 100%; }
