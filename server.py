@@ -1704,16 +1704,47 @@ def champ_select_state():
     }
 
 
+_loading_since = None  # yükleme ekranının başladığı an (oyun fazına girişte)
+LIVE_API = "https://127.0.0.1:2999/liveclientdata"
+
+
+def _live_json(path):
+    with urllib.request.urlopen(f"{LIVE_API}/{path}", context=lcu.ctx, timeout=1) as r:
+        return json.load(r)
+
+
+def reset_loading_timer():
+    """Oyun fazından çıkınca bir sonraki yükleme ekranı için sayacı sıfırla."""
+    global _loading_since
+    _loading_since = None
+
+
+def game_started(events, game_time):
+    """Oyun gerçekten başladı mı? Oyun içi veri servisi (2999) yükleme ekranında da cevap verir;
+    asıl işaret, yükleme bitince gelen "GameStart" olayıdır. Olay listesi okunamazsa oyun süresine bakılır."""
+    if any((e or {}).get("EventName") == "GameStart" for e in events or []):
+        return True
+    return game_time >= 2
+
+
 def game_status():
-    """Yükleme ekranı mı, oyun mu? Oyun içi veri kaynağı (2999) yükleme bitince açılır.
-    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor."""
+    """Yükleme ekranı mı, oyun mu?
+
+    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor (Riot paylaşmıyor); bunun yerine
+    yükleme ekranında geçen süre (`loadingSeconds`) gönderilir."""
+    global _loading_since
+    now = time.time()
+    if _loading_since is None:
+        _loading_since = now
+    game_time, events = 0.0, None
     try:
-        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/gamestats",
-                                    context=lcu.ctx, timeout=1) as r:
-            d = json.load(r)
-        return {"loaded": True, "gameTime": int(d.get("gameTime") or 0)}
-    except (OSError, ValueError):
-        return {"loaded": False}
+        game_time = float(_live_json("gamestats").get("gameTime") or 0)
+        events = (_live_json("eventdata") or {}).get("Events") or []
+    except (OSError, ValueError, AttributeError):
+        pass
+    if game_started(events, game_time):
+        return {"loaded": True, "gameTime": int(game_time)}
+    return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
 def web_version():
@@ -1885,6 +1916,8 @@ def build_state():
 
     if phase in ("GameStart", "InProgress", "Reconnect"):
         st["game"] = game_status()
+    else:
+        reset_loading_timer()
 
     return st
 

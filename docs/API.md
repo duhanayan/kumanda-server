@@ -132,6 +132,9 @@ toplu istek kullanır.
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
+                                     // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
+                                     // "loaded" = oyun içi "GameStart" olayı geldi (yükleme bitti); yükleme yüzdesi
+                                     // hiçbir yerel API'de yok
 }
 ```
 
