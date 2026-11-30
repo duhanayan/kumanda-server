@@ -542,3 +542,17 @@ html.i18n-loading body { visibility: hidden; }
 /* Arapça harfler birbirine bağlanır: harf aralığı ve büyük harf dönüşümü bozar */
 [dir="rtl"] body * { letter-spacing: normal !important; }
 .lang-row select { width: 100%; }
+
+/* Sıra aranırken "Sıraya gir" yerine gelen düğme */
+.searching-btn {
+  width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px;
+  background: #2A2414; border: 1px solid var(--gold); color: var(--gold-hi); text-align: start;
+}
+.searching-btn .s-diamond { width: 11px; height: 11px; background: var(--gold); transform: rotate(45deg); flex: none; animation: s-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes s-pulse { from { opacity: 0.3; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .searching-btn .s-diamond { animation: none; } }
+.searching-btn .s-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.searching-btn .s-text b { font-family: var(--serif); font-weight: 400; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; }
+.searching-btn .s-text small { font-size: 11px; color: var(--muted); }
+.searching-btn .s-time { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; }
+.searching-btn .s-x { color: var(--copper-hi); padding-inline-start: 10px; border-inline-start: 1px solid var(--edge); height: 28px; display: flex; align-items: center; }
