@@ -1,0 +1,5 @@
+-r requirements.txt
+# Paketleme (Kumanda.app / Kumanda.exe)
+pyinstaller>=6.10
+# Simge dönüştürme (scripts/make_icons.py)
+pillow>=10.0

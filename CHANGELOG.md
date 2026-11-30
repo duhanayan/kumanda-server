@@ -1,5 +1,15 @@
 # Değişiklik günlüğü
 
+## Yayınlanmamış
+
+- Masaüstü uygulaması (`kumanda_desktop.py`, PyInstaller ile Kumanda.app / Kumanda.exe): eşleştirme QR'ı,
+  bilgisayar adı, istemci / bağlı telefon / oyun durumu, "Yeni kod oluştur", "Web arayüzünü aç", 22 dil
+- QR ile eşleştirme sözleşmesi v1 (`kumanda://pair?...`), `GET /api/pair-info`, `/api/state` → `serverName`
+- Yerel ağ adresi seçimi: varsayılan rota önce, sanal bağdaştırıcılar atlanır
+- `python3 server.py` terminale eşleştirme adresini ve QR'ı da yazar; `--port` seçeneği
+- Paketlenmiş uygulamada veriler kullanıcı klasöründe; kaynaktan çalışırken depo klasöründe kalır, kod taşınır
+- GitHub Actions: sürüm etiketlerinde macOS ve Windows derlemesi
+
 ## 1.0.0 — 2026-11-30
 
 İlk sürüm.
