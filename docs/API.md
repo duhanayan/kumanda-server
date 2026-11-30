@@ -12,6 +12,41 @@ Her `/api/*` isteği erişim kodunu taşır:
 Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı", "code": "BAD_KEY"}`.
 İstemci kapalı → `503 {"message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"}`.
 
+## QR ile eşleştirme
+
+Masaüstü uygulaması (ve `python3 server.py` terminalde) şu adresi QR kodu olarak gösterir:
+
+```
+kumanda://pair?v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+```
+
+| Parametre | Anlamı |
+|---|---|
+| `v` | Sözleşme sürümü, `1`. Uygulama tanımadığı ana sürümde "uygulamayı güncelle" demeli. |
+| `hosts` | Bilgisayarın yerel ağ IPv4 adresleri, virgülle, en olası ilk sırada: varsayılan rotanın arayüzü önce; loopback, `169.254.*` ve sanal bağdaştırıcılar (docker, vEthernet/WSL, utun/VPN, VirtualBox/VMware…) atlanır. |
+| `port` | Sunucu portu (varsayılan 8765). |
+| `key` | Erişim kodu (URL kodlu). |
+| `name` | Bilgisayarın adı (URL kodlu, isteğe bağlı). |
+
+Uygulama her adresi sırayla (veya paralel, ~2,5 sn zaman aşımıyla) `GET /api/state` + `X-Key` ile dener:
+`200` veya `503 CLIENT_NOT_FOUND` = eşleşti, `401` = kod eski (QR yenilenmiş), hiçbiri = "aynı Wi-Fi'da mısınız?".
+Tüm `hosts` listesini saklar; kayıtlı adres ulaşılmaz olunca diğerlerini bir kez dener.
+
+**Kod yenileme:** masaüstündeki "Yeni kod oluştur" yeni kodu hemen yazar, eski kod o anda `401` alır;
+telefonların QR'ı yeniden taraması gerekir.
+
+### Masaüstü uçları (sadece bu bilgisayar)
+
+Masaüstü penceresi (`/desktop.html`) için. Erişim kodu **istemez**, ama sadece `127.0.0.1`'den gelen,
+`Host` başlığı `127.0.0.1`/`localhost` olan ve `X-Kumanda-Desktop: 1` başlığını taşıyan istekleri kabul eder;
+diğerleri `403 LOCAL_ONLY` alır. `desktop.*` dosyaları da ağdan istenirse `404` döner.
+
+| Uç | Dönen |
+|---|---|
+| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phones`: son 10 sn'de `/api/state` soran farklı uzak IP sayısı. `phase`: istemci kapalıysa `null`. |
+| `POST /api/desktop/rotate-key` | Yeni kod üretir; yanıt yeni `info`. |
+| `POST /api/desktop/open-web` | Web arayüzünü varsayılan tarayıcıda açar. |
+
 ## Dil desteği
 
 Sunucunun ürettiği metinler (hatalar, mod grupları, analiz etiketleri, otomatik mod
@@ -41,12 +76,14 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
 | `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
 | `/icon/<championId>` | Şampiyon simgesi (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | İstemcinin oyun görselleri (büyü, rün, profil simgesi, kostüm). Sadece bu önek kabul edilir. |
+| `/api/pair-info` | Eşleştirme bilgisi: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. İstemci kapalıyken de çalışır. Uygulama bağlandıktan sonra adres listesini tazelemek için kullanır (bkz. [QR ile eşleştirme](#qr-ile-eşleştirme)). |
 
 ### `/api/state`
 
 ```jsonc
 {
-  "connected": true,                 // false ise diğer alanlar yok
+  "connected": true,                 // false ise sadece webVersion ve serverName var
+  "serverName": "DUHAN-PC",          // bilgisayarın adı (uygulamada "Bağlı: DUHAN-PC"); her zaman var
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web arayüzü dosya sürümü (web/ ve alt klasörleri; web istemcisi kendini yeniler)
@@ -148,6 +185,7 @@ Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
 | `BAD_REQUEST` | Hatalı istek | |
 | `NOT_FOUND` | Bulunamadı | |
 | `NO_CONVERSATION` | Sohbet seçilmedi | |
+| `LOCAL_ONLY` | Sadece bu bilgisayardan kullanılabilir (`403`, masaüstü uçları) | |
 | `INVALID_PATH` | Geçersiz yol | |
 | `ASSET_NOT_FOUND` | Görsel yok | |
 | `ICON_NOT_FOUND` | Simge yok | |

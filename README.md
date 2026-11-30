@@ -8,17 +8,70 @@ JSON API sunar. Mobil uygulama: [`kumanda-app`](https://github.com/duhanayan/kum
 📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League istemcisi (LCU)
 ```
 
-## Çalıştırma
+## Masaüstü uygulaması
 
-Gereken tek şey Python 3.10+ (dış paket yok).
+**Kumanda.app** (macOS) / **Kumanda.exe** (Windows) açılınca bir pencerede eşleştirme
+QR kodunu, bilgisayarın adını, League istemcisinin ve bağlı telefonların durumunu gösterir.
+Pencere kapanınca sunucu da kapanır. Hazır derlemeler: GitHub Releases (sürüm etiketlerinde
+[`desktop.yml`](.github/workflows/desktop.yml) üretir).
+
+### Telefonla eşleştirme
+
+1. Bilgisayarda Kumanda'yı açın (telefon ve bilgisayar aynı Wi-Fi'da olmalı).
+2. Telefondaki Kumanda uygulamasında QR kodu tarayın (veya telefonun kamerasıyla:
+   `kumanda://pair?...` bağlantısı uygulamayı açar).
+3. Bitti. Adres değişirse (Wi-Fi ↔ kablo) uygulama QR'daki diğer adresleri kendisi dener.
+
+**Yeni kod oluştur** eski kodu hemen geçersiz kılar; telefonların QR'ı yeniden taraması gerekir.
+QR okunamıyorsa pencerenin altındaki "Elle bağlanma"da adres ve kod yazar.
+Sözleşme: [`docs/API.md` → QR ile eşleştirme](docs/API.md#qr-ile-eşleştirme).
+
+## Kaynaktan çalıştırma
+
+Penceresiz sunucu için gereken tek şey Python 3.10+:
 
 ```bash
-python3 server.py
+python3 server.py            # veya: python3 server.py --port 8799
 ```
 
-Açılışta terminalde telefondan açılacak adres ve **erişim kodu** yazar
-(`http://<bilgisayar-ip>:8765/?k=<kod>`). Kod `.kumanda_key` dosyasında saklanır ve
-sunucu yeniden başlasa da değişmez. Telefon ile bilgisayar aynı ağda olmalı.
+Açılışta terminalde telefondan açılacak adres, **erişim kodu**
+(`http://<bilgisayar-ip>:8765/?k=<kod>`) ve `requirements.txt` kuruluysa eşleştirme QR'ı yazar.
+Port `--port` veya `PORT` ortam değişkeniyle değişir.
+
+Masaüstü penceresi için bağımlılıklar (`pywebview`, `segno`):
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python kumanda_desktop.py    # veya: python kumanda_desktop.py --port 8799
+```
+
+### Veriler nerede?
+
+`.kumanda_key` (erişim kodu), `autopilot.json` ve `debug/`:
+
+- Kaynaktan çalışırken eskisi gibi depo klasöründe. Depoda kod varsa kullanıcı klasörüne de
+  (yoksa) kopyalanır; böylece sonradan kurulan uygulama aynı kodla açılır, telefon eşli kalır.
+- Paketlenmiş uygulamada kullanıcı klasöründe: macOS `~/Library/Application Support/Kumanda`,
+  Windows `%APPDATA%\Kumanda`, Linux `~/.local/share/kumanda`.
+- `KUMANDA_DATA_DIR` ortam değişkeni ikisini de geçersiz kılar (testler için).
+
+## Derleme (PyInstaller)
+
+```bash
+pip install -r requirements-dev.txt
+pyinstaller --noconfirm kumanda.spec
+```
+
+- macOS → `dist/Kumanda.app` (pencereli, simgeli, `com.duhanayan.kumanda.desktop`, macOS 11+).
+  İmzasız olduğu için ilk açılışta Finder'da sağ tık → **Aç** gerekir.
+- Windows → `dist/Kumanda/Kumanda.exe` (tek klasör; klasörü olduğu gibi dağıtın). Pencere
+  WebView2 kullanır (Windows 10/11'de hazır gelir).
+
+Simgeler `assets/icon/` altında hazır; mobil uygulamanın simgesi değişirse
+`python scripts/make_icons.py <1024px.png>` ile yeniden üretin (macOS'te `.icns` de üretilir).
+
+Testler: `python3 -m unittest discover -s tests`.
 
 ## Özellikler
 

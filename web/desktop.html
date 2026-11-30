@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr" class="i18n-loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kumanda</title>
+  <!-- Masaüstü penceresi: eşleştirme QR'ı ve durum. Sadece bu bilgisayardan (127.0.0.1) açılır. -->
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="desktop.css">
+  <script src="i18n.js"></script>
+</head>
+<body class="desk">
+  <header class="desk-head">
+    <div class="brand">
+      <img class="brand-mark" src="desktop-icon.png" alt="" width="48" height="48">
+      <div>
+        <h1 data-i18n="app.title">Kumanda</h1>
+        <p class="eyebrow" data-i18n="desktop.subtitle">Telefonla eşleştir</p>
+      </div>
+    </div>
+    <label class="lang">
+      <span class="sr" data-i18n="profile.language">Dil</span>
+      <select id="lang-select" data-i18n-attr="aria-label:profile.language"></select>
+    </label>
+  </header>
+
+  <main class="desk-main">
+    <section class="qr-card">
+      <div class="qr-frame">
+        <div id="qr" class="qr" role="img" data-i18n-attr="aria-label:desktop.qrLabel"></div>
+      </div>
+      <p id="qr-note" class="muted small center" hidden></p>
+      <p class="computer"><span class="label" data-i18n="desktop.computer">Bilgisayar</span><strong id="computer-name">…</strong></p>
+    </section>
+
+    <section class="side-col">
+      <div class="block">
+        <h2 data-i18n="desktop.scanTitle">Telefonla bağlan</h2>
+        <p class="muted" data-i18n="desktop.scanHelp">Kumanda uygulamasında QR kodu tara.</p>
+        <p id="no-lan" class="error" data-i18n="desktop.noLan" hidden></p>
+      </div>
+
+      <ul class="status" aria-live="polite">
+        <li><span id="st-client-dot" class="dot"></span><span id="st-client">…</span></li>
+        <li><span id="st-phones-dot" class="dot"></span><span id="st-phones">…</span></li>
+        <li><span class="dot dim"></span><span><span data-i18n="desktop.phase">Oyun durumu</span>: <b id="st-phase">—</b></span></li>
+      </ul>
+
+      <div class="actions">
+        <button id="btn-new-key" class="gold-btn" data-i18n="desktop.newKey">Yeni kod oluştur</button>
+        <button id="btn-open-web" class="outline-btn" data-i18n="desktop.openWeb">Web arayüzünü aç</button>
+      </div>
+
+      <details class="manual">
+        <summary data-i18n="desktop.manual">Elle bağlanma</summary>
+        <dl>
+          <dt data-i18n="desktop.address">Adres</dt><dd id="manual-addr" dir="ltr">—</dd>
+          <dt data-i18n="desktop.key">Kod</dt><dd id="manual-key" dir="ltr">—</dd>
+        </dl>
+      </details>
+      <p id="desk-error" class="error"></p>
+    </section>
+  </main>
+
+  <!-- Yeni kod onayı -->
+  <div id="confirm" class="confirm-bg" hidden>
+    <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h3 id="confirm-title" data-i18n="desktop.newKey">Yeni kod oluştur</h3>
+      <p class="muted" data-i18n="desktop.newKeyConfirm"></p>
+      <div class="confirm-actions">
+        <button id="confirm-no" class="outline-btn" data-i18n="common.cancel">Vazgeç</button>
+        <button id="confirm-yes" class="primary" data-i18n="desktop.newKeyYes">Oluştur</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="desktop.js"></script>
+</body>
+</html>

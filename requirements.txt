@@ -1,0 +1,4 @@
+# Masaüstü uygulaması ve QR. Penceresiz sunucu (python3 server.py) bunlar olmadan da çalışır;
+# segno yoksa sadece terminaldeki QR çizilmez.
+pywebview>=6.0
+segno>=1.6

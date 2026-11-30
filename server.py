@@ -7,8 +7,10 @@ Bu program:
   2. Telefona web arayüzünü sunar.
   3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
 
-Sadece Python'un yerleşik kütüphanelerini kullanır. Çalıştırmak için:
-    python3 server.py
+Sadece Python'un yerleşik kütüphanelerini kullanır (QR için isteğe bağlı: segno).
+Çalıştırmak için:
+    python3 server.py [--port 8765]
+Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
 """
 
 import base64
@@ -20,15 +22,22 @@ import socket
 import ssl
 import subprocess
 import threading
+import sys
 import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import kumanda_pairing as pairing
+import kumanda_paths as paths
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-WEB_DIR = os.path.join(HERE, "web")
-KEY_FILE = os.path.join(HERE, ".kumanda_key")
+# Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
+WEB_DIR = os.path.join(paths.resource_dir(HERE), "web")
+# Yazılabilir veriler: kaynaktan çalışırken depo klasörü, paketlenmişse kullanıcı klasörü
+DATA_DIR = paths.resolve_data_dir(HERE)
+KEY_FILE = os.path.join(DATA_DIR, paths.KEY_NAME)
 PORT = int(os.environ.get("PORT", "8765"))
 
 # Windows'ta varsayılan lockfile yeri (ps komutu olmadığında yedek yol)
@@ -45,19 +54,20 @@ QUEUE_ORDER = [420, 440, 400, 490, 480, 450, 1700, 900]
 # Erişim kodu: telefon bu kodu bilmeden komut gönderemez.
 # ---------------------------------------------------------------------------
 def load_access_key():
-    if os.path.exists(KEY_FILE):
-        with open(KEY_FILE) as f:
-            key = f.read().strip()
-            if key:
-                return key
-    key = secrets.token_urlsafe(6)
-    with open(KEY_FILE, "w") as f:
-        f.write(key)
-    os.chmod(KEY_FILE, 0o600)
-    return key
+    return paths.load_or_create_key(KEY_FILE)
 
 
 ACCESS_KEY = load_access_key()
+_key_lock = threading.Lock()
+
+
+def rotate_access_key():
+    """Yeni kod üretir; eski kod hemen geçersiz olur (telefonlar QR'ı yeniden tarar)."""
+    global ACCESS_KEY
+    with _key_lock:
+        ACCESS_KEY = paths.rotate_key(KEY_FILE, ACCESS_KEY)
+    print("  Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.")
+    return ACCESS_KEY
 
 
 # ---------------------------------------------------------------------------
@@ -1114,7 +1124,7 @@ def send_message(conv_id, body, group):
 # ---------------------------------------------------------------------------
 from collections import deque
 
-AUTO_FILE = os.path.join(HERE, "autopilot.json")
+AUTO_FILE = os.path.join(DATA_DIR, paths.AUTO_NAME)
 AUTO_DEFAULTS = {"enabled": False, "autoAccept": True, "picks": [], "bans": [], "spells": [], "runes": "none"}
 _auto_events = deque(maxlen=30)
 _auto_done = {"session": None, "actions": set(), "intent": False, "spells": False, "runes": None, "ready": None}
@@ -1376,7 +1386,7 @@ def time_left(timer):
     return max(0, int(left / 1000))
 
 
-DEBUG_DIR = os.path.join(HERE, "debug")
+DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 _last_snapshot = None
 
 
@@ -1844,6 +1854,72 @@ def do_action(a):
 
 
 # ---------------------------------------------------------------------------
+# Eşleştirme (QR) ve masaüstü sayfası
+# ---------------------------------------------------------------------------
+SERVER_NAME = pairing.computer_name()
+LOCAL_IPS = ("127.0.0.1", "::1")
+# Masaüstü sayfasının dosyaları: sadece bu bilgisayardan açılır
+DESKTOP_FILES = ("desktop.html", "desktop.js", "desktop.css", "desktop-icon.png")
+PHONE_WINDOW = 10  # sn: bu süre içinde /api/state soran her uzak IP bir "bağlı telefon"
+
+_hosts_cache = {"at": 0.0, "hosts": []}
+_qr_cache = {"url": None, "svg": None}
+_phones = {}
+_phones_lock = threading.Lock()
+
+
+def lan_hosts(max_age=15):
+    """Yerel ağ adresleri (arayüz taraması pahalı değil ama her istekte de gerekmiyor)."""
+    now = time.time()
+    if now - _hosts_cache["at"] > max_age:
+        _hosts_cache.update(at=now, hosts=pairing.lan_hosts())
+    return list(_hosts_cache["hosts"])
+
+
+def pair_url():
+    return pairing.pair_url(lan_hosts(), PORT, ACCESS_KEY, SERVER_NAME)
+
+
+def note_phone(ip, now=None):
+    if ip in LOCAL_IPS:
+        return
+    with _phones_lock:
+        _phones[ip] = now or time.time()
+
+
+def phone_count(now=None):
+    now = now or time.time()
+    with _phones_lock:
+        for ip, seen in list(_phones.items()):
+            if now - seen > PHONE_WINDOW:
+                del _phones[ip]
+        return len(_phones)
+
+
+def web_url(host="localhost"):
+    return f"http://{host}:{PORT}/?k={ACCESS_KEY}"
+
+
+def desktop_info():
+    """Masaüstü sayfasının gösterdiği her şey (QR, adres, durum)."""
+    hosts = lan_hosts()
+    url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
+    if _qr_cache["url"] != url:
+        _qr_cache.update(url=url, svg=pairing.qr_svg(url))
+    try:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
+        connected = True
+    except LCUOffline:
+        phase, connected = None, False
+    return {
+        "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
+        "pairUrl": url, "qrSvg": _qr_cache["svg"],
+        "webUrl": web_url(hosts[0]) if hosts else None,
+        "connected": connected, "phase": phase, "phones": phone_count(),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Web sunucusu
 # ---------------------------------------------------------------------------
 CONTENT_TYPES = {
@@ -1877,16 +1953,49 @@ class Handler(BaseHTTPRequestHandler):
         key = self.headers.get("X-Key") or qs.get("k", [""])[0]
         return bool(key) and secrets.compare_digest(key, ACCESS_KEY)
 
+    def _from_local(self):
+        return self.client_address[0] in LOCAL_IPS
+
+    def _desktop_ok(self):
+        """Masaüstü uçları: kod istemez ama sadece bu bilgisayardan. Host başlığı (DNS rebinding)
+        ve özel başlık (başka sitelerin form/fetch ile tetiklemesi) da denetlenir."""
+        host = (self.headers.get("Host") or "").lower()
+        host = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.split(":")[0]
+        return (self._from_local() and host in ("127.0.0.1", "localhost", "::1")
+                and self.headers.get("X-Kumanda-Desktop") == "1")
+
+    def _desktop(self, method, path):
+        if not self._desktop_ok():
+            return self._send(403, err("LOCAL_ONLY", "Sadece bu bilgisayardan kullanılabilir"))
+        if method == "GET" and path == "/api/desktop/info":
+            return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/rotate-key":
+            rotate_access_key()
+            return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/open-web":
+            import webbrowser
+            webbrowser.open(web_url())
+            return self._send(200, {"ok": True})
+        return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+
     def do_GET(self):
         u = urlparse(self.path)
         qs = parse_qs(u.query)
+
+        if u.path.startswith("/api/desktop/"):
+            return self._desktop("GET", u.path)
 
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
                 return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
             try:
                 if u.path == "/api/state":
-                    return self._send(200, build_state())
+                    note_phone(self.client_address[0])
+                    st = build_state()
+                    st["serverName"] = SERVER_NAME
+                    return self._send(200, st)
+                if u.path == "/api/pair-info":
+                    return self._send(200, pairing.pair_info(SERVER_NAME, lan_hosts(), PORT))
                 if u.path == "/api/champions":
                     return self._send(200, champions())
                 if u.path == "/api/queues":
@@ -1939,6 +2048,8 @@ class Handler(BaseHTTPRequestHandler):
 
         # Statik dosyalar (arayüz). Bunlarda gizli bilgi yok, kod gerekmez.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
+        if rel in DESKTOP_FILES and not self._from_local():
+            return self._send(404, b"Not found", "text/plain")
         path = os.path.realpath(os.path.join(WEB_DIR, rel))
         if not path.startswith(os.path.realpath(WEB_DIR) + os.sep) or not os.path.isfile(path):
             return self._send(404, b"Not found", "text/plain")
@@ -1949,6 +2060,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path.startswith("/api/desktop/"):
+            return self._desktop("POST", u.path)
         if u.path != "/api/action":
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
@@ -1977,30 +2090,50 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, res)
 
 
-def lan_ip():
-    """Bilgisayarın yerel ağdaki IP adresini bulur (dışarı paket göndermez)."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("10.255.255.255", 1))
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
+_autopilot_started = False
 
 
-def main():
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    threading.Thread(target=autopilot_loop, daemon=True).start()
-    ip = lan_ip()
+def make_server(port=None, host="0.0.0.0"):
+    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır."""
+    global PORT, _autopilot_started
+    if port:
+        PORT = int(port)
+    server = ThreadingHTTPServer((host, PORT), Handler)
+    server.daemon_threads = True
+    if not _autopilot_started:
+        _autopilot_started = True
+        threading.Thread(target=autopilot_loop, daemon=True).start()
+    return server
+
+
+def print_banner(qr=True):
+    hosts = lan_hosts()
+    ip = hosts[0] if hosts else "127.0.0.1"
+    url = pair_url()
     print()
     print("  LoL Kumanda çalışıyor")
     print("  ─────────────────────")
+    print(f"  Bilgisayar:    {SERVER_NAME}")
     print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
-    print(f"  Bu Mac'te aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
+    print(f"  Bu bilgisayarda aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
+    print(f"  Eşleştirme:    {url}")
     print()
-    print("  Telefon ve Mac aynı Wi-Fi'da olmalı. Durdurmak için Ctrl+C.")
+    if qr and pairing.qr_terminal(url):
+        print("  Kumanda uygulamasında bu QR kodu tarayın.")
+    elif qr:
+        print("  (QR için: pip install -r requirements.txt)")
+    print("  Telefon ve bilgisayar aynı Wi-Fi'da olmalı. Durdurmak için Ctrl+C.")
     print()
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(description="LoL Kumanda sunucusu (penceresiz)")
+    ap.add_argument("--port", type=int, default=PORT, help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
+    ap.add_argument("--no-qr", action="store_true", help="terminale QR kodu çizme")
+    args = ap.parse_args(argv)
+    server = make_server(args.port)
+    print_banner(qr=not args.no_qr)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

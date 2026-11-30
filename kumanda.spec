@@ -1,0 +1,60 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller tarifi: macOS'te dist/Kumanda.app, Windows'ta dist/Kumanda/Kumanda.exe (tek klasör).
+#
+#     pip install -r requirements-dev.txt
+#     pyinstaller --noconfirm kumanda.spec
+#
+# Tek klasör (onedir) seçildi: pywebview/pythonnet (WebView2) tek dosyada her açılışta geçici
+# klasöre açılıyor; hem yavaş hem de antivirüslerin yanlış alarm vermesine daha yatkın.
+import os
+import re
+import sys
+
+ROOT = os.path.abspath(SPECPATH)
+ICON_DIR = os.path.join(ROOT, "assets", "icon")
+with open(os.path.join(ROOT, "kumanda_desktop.py"), encoding="utf-8") as f:
+    VERSION = re.search(r'__version__ = "([^"]+)"', f.read()).group(1)
+
+a = Analysis(
+    [os.path.join(ROOT, "kumanda_desktop.py")],
+    pathex=[ROOT],
+    datas=[(os.path.join(ROOT, "web"), "web")],
+    hiddenimports=["server", "kumanda_paths", "kumanda_pairing", "segno"],
+    excludes=["tkinter"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="Kumanda",
+    console=False,  # pencereli uygulama: Windows'ta konsol penceresi açılmaz
+    icon=os.path.join(ICON_DIR, "kumanda.icns" if sys.platform == "darwin" else "kumanda.ico"),
+    upx=False,
+    target_arch=None,
+)
+
+coll = COLLECT(exe, a.binaries, a.datas, name="Kumanda", upx=False)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="Kumanda.app",
+        icon=os.path.join(ICON_DIR, "kumanda.icns"),
+        bundle_identifier="com.duhanayan.kumanda.desktop",
+        version=VERSION,
+        info_plist={
+            "CFBundleName": "Kumanda",
+            "CFBundleDisplayName": "Kumanda",
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
+            "LSMinimumSystemVersion": "11.0",
+            "NSHighResolutionCapable": True,
+            "LSApplicationCategoryType": "public.app-category.utilities",
+            # Sunucu sadece 127.0.0.1'deki sayfayı açıyor (http): ATS bunu yerel ağ istisnasıyla geçirir
+            "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+        },
+    )
