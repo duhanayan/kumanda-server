@@ -1,0 +1,127 @@
+[
+ {
+  "gameId": 1001,
+  "localPlayerCellId": 0,
+  "timer": {
+   "phase": "BAN_PICK",
+   "adjustedTimeLeftInPhase": 90000,
+   "isInfinite": false,
+   "internalNowInEpochMs": 1795981954890,
+   "totalTimeInPhase": 90000
+  },
+  "actions": [
+   [
+    {
+     "id": 0,
+     "actorCellId": 0,
+     "championId": 0,
+     "completed": false,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ]
+ },
+ {
+  "gameId": 1001,
+  "localPlayerCellId": 0,
+  "timer": {
+   "phase": "BAN_PICK",
+   "adjustedTimeLeftInPhase": 76078,
+   "isInfinite": false,
+   "internalNowInEpochMs": 1795981968810,
+   "totalTimeInPhase": 90000
+  },
+  "actions": [
+   [
+    {
+     "id": 0,
+     "actorCellId": 0,
+     "championId": 555,
+     "completed": false,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ]
+ },
+ {
+  "gameId": 1001,
+  "localPlayerCellId": 0,
+  "timer": {
+   "phase": "BAN_PICK",
+   "adjustedTimeLeftInPhase": 62364,
+   "isInfinite": false,
+   "internalNowInEpochMs": 1795981982519,
+   "totalTimeInPhase": 90000
+  },
+  "actions": [
+   [
+    {
+     "id": 0,
+     "actorCellId": 0,
+     "championId": 201,
+     "completed": false,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ]
+ },
+ {
+  "gameId": 1001,
+  "localPlayerCellId": 0,
+  "timer": {
+   "phase": "FINALIZATION",
+   "adjustedTimeLeftInPhase": 10000,
+   "isInfinite": false,
+   "internalNowInEpochMs": 1795981987473,
+   "totalTimeInPhase": 10000
+  },
+  "actions": [
+   [
+    {
+     "id": 0,
+     "actorCellId": 0,
+     "championId": 201,
+     "completed": true,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ]
+ },
+ {
+  "gameId": 1001,
+  "localPlayerCellId": 0,
+  "timer": {
+   "phase": "GAME_STARTING",
+   "adjustedTimeLeftInPhase": 0,
+   "isInfinite": false,
+   "internalNowInEpochMs": 1795981997488,
+   "totalTimeInPhase": 0
+  },
+  "actions": [
+   [
+    {
+     "id": 0,
+     "actorCellId": 0,
+     "championId": 201,
+     "completed": true,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ]
+ }
+]
