@@ -226,7 +226,7 @@ function render(st) {
   renderAutoIndicator(st);
   const s = st.summoner || {};
   $("#who").textContent = s.name ? `${s.name}${s.tag ? " #" + s.tag : ""}` : "";
-  $("#profile-av").textContent = (s.name || "?").slice(0, 2);
+  drawProfileAvatar(s);
 
   const phase = st.phase;
   if (phase === "ReadyCheck" && lastPhase !== "ReadyCheck") alertMatchFound();
@@ -1004,6 +1004,16 @@ let seenInvites = new Set();
 // Çevrimdışı arkadaşlarda simge -1 geliyor; o zaman baş harf gösterilir
 const profileIcon = (id) => (id > 0 ? `/lol-game-data/assets/v1/profile-icons/${id}.jpg` : "");
 
+// Profil kartı: durum her saniye geliyor, sadece değişince yeniden çiz
+let profileAvKey = "";
+function drawProfileAvatar(s) {
+  const key = `${s.icon || 0}|${s.name || ""}`;
+  if (key === profileAvKey) return;
+  profileAvKey = key;
+  const av = $("#profile-av");
+  av.replaceChildren(profileIcon(s.icon) ? img(profileIcon(s.icon)) : (s.name || "?").slice(0, 2));
+}
+
 function fmtTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -1068,7 +1078,9 @@ function renderSocialSummary(s) {
   seenInvites = new Set(ids);
   $("#invites").replaceChildren(...s.invites.map((inv) =>
     el("div", { class: "req" },
-      el("b", {}, t("social.invitesYou", { name: (inv.fromCode ? "" : inv.from) || t("social.aFriend") })),
+      el("div", { class: "req-head" },
+        avatar(inv.fromIcon, (inv.fromCode ? "" : inv.from) || "?", null),
+        el("b", {}, t("social.invitesYou", { name: (inv.fromCode ? "" : inv.from) || t("social.aFriend") }))),
       inv.queue ? el("span", { class: "muted small" }, queueTitle(inv.queue, inv.queueNameCode, inv.queueNameParams)) : "",
       el("div", { class: "req-actions" },
         el("button", { class: "ghost danger", onclick: () => act("invite_answer", { invitationId: inv.id, op: "decline" }) }, t("common.decline")),
@@ -1172,7 +1184,7 @@ function drawConversations() {
     const preview = !last ? "" : last.system ? "" : last.mine ? t("social.youPrefix", { text: last.body }) : last.body;
     const name = c.group ? codeText("chatName.", c.nameCode, null, c.name) : c.name;
     return el("button", { class: "crow", onclick: () => openSocial("chats", { id: c.id, name, group: c.group }) },
-      avatar(null, c.group ? "#" : c.name, null),
+      avatar(c.group ? null : c.icon, c.group ? "#" : c.name, null),
       el("div", { class: "finfo" },
         el("b", {}, name, c.tag ? el("span", { class: "muted" }, ` #${c.tag}`) : ""),
         el("span", {}, preview)),
@@ -1187,6 +1199,18 @@ function noticeText(m) {
   return codeText("notice.", n.code, { name: n.name || t("notice.somePlayer") }, m.body);
 }
 
+// Mesaj balonu; grup sohbetinde başkalarının mesajlarında gönderenin küçük profil resmi
+function msgBubble(m, group) {
+  const bubble = el("div", { class: "msg" + (m.mine ? " mine" : ""), dir: "auto" },
+    group && !m.mine && m.from ? el("span", { class: "mfrom" }, m.from) : "",
+    m.body,
+    el("span", { class: "mtime" }, fmtTime(m.time)));
+  if (!group || m.mine) return bubble;
+  return el("div", { class: "mrow" },
+    el("span", { class: "msav" }, profileIcon(m.fromIcon) ? img(profileIcon(m.fromIcon)) : (m.from || "?").slice(0, 1).toUpperCase()),
+    bubble);
+}
+
 let lastMsgKey = "";
 function drawMessages(msgs) {
   const key = msgs.map((m) => m.id).join(",");
@@ -1197,10 +1221,7 @@ function drawMessages(msgs) {
   body.replaceChildren(el("div", { class: "msgs" },
     ...(msgs.length ? msgs : []).map((m) => m.system
       ? el("div", { class: "msg sys" }, noticeText(m))
-      : el("div", { class: "msg" + (m.mine ? " mine" : ""), dir: "auto" },
-          social.conv && social.conv.group && !m.mine && m.from ? el("span", { class: "mfrom" }, m.from) : "",
-          m.body,
-          el("span", { class: "mtime" }, fmtTime(m.time)))),
+      : msgBubble(m, !!(social.conv && social.conv.group))),
     msgs.length ? "" : el("p", { class: "muted center" }, t("social.noMessagesYet"))));
   if (atBottom || !body.dataset.scrolled) { body.scrollTop = body.scrollHeight; body.dataset.scrolled = "1"; }
 }
@@ -1343,17 +1364,14 @@ function drawLobbyMessages(msgs) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   box.replaceChildren(...(msgs.length ? msgs.map((m) => m.system
     ? el("div", { class: "msg sys" }, noticeText(m))
-    : el("div", { class: "msg" + (m.mine ? " mine" : ""), dir: "auto" },
-        !m.mine && m.from ? el("span", { class: "mfrom" }, m.from) : "",
-        m.body,
-        el("span", { class: "mtime" }, fmtTime(m.time))))
+    : msgBubble(m, true))
     : [el("p", { class: "muted small center" }, t("lobby.noMessages"))]));
   if (atBottom || !box.dataset.scrolled) { box.scrollTop = box.scrollHeight; box.dataset.scrolled = "1"; }
 }
 
 const DEMO_LOBBY_MSGS = [
   { id: 1, system: true, body: "Gölge katıldı", notice: { code: "joined_room", name: "Gölge" } },
-  { id: 2, from: "Gölge", body: "selam, destek oynarım", time: new Date().toISOString() },
+  { id: 2, from: "Gölge", fromIcon: 4568, body: "selam, destek oynarım", time: new Date().toISOString() },
   { id: 3, mine: true, body: "süper, ben ortadayım", time: new Date().toISOString() },
 ];
 
@@ -1437,7 +1455,8 @@ function playerCard(p) {
     p.championId ? el("img", { src: icon(p.championId), alt: "" }) : el("span", { class: "ph" }),
     ...loadout,
     el("div", { class: "pc-id" },
-      el("b", {}, p.isMe ? t("common.you") : name, p.tag && !p.isMe ? el("span", { class: "tag" }, ` #${p.tag}`) : ""),
+      el("b", {}, !p.bot && profileIcon(p.icon) ? el("span", { class: "pc-pi" }, img(profileIcon(p.icon))) : "",
+        p.isMe ? t("common.you") : name, p.tag && !p.isMe ? el("span", { class: "tag" }, ` #${p.tag}`) : ""),
       el("span", { class: "small" }, p.bot ? el("span", { class: "muted" }, t("game.ai")) : rankText(p.rank))),
     p.form
       ? el("div", { class: "pc-form" },
@@ -1753,7 +1772,8 @@ async function openInvitePanel() {
     el("h4", {}, t("invite.recent")),
     ...(recent.length ? recent.map((r) =>
       el("div", { class: "frow" },
-        el("div", { class: "favatar" }, r.championId ? el("img", { src: icon(r.championId), alt: "" }) : el("span", { class: "ph" }, (r.name || "?").slice(0, 1))),
+        profileIcon(r.icon) || !r.championId ? avatar(r.icon, r.name, null)
+          : el("div", { class: "favatar" }, el("img", { src: icon(r.championId), alt: "" })),
         el("div", { class: "finfo" },
           el("b", {}, r.name, r.tag ? el("span", { class: "muted" }, ` #${r.tag}`) : ""),
           el("span", {}, `${champName[r.championId] ? champName[r.championId] + " · " : ""}${r.time ? ago(new Date(r.time).getTime()) : ""}`)),
@@ -1923,7 +1943,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 // Gerçek istemciye hiçbir komut göndermez.
 // ---------------------------------------------------------------------------
 function demoState(kind) {
-  const base = { connected: true, summoner: { name: t("demo.you"), tag: "EUW" } };
+  const base = { connected: true, summoner: { name: t("demo.you"), tag: "EUW", icon: 29 } };
   const lobby = { queueId: 420, queueName: "Ranked Solo/Duo", showPositions: true, pos1: "MIDDLE", pos2: "TOP", isLeader: true, maxTeam: 5, members: [
     { name: "Önizleme", isLeader: true, isMe: true, icon: 29, pos1: "MIDDLE", pos2: "TOP" },
     { name: "Arkadaş", isLeader: false, icon: 4568, pos1: "UTILITY", pos2: "BOTTOM" },

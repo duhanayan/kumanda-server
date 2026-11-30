@@ -27,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -351,6 +351,114 @@ def member_name(m):
             return "?"  # Önbelleğe alma, sonra tekrar dene.
         _names[puuid] = found
     return _names[puuid]
+
+
+# ---------------------------------------------------------------------------
+# Sihirdar bilgisi önbelleği (ad, etiket, profil simgesi)
+# ---------------------------------------------------------------------------
+SUMMONER_TTL = 15 * 60  # profil simgesi değişebilir; ara sıra tazele
+_summoners = {}  # ("puuid", p) | ("id", sid) -> (zaman, {name, tag, icon, puuid, summonerId})
+_summoner_misses = {}  # bulunamayan anahtar -> zaman (her sorguda tekrar sormamak için)
+SUMMONER_MISS_TTL = 60
+
+
+def _summoner_info(s):
+    return {"name": s.get("gameName") or s.get("displayName") or "", "tag": s.get("tagLine") or "",
+            "icon": s.get("profileIconId") or 0, "puuid": s.get("puuid") or "",
+            "summonerId": s.get("summonerId") or 0}
+
+
+def _remember_summoner(s):
+    info = _summoner_info(s)
+    now = time.time()
+    if info["puuid"]:
+        _summoners[("puuid", info["puuid"])] = (now, info)
+    if info["summonerId"]:
+        _summoners[("id", info["summonerId"])] = (now, info)
+    return info
+
+
+def _cached_summoner(key):
+    hit = _summoners.get(key)
+    if hit and time.time() - hit[0] < SUMMONER_TTL:
+        return hit[1]
+    return None
+
+
+def _recently_missed(key):
+    return time.time() - _summoner_misses.get(key, 0) < SUMMONER_MISS_TTL
+
+
+def summoner_by_puuid(puuid, timeout=5):
+    """puuid ile sihirdar bilgisi (önbellekli). Bulunamazsa None (önbelleğe alınmaz)."""
+    if not puuid:
+        return None
+    key = ("puuid", puuid)
+    info = _cached_summoner(key)
+    if info is None and not _recently_missed(key):
+        s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}", timeout=timeout)
+        if isinstance(s, dict) and s.get("puuid"):
+            info = _remember_summoner(s)
+        else:
+            _summoner_misses[key] = time.time()
+    return info
+
+
+def summoner_by_id(sid, timeout=5):
+    """summonerId ile sihirdar bilgisi (önbellekli)."""
+    if not sid:
+        return None
+    key = ("id", sid)
+    info = _cached_summoner(key)
+    if info is None and not _recently_missed(key):
+        s = lcu.get(f"/lol-summoner/v1/summoners/{sid}", timeout=timeout)
+        if isinstance(s, dict) and (s.get("puuid") or s.get("summonerId")):
+            info = _remember_summoner(s)
+        else:
+            _summoner_misses[key] = time.time()
+    return info
+
+
+def summoners_by_ids(ids, timeout=5):
+    """Birden çok summonerId için toplu sorgu (tek istek, 50'lik parçalar): {id: bilgi}."""
+    out, missing = {}, []
+    for sid in dict.fromkeys(i for i in ids if i):
+        info = _cached_summoner(("id", sid))
+        if info is None:
+            if not _recently_missed(("id", sid)):
+                missing.append(sid)
+        else:
+            out[sid] = info
+    for i in range(0, len(missing), 50):
+        chunk = missing[i:i + 50]
+        rows = lcu.get(f"/lol-summoner/v2/summoners?ids={quote(json.dumps(chunk), safe='')}", timeout=timeout)
+        for s in rows if isinstance(rows, list) else []:
+            if isinstance(s, dict) and s.get("summonerId"):
+                out[s["summonerId"]] = _remember_summoner(s)
+        for sid in chunk:
+            if sid not in out:
+                _summoner_misses[("id", sid)] = time.time()
+    return out
+
+
+def summoner_icon(puuid=None, sid=None, known=None):
+    """Profil simgesi kimliği (0 = bilinmiyor). `known`: puuid -> simge (ör. arkadaş listesi)."""
+    if known and puuid and known.get(puuid):
+        return known[puuid]
+    try:
+        info = summoner_by_puuid(puuid) if puuid else None
+        if info is None and sid:
+            info = summoner_by_id(sid)
+    except LCUOffline:
+        raise
+    except Exception:
+        info = None
+    return (info or {}).get("icon") or 0
+
+
+def pid_puuid(pid):
+    """Sohbet kimliği (puuid@bölge.pvp.net) -> puuid."""
+    return (pid or "").split("@", 1)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -696,15 +804,18 @@ def recent_games(puuid, count=20):
 def analyze_player(p):
     """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
     res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
+    res.setdefault("icon", 0)
     puuid = p.get("puuid")
     if not puuid or p.get("bot"):
         return res
     try:
-        if not res.get("name"):
-            # Oyun sırasında istemci adı göndermiyor; kimlikle soruyoruz.
-            s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}", timeout=10) or {}
-            res["name"] = s.get("gameName") or s.get("displayName") or ""
-            res["tag"] = s.get("tagLine") or res.get("tag", "")
+        if not res.get("name") or not res.get("icon"):
+            # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
+            s = summoner_by_puuid(puuid, timeout=10) or {}
+            if not res.get("name"):
+                res["name"] = s.get("name", "")
+                res["tag"] = s.get("tag") or res.get("tag", "")
+            res["icon"] = res.get("icon") or s.get("icon") or 0
         res["rank"] = rank_info(puuid)
         games = recent_games(puuid)
         if games:
@@ -788,6 +899,7 @@ def live_game_players():
                 "bot": bool(p.get("botDifficulty") and p.get("botDifficulty") != "NONE") or not p.get("puuid"),
                 "name": p.get("gameName") or p.get("summonerName") or p.get("riotIdGameName") or "",
                 "tag": p.get("tagLine") or p.get("riotIdTagLine") or "",
+                "icon": p.get("profileIconId") or 0,
                 "championId": p.get("championId") or s.get("championId") or 0,
                 "position": p.get("selectedPosition") or "",
                 "spells": [s.get("spell1Id") or 0, s.get("spell2Id") or 0],
@@ -810,6 +922,7 @@ def match_players(game_id):
         by_team.setdefault(p.get("teamId"), []).append({
             "puuid": pl.get("puuid"), "bot": not pl.get("puuid"),
             "name": pl.get("gameName") or pl.get("summonerName") or "", "tag": pl.get("tagLine", ""),
+            "icon": pl.get("profileIcon") or 0,
             "championId": p.get("championId"), "position": "",
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0], "isMe": pl.get("puuid") == me,
         })
@@ -902,7 +1015,7 @@ def enrich_analysis(data, key):
     if my_side:  # botları doğru takıma ekle
         for lp in pl:
             if lp.get("isBot"):
-                bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False,
+                bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False, "icon": 0,
                        "championId": champ_ids.get(lp.get("championName"), 0),
                        "position": lp.get("position", ""), "tags": []}
                 attach(bot, lp)
@@ -934,7 +1047,6 @@ def analysis_state(test_game=None):
 # ---------------------------------------------------------------------------
 # Arkadaşlar, davetler ve sohbet
 # ---------------------------------------------------------------------------
-from urllib.parse import quote
 
 AVAIL_ORDER = {"chat": 0, "away": 1, "dnd": 2, "mobile": 3, "offline": 4}
 GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame": "Lobi sohbeti",
@@ -942,7 +1054,6 @@ GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame":
 # Grup sohbeti türü -> dilden bağımsız ad kodu (bilinmeyenler "group")
 GROUP_CHAT_CODES = {"championSelect": "champ_select", "customGame": "lobby", "lobby": "lobby",
                     "postGame": "post_game", "club": "club"}
-_summoner_names = {}
 
 
 def my_chat_id():
@@ -982,19 +1093,31 @@ def sender_name(msg, friends_by_id):
         return friends_by_id[pid]
     sid = msg.get("fromSummonerId")
     if sid:
-        if sid not in _summoner_names:
-            s = lcu.get(f"/lol-summoner/v1/summoners/{sid}") or {}
-            _summoner_names[sid] = s.get("gameName") or s.get("displayName") or ""
-        if _summoner_names[sid]:
-            return _summoner_names[sid]
+        info = summoner_by_id(sid)
+        if info and info["name"]:
+            return info["name"]
     return ""
+
+
+def friend_icons(friends=None):
+    """Arkadaş listesinden puuid -> profil simgesi."""
+    if friends is None:
+        friends = lcu.get("/lol-chat/v1/friends") or []
+    return {f.get("puuid"): f.get("icon") for f in friends
+            if f.get("puuid") and isinstance(f.get("icon"), int) and f.get("icon") > 0}
 
 
 def conversations_state():
     out = []
+    known = None
     for c in lcu.get("/lol-chat/v1/conversations") or []:
         last = c.get("lastMessage") or {}
         group = c.get("type") != "chat"
+        icon = 0
+        if not group:
+            if known is None:
+                known = friend_icons()
+            icon = summoner_icon(c.get("puuid") or pid_puuid(c.get("pid") or c.get("id")), known=known)
         out.append({
             "id": c["id"],
             "type": c.get("type"),
@@ -1002,6 +1125,7 @@ def conversations_state():
             "name": GROUP_CHAT_NAMES.get(c.get("type"), "Grup sohbeti") if group else (c.get("gameName") or c.get("name") or ""),
             "nameCode": GROUP_CHAT_CODES.get(c.get("type"), "group") if group else None,
             "tag": "" if group else (c.get("gameTag") or ""),
+            "icon": icon,
             "unread": c.get("unreadMessageCount") or 0,
             "last": {"body": last.get("body", ""), "time": last.get("timestamp", ""),
                      "mine": (last.get("fromPid") or last.get("fromId")) == my_chat_id(),
@@ -1040,7 +1164,9 @@ def translate_notice(text):
 
 def messages_state(conv_id):
     me = my_chat_id()
-    friends = {f["id"]: f["name"] for f in friends_state()}
+    flist = friends_state()
+    friends = {f["id"]: f["name"] for f in flist}
+    known = friend_icons(flist)
     msgs = lcu.get(f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages") or []
     conv = next((c for c in lcu.get("/lol-chat/v1/conversations") or [] if c.get("id") == conv_id), {})
     group = conv.get("type", "chat") != "chat"
@@ -1054,6 +1180,10 @@ def messages_state(conv_id):
         if system:
             body, notice = parse_notice(body)
         name = "" if mine else sender_name(m, friends)
+        icon = 0
+        if not mine and not system:
+            icon = summoner_icon(m.get("fromPuuid") or pid_puuid(m.get("fromPid") or m.get("fromId")),
+                                 sid=m.get("fromSummonerId"), known=known)
         if system and body in ("joined_room", "left_room"):
             # İstemcinin iç mesajları: özel sohbette gizle, grupta anlaşılır yaz
             if not group:
@@ -1061,7 +1191,7 @@ def messages_state(conv_id):
             notice = {"code": ("you_" if mine else "") + body, "name": "" if mine else name}
             body = f"{'Sen' if mine else (name or 'Bir oyuncu')} {'katıldı' if body == 'joined_room' else 'ayrıldı'}"
         out.append({"id": m.get("id"), "body": body, "time": m.get("timestamp", ""),
-                    "mine": mine, "system": system, "from": name, "notice": notice})
+                    "mine": mine, "system": system, "from": name, "fromIcon": icon, "notice": notice})
     return out
 
 
@@ -1079,11 +1209,12 @@ def social_summary():
                         "fromId": inv.get("fromSummonerId"),
                         "fromCode": None,
                         "queue": qname, "queueNameCode": qcode, "queueNameParams": qparams})
-    # Davet edenin adı boşsa kimlikle bul
+    # Davet edenin simgesi (ve ad boşsa adı) kimlikle bulunur (önbellekli)
     for inv in invites:
-        if not inv["from"] and inv["fromId"]:
-            s = lcu.get(f"/lol-summoner/v1/summoners/{inv['fromId']}") or {}
-            inv["from"] = s.get("gameName") or s.get("displayName") or ""
+        s = (summoner_by_id(inv["fromId"]) if inv["fromId"] else None) or {}
+        inv["fromIcon"] = s.get("icon") or 0
+        if not inv["from"]:
+            inv["from"] = s.get("name", "")
             if not inv["from"]:
                 inv["from"], inv["fromCode"] = "Bir arkadaşın", "unknown_friend"
     return {"unread": unread, "invites": invites}
@@ -1104,8 +1235,19 @@ def recent_players():
         seen.add(p)
         out.append({"summonerId": r["summonerId"], "name": r.get("gameName") or r.get("summonerName") or "",
                     "tag": r.get("tagLine") or "", "championId": r.get("championId") or 0,
+                    "icon": r.get("profileIconId") or 0,
                     "time": r.get("gameCreationDate") or ""})
-    return out[:25]
+    out = out[:25]
+    # Liste simge içermiyor: tek toplu istekle (önbellekli) tamamla; hata listeyi bozmasın
+    try:
+        infos = summoners_by_ids([p["summonerId"] for p in out if not p["icon"]])
+    except LCUOffline:
+        raise
+    except Exception:
+        infos = {}
+    for p in out:
+        p["icon"] = p["icon"] or (infos.get(p["summonerId"]) or {}).get("icon") or 0
+    return out
 
 
 def send_message(conv_id, body, group):
@@ -1685,6 +1827,7 @@ def build_state():
     st["summoner"] = {
         "name": me.get("gameName") or me.get("displayName") or "",
         "tag": me.get("tagLine", ""),
+        "icon": me.get("profileIconId") or 0,
     }
     try:
         st["social"] = social_summary()

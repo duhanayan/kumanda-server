@@ -67,15 +67,23 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (şampiyon seçiminde). |
 | `/api/rune-tree` | Rün düzenleyici için ağaçlar: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Kilitli şampiyonun açık kostümleri: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`. |
+| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profil simgesi; botlarda ve bilinmiyorsa `0`). |
 | `/api/friends` | Arkadaşlar (çevrimiçiler önce). |
-| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, unread, last}]`. `nameCode` sadece grup sohbetlerinde. |
-| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, notice}]`. `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
-| `/api/recent-players` | Son oynanan oyuncular (davet için). |
+| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` sadece grup sohbetlerinde. `icon`: birebir sohbette karşıdakinin profil simgesi (grup sohbetlerinde ve bilinmiyorsa `0`). |
+| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: başkasının sohbet mesajında gönderenin profil simgesi (kendi mesajlarında, bildirimlerde ve bulunamazsa `0`). `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
+| `/api/recent-players` | Son oynanan oyuncular (davet için): `[{summonerId, name, tag, championId, icon, time}]`. `icon` profil simgesi (bulunamazsa `0`). |
 | `/api/bots` | Özel oyunda eklenebilir botlar `[{id, difficulties}]`. |
 | `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
 | `/icon/<championId>` | Şampiyon simgesi (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | İstemcinin oyun görselleri (büyü, rün, profil simgesi, kostüm). Sadece bu önek kabul edilir. |
+
+**Profil simgeleri.** `icon` / `fromIcon` alanları profil simgesi kimliğidir; resim
+`/asset?p=/lol-game-data/assets/v1/profile-icons/<id>.jpg` adresindedir. `0` (veya
+arkadaş listesindeki gibi negatif değer) "bilinmiyor" demektir: istemci baş harf
+göstermelidir. Bu alanlar sonradan eklendi; eski sunucular göndermez, istemciler
+eksikse `0` saymalıdır. Sunucu ad/simge bilgisini istemciden puuid veya summonerId ile
+önbellekli sorar (15 dk; bulunamayanlar 1 dk tekrar sorulmaz), son oynananlarda tek
+toplu istek kullanır.
 | `/api/pair-info` | Eşleştirme bilgisi: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. İstemci kapalıyken de çalışır. Uygulama bağlandıktan sonra adres listesini tazelemek için kullanır (bkz. [QR ile eşleştirme](#qr-ile-eşleştirme)). |
 
 ### `/api/state`
@@ -88,8 +96,9 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web arayüzü dosya sürümü (web/ ve alt klasörleri; web istemcisi kendini yeniler)
   "locale": "tr_TR",                 // istemcinin dili (/riotclient/region-locale), bilinmiyorsa null
-  "summoner": {"name": "…", "tag": "EUW"},
+  "summoner": {"name": "…", "tag": "EUW", "icon": 3501},   // icon: profil simgesi (bilinmiyorsa 0)
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
+                                       "fromIcon",                         // davet edenin profil simgesi (bilinmiyorsa 0)
                                        "queue", "queueNameCode", "queueNameParams"}]},
   "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
 
