@@ -1435,7 +1435,8 @@ function renderGameStatus(g) {
   gameWasLoaded = loaded;
   $("#game-status").classList.toggle("loaded", loaded);
   $("#game-status-text").textContent = loaded ? t("game.started") : t("game.loading");
-  $("#game-time").textContent = loaded ? mmss(g.gameTime || 0) : "";
+  // Yükleme yüzdesi Riot tarafından paylaşılmıyor; yükleme ekranında geçen süre gösterilir.
+  $("#game-time").textContent = mmss(loaded ? (g.gameTime || 0) : (g.loadingSeconds || 0));
 }
 
 function rankText(r) {
