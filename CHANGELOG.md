@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayınlanmamış
+
+- Masaüstü penceresi sabit boyutlu; yeniden boyutlandırma ve tam ekran kapalı (macOS'ta yeşil düğme pasif, Görünüm > Tam Ekran kaldırıldı)
+
 ## 1.1.1 — 2026-11-30
 
 - Windows'ta kullanıcı veri klasörü yolu platformun kurallarıyla oluşturuluyor (Windows derlemesi testte düşüyordu)

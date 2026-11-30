@@ -40,6 +40,47 @@ display:flex;align-items:center;justify-content:center;height:100vh;text-align:c
 Port {port} is already in use: Kumanda may already be running.</p></div></body>"""
 
 
+
+WINDOW_SIZE = (900, 660)
+
+
+def lock_window(window):
+    """Pencereyi tam ekrana alınamaz hale getirir.
+
+    Windows'ta `resizable=False` büyütme düğmesini zaten kapatır. macOS'ta yeşil düğme ve
+    Görünüm > Tam Ekran (⌃⌘F) hâlâ çalışır; pencerenin tam ekran davranışını kapatıp menü
+    öğesini kaldırıyoruz.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import AppKit
+        from PyObjCTools import AppHelper
+    except ImportError:
+        return
+
+    def apply():
+        ns = window.native
+        if ns is None:
+            return
+        # NSWindowCollectionBehaviorFullScreenNone: tam ekran alanına hiç girmesin.
+        ns.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorFullScreenNone)
+        zoom = ns.standardWindowButton_(AppKit.NSWindowZoomButton)
+        if zoom is not None:
+            zoom.setEnabled_(False)
+        menu = AppKit.NSApp.mainMenu()
+        for top in list(menu.itemArray()) if menu else []:
+            sub = top.submenu()
+            if sub is None:
+                continue
+            for item in list(sub.itemArray()):
+                if item.action() == "toggleFullScreen:":
+                    sub.removeItem_(item)
+            if sub.numberOfItems() == 0:
+                menu.removeItem_(top)
+
+    AppHelper.callAfter(apply)
+
 def main(argv=None):
     args = parse_args(argv)
     os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
@@ -59,13 +100,17 @@ def main(argv=None):
     if sys.stdout:  # pencereli pakette stdout yok
         server.print_banner(qr=False)
 
-    webview.create_window(
+    window = webview.create_window(
         APP_NAME,
         f"http://127.0.0.1:{args.port}/desktop.html",
-        width=900, height=660, min_size=(620, 560),
+        width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],
+        # Sabit boyutlu pencere: yeniden boyutlandırma ve tam ekran yok.
+        resizable=False,
+        fullscreen=False,
         background_color="#0B1220",
         text_select=True,
     )
+    window.events.shown += lambda: lock_window(window)
     # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
     webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
 
