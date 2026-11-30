@@ -59,6 +59,45 @@
           <dt data-i18n="desktop.key">Kod</dt><dd id="manual-key" dir="ltr">—</dd>
         </dl>
       </details>
+
+      <!-- iPhone bildirimleri: APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
+      <details id="push" class="manual push">
+        <summary><span data-i18n="desktop.push.title">Bildirimler</span>
+          <span class="push-badge"><span id="push-dot" class="dot dim"></span><span id="push-state"></span></span>
+        </summary>
+        <div class="push-body">
+          <p class="muted small" data-i18n="desktop.push.help"></p>
+
+          <div class="push-field">
+            <span class="label" data-i18n="desktop.push.keyFile">APNs anahtarı (.p8)</span>
+            <div class="file-row">
+              <button type="button" id="push-pick" class="outline-btn small-btn" data-i18n="desktop.push.chooseFile">Dosya seç</button>
+              <span id="push-file" class="muted small" dir="ltr"></span>
+            </div>
+            <input type="file" id="push-file-input" accept=".p8" class="sr" tabindex="-1" aria-hidden="true">
+          </div>
+          <div class="push-ids">
+            <label class="push-field">
+              <span class="label" data-i18n="desktop.push.keyId">Key ID</span>
+              <input id="push-key-id" class="field" maxlength="10" dir="ltr" autocomplete="off" spellcheck="false" placeholder="ABC123DEFG">
+            </label>
+            <label class="push-field">
+              <span class="label" data-i18n="desktop.push.teamId">Team ID</span>
+              <input id="push-team-id" class="field" maxlength="10" dir="ltr" autocomplete="off" spellcheck="false" placeholder="DEF123GHIJ">
+            </label>
+          </div>
+          <p class="muted small" data-i18n="desktop.push.envNote"></p>
+          <div class="push-actions">
+            <button type="button" id="push-save" class="primary small-btn" data-i18n="desktop.push.save">Kaydet</button>
+            <button type="button" id="push-clear" class="outline-btn small-btn copper" data-i18n="desktop.push.remove" hidden>Anahtarı kaldır</button>
+          </div>
+
+          <span class="label" data-i18n="desktop.push.devices">Kayıtlı cihazlar</span>
+          <ul id="push-devices" class="push-devices"></ul>
+          <button type="button" id="push-test" class="outline-btn" data-i18n="desktop.push.test">Test bildirimi gönder</button>
+          <p id="push-msg" class="small push-msg" aria-live="polite"></p>
+        </div>
+      </details>
       <p id="desk-error" class="error"></p>
     </section>
   </main>

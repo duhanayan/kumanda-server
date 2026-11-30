@@ -26,6 +26,22 @@ Pencere kapanınca sunucu da kapanır. Hazır derlemeler: GitHub Releases (sür�
 QR okunamıyorsa pencerenin altındaki "Elle bağlanma"da adres ve kod yazar.
 Sözleşme: [`docs/API.md` → QR ile eşleştirme](docs/API.md#qr-ile-eşleştirme).
 
+### iPhone bildirimleri
+
+Maç bulununca, yasaklama ve seçim sırası gelince telefon kilitliyken de bildirim için sunucu Apple Push
+(APNs) kullanır; ücretli Apple Developer hesabında bir **APNs anahtarı** gerekir (App Store Connect →
+Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; `AuthKey_<KEYID>.p8`
+dosyası bir kez indirilebilir). Pencerede **Bildirimler** bölümünü açıp .p8 dosyasını seçin, Key ID ve
+Team ID'yi yazıp **Kaydet**'e basın; iPhone'da uygulama bildirim izni alınca kendini kaydeder, sonra
+**Test bildirimi gönder** ile deneyin. Penceresiz sunucuda:
+
+```bash
+python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ
+```
+
+Anahtar veri klasörüne (0600) kopyalanır; içeriği loglanmaz, pencerede gösterilmez. Android'de anahtar
+gerekmez (uygulama kendisi izler). Ayrıntılar: [`docs/API.md` → Bildirimler](docs/API.md#bildirimler-iphone-apns).
+
 ## Kaynaktan çalıştırma
 
 Penceresiz sunucu için gereken tek şey Python 3.10+:
@@ -38,7 +54,8 @@ Açılışta terminalde telefondan açılacak adres, **erişim kodu**
 (`http://<bilgisayar-ip>:8765/?k=<kod>`) ve `requirements.txt` kuruluysa eşleştirme QR'ı yazar.
 Port `--port` veya `PORT` ortam değişkeniyle değişir.
 
-Masaüstü penceresi için bağımlılıklar (`pywebview`, `segno`):
+Masaüstü penceresi ve iPhone bildirimleri için bağımlılıklar (`pywebview`, `segno`, `httpx[http2]`,
+`cryptography`; bunlar olmadan penceresiz sunucu yine açılır, bildirimler kapalı kalır):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
@@ -48,7 +65,8 @@ python kumanda_desktop.py    # veya: python kumanda_desktop.py --port 8799
 
 ### Veriler nerede?
 
-`.kumanda_key` (erişim kodu), `autopilot.json` ve `debug/`:
+`.kumanda_key` (erişim kodu), `autopilot.json`, bildirim dosyaları (`apns.json`, `apns_key.p8`,
+`push_devices.json`) ve `debug/`:
 
 - Kaynaktan çalışırken eskisi gibi depo klasöründe. Depoda kod varsa kullanıcı klasörüne de
   (yoksa) kopyalanır; böylece sonradan kurulan uygulama aynı kodla açılır, telefon eşli kalır.

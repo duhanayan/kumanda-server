@@ -7,7 +7,8 @@ Bu program:
   2. Telefona web arayüzünü sunar.
   3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
 
-Sadece Python'un yerleşik kütüphanelerini kullanır (QR için isteğe bağlı: segno).
+Sadece Python'un yerleşik kütüphanelerini kullanır (isteğe bağlı: QR için segno,
+iPhone bildirimleri için httpx[http2] + cryptography).
 Çalıştırmak için:
     python3 server.py [--port 8765]
 Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
@@ -29,8 +30,11 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
+import kumanda_apns as apns
 import kumanda_pairing as pairing
 import kumanda_paths as paths
+import kumanda_push as push_mod
+import kumanda_push_events as push_events
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
@@ -1331,8 +1335,7 @@ def autopilot_state():
     return {"settings": dict(_auto), "events": list(_auto_events), "pages": pages}
 
 
-def _auto_champ_select():
-    s = lcu.get("/lol-champ-select/v1/session")
+def _auto_champ_select(s):
     if not s:
         return
     sid = s.get("gameId") or s.get("id")
@@ -1436,23 +1439,52 @@ def _auto_champ_select():
                 auto_log(f"Rün sayfası seçilemedi ({st})", "rune_page_failed", status=st)
 
 
+# Bildirim olayları (maç bulundu, yasaklama/seçim sırası) aynı döngüde tespit edilir
+PUSH = push_mod.PushService(DATA_DIR, host_fn=lambda: push_host())
+_push_detector = push_events.EventDetector()
+
+
+def autopilot_tick():
+    """Otomatik mod döngüsünün bir adımı: otomatik mod açıksa veya bildirim alacak cihaz varsa
+    istemciyi okur. Bildirim olayları, otomatik mod harekete geçmeden önce aynı anlık görüntüden
+    tespit edilir; gönderim kuyruğa atılır, bu döngüyü bekletmez."""
+    auto_on = bool(_auto.get("enabled"))
+    push_on = PUSH.active()
+    if not push_on:
+        _push_detector.reset()
+    if not auto_on and not push_on:
+        return
+    try:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+    except LCUOffline:
+        _push_detector.update(None)
+        raise
+    rc = session = None
+    if phase == "ReadyCheck" and (push_on or _auto.get("autoAccept")):
+        rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
+    elif phase == "ChampSelect":
+        session = lcu.get("/lol-champ-select/v1/session")
+    if push_on:
+        for ev in _push_detector.update(phase, rc, session, _auto):
+            PUSH.notify(ev)
+    if not auto_on:
+        return
+    if phase == "ReadyCheck" and _auto.get("autoAccept"):
+        if rc.get("playerResponse") == "None":
+            st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
+            if 200 <= st < 300:
+                auto_log("Maç kabul edildi", "match_accepted")
+            else:
+                auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
+    elif phase == "ChampSelect":
+        _auto_champ_select(session)
+
+
 def autopilot_loop():
     while True:
         time.sleep(1)
-        if not _auto.get("enabled"):
-            continue
         try:
-            phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
-            if phase == "ReadyCheck" and _auto.get("autoAccept"):
-                rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
-                if rc.get("playerResponse") == "None":
-                    st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
-                    if 200 <= st < 300:
-                        auto_log("Maç kabul edildi", "match_accepted")
-                    else:
-                        auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
-            elif phase == "ChampSelect":
-                _auto_champ_select()
+            autopilot_tick()
         except LCUOffline:
             pass
         except Exception as e:  # otomasyon hiçbir zaman sunucuyu düşürmesin
@@ -2072,6 +2104,65 @@ def phone_count(now=None):
         return len(_phones)
 
 
+def push_host():
+    """Bildirimdeki `kumanda.host`: telefonun bu sunucuya ulaşacağı ip:port."""
+    hosts = lan_hosts()
+    return f"{hosts[0]}:{PORT}" if hosts else None
+
+
+PUSH_ERRORS = {
+    "PUSH_BAD_IDS": "Key ID ve Team ID 10 karakter olmalı (büyük harf ve rakam)",
+    "PUSH_BAD_KEY_FILE": "Anahtar dosyası geçersiz (.p8 bekleniyor)",
+    "PUSH_NEED_KEY_FILE": "Önce .p8 anahtar dosyasını seç",
+    "PUSH_DEPS_MISSING": "Bildirim bileşenleri eksik (pip install -r requirements.txt)",
+    "PUSH_NOT_CONFIGURED": "Bildirim anahtarı yok",
+    "PUSH_NO_DEVICES": "Kayıtlı cihaz yok",
+}
+
+
+def push_register(body):
+    try:
+        reg = push_mod.normalize_registration(body)
+    except push_mod.RegistrationError as e:
+        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
+    PUSH.devices.register(reg)
+    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})")
+    return 200, {"ok": True, "configured": PUSH.configured()}
+
+
+def push_unregister(body):
+    token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
+    if not token:
+        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field="token")
+    PUSH.devices.remove(token=token)
+    return 200, {"ok": True}
+
+
+def push_save_config(body):
+    """Masaüstünden: {keyId, teamId, p8?}. p8 dosyanın metni; hiçbir yere yazdırılmaz."""
+    pem = body.get("p8")
+    if pem is not None and (not isinstance(pem, str) or len(pem) > 16 * 1024):
+        return 400, err("PUSH_BAD_KEY_FILE", PUSH_ERRORS["PUSH_BAD_KEY_FILE"])
+    try:
+        PUSH.config.save(body.get("keyId"), body.get("teamId"), pem)
+    except apns.ConfigError as e:
+        return 400, err(e.code, PUSH_ERRORS.get(e.code, e.code))
+    PUSH.sender.tokens.clear()
+    PUSH.sender.last_error = None
+    print("  bildirim: APNs anahtarı kaydedildi")
+    return 200, PUSH.desktop_status()
+
+
+def push_send_test():
+    if not PUSH.configured():
+        code = "PUSH_DEPS_MISSING" if apns.deps_missing() else "PUSH_NOT_CONFIGURED"
+        return 400, err(code, PUSH_ERRORS[code])
+    if not len(PUSH.devices):
+        return 400, err("PUSH_NO_DEVICES", PUSH_ERRORS["PUSH_NO_DEVICES"])
+    results = PUSH.send_test()
+    return 200, {"results": results, "status": PUSH.desktop_status()}
+
+
 def web_url(host="localhost"):
     return f"http://{host}:{PORT}/?k={ACCESS_KEY}"
 
@@ -2140,9 +2231,21 @@ class Handler(BaseHTTPRequestHandler):
         return (self._from_local() and host in ("127.0.0.1", "localhost", "::1")
                 and self.headers.get("X-Kumanda-Desktop") == "1")
 
+    def _json_body(self, max_len=64 * 1024):
+        """JSON gövde (dict). Bozuk veya çok büyükse ValueError."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > max_len:
+            raise ValueError("body too large")
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError("body must be an object")
+        return body
+
     def _desktop(self, method, path):
         if not self._desktop_ok():
             return self._send(403, err("LOCAL_ONLY", "Sadece bu bilgisayardan kullanılabilir"))
+        if path.startswith("/api/desktop/push"):
+            return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/rotate-key":
@@ -2152,6 +2255,30 @@ class Handler(BaseHTTPRequestHandler):
             import webbrowser
             webbrowser.open(web_url())
             return self._send(200, {"ok": True})
+        return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+
+    def _desktop_push(self, method, path):
+        if method == "GET" and path == "/api/desktop/push":
+            return self._send(200, PUSH.desktop_status())
+        if method != "POST":
+            return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+        try:
+            body = self._json_body()
+        except (ValueError, TypeError):
+            return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+        if path == "/api/desktop/push/config":
+            return self._send(*push_save_config(body))
+        if path == "/api/desktop/push/clear":
+            PUSH.config.clear()
+            PUSH.sender.tokens.clear()
+            PUSH.sender.last_error = None
+            print("  bildirim: APNs anahtarı kaldırıldı")
+            return self._send(200, PUSH.desktop_status())
+        if path == "/api/desktop/push/test":
+            return self._send(*push_send_test())
+        if path == "/api/desktop/push/remove-device":
+            PUSH.devices.remove(dev_id=str(body.get("id") or "") or None)
+            return self._send(200, PUSH.desktop_status())
         return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
     def do_GET(self):
@@ -2170,6 +2297,8 @@ class Handler(BaseHTTPRequestHandler):
                     st = build_state()
                     st["serverName"] = SERVER_NAME
                     return self._send(200, st)
+                if u.path == "/api/push/status":
+                    return self._send(200, PUSH.public_status())
                 if u.path == "/api/pair-info":
                     return self._send(200, pairing.pair_info(SERVER_NAME, lan_hosts(), PORT))
                 if u.path == "/api/champions":
@@ -2238,10 +2367,17 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/api/desktop/"):
             return self._desktop("POST", u.path)
-        if u.path != "/api/action":
+        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+        if u.path.startswith("/api/push/"):
+            try:
+                body = self._json_body()
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            fn = push_register if u.path == "/api/push/register" else push_unregister
+            return self._send(*fn(body))
         try:
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -2282,6 +2418,15 @@ def make_server(port=None, host="0.0.0.0"):
     return server
 
 
+def push_banner():
+    missing = apns.deps_missing()
+    if missing:
+        return f"kapalı (eksik paket: {', '.join(missing)})"
+    if not PUSH.config.is_set():
+        return "APNs anahtarı yok (--apns-key, --apns-key-id, --apns-team-id)"
+    return f"hazır, {len(PUSH.devices)} iPhone kayıtlı"
+
+
 def print_banner(qr=True):
     hosts = lan_hosts()
     ip = hosts[0] if hosts else "127.0.0.1"
@@ -2293,6 +2438,7 @@ def print_banner(qr=True):
     print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
     print(f"  Bu bilgisayarda aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
     print(f"  Eşleştirme:    {url}")
+    print(f"  Bildirimler:   {push_banner()}")
     print()
     if qr and pairing.qr_terminal(url):
         print("  Kumanda uygulamasında bu QR kodu tarayın.")
@@ -2302,12 +2448,36 @@ def print_banner(qr=True):
     print()
 
 
+def configure_apns_cli(key_path, key_id, team_id):
+    """--apns-* bayrakları: yapılandırmayı kaydeder (anahtar verilmezse eskisi kalır)."""
+    try:
+        if key_path:
+            PUSH.config.save_from_file(os.path.expanduser(key_path), key_id, team_id)
+        else:
+            PUSH.config.save(key_id, team_id)
+    except apns.ConfigError as e:
+        print(f"  Bildirim anahtarı kaydedilemedi: {PUSH_ERRORS.get(e.code, e.code)} [{e.code}]")
+        return False
+    missing = apns.deps_missing()
+    print(f"  Bildirim anahtarı kaydedildi ({PUSH.config.summary()['keyId']}).")
+    if missing:
+        print(f"  Uyarı: bildirim göndermek için eksik paketler: {', '.join(missing)} (pip install -r requirements.txt)")
+    return True
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description="LoL Kumanda sunucusu (penceresiz)")
     ap.add_argument("--port", type=int, default=PORT, help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
     ap.add_argument("--no-qr", action="store_true", help="terminale QR kodu çizme")
+    ap.add_argument("--apns-key", metavar="PATH", help="iPhone bildirimleri: App Store Connect'ten indirilen .p8 anahtarı "
+                    "(veri klasörüne kopyalanır)")
+    ap.add_argument("--apns-key-id", metavar="ID", help="APNs anahtarının Key ID'si (10 karakter)")
+    ap.add_argument("--apns-team-id", metavar="ID", help="Apple Developer Team ID (10 karakter)")
     args = ap.parse_args(argv)
+    if args.apns_key or args.apns_key_id or args.apns_team_id:
+        if not configure_apns_cli(args.apns_key, args.apns_key_id, args.apns_team_id):
+            return 2
     server = make_server(args.port)
     print_banner(qr=not args.no_qr)
     try:
@@ -2317,4 +2487,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

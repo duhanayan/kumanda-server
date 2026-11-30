@@ -19,7 +19,11 @@ a = Analysis(
     [os.path.join(ROOT, "kumanda_desktop.py")],
     pathex=[ROOT],
     datas=[(os.path.join(ROOT, "web"), "web")],
-    hiddenimports=["server", "kumanda_paths", "kumanda_pairing", "segno"],
+    # server içe aktarmaları dinamik değil ama kumanda_desktop server'ı fonksiyon içinde aktarıyor.
+    # httpx/h2/cryptography: bildirimler (kumanda_apns bunları ilk gönderimde içe aktarır).
+    hiddenimports=["server", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
+                   "kumanda_apns", "segno", "httpx", "h2", "hpack", "hyperframe", "certifi",
+                   "cryptography.hazmat.primitives.asymmetric.ec"],
     excludes=["tkinter"],
     noarchive=False,
 )
