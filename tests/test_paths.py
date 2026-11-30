@@ -14,7 +14,7 @@ class UserDataDirTest(unittest.TestCase):
     def test_platforms(self):
         self.assertEqual(kp.user_data_dir("darwin", {}, "/Users/a"), "/Users/a/Library/Application Support/Kumanda")
         self.assertEqual(kp.user_data_dir("win32", {"APPDATA": r"C:\Users\a\AppData\Roaming"}, r"C:\Users\a"),
-                         os.path.join(r"C:\Users\a\AppData\Roaming", "Kumanda"))
+                         r"C:\Users\a\AppData\Roaming\Kumanda")
         self.assertEqual(kp.user_data_dir("linux", {}, "/home/a"), "/home/a/.local/share/kumanda")
         self.assertEqual(kp.user_data_dir("linux", {"XDG_DATA_HOME": "/x"}, "/home/a"), "/x/kumanda")
 
