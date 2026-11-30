@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## 1.1.1 — 2026-11-30
+
+- Windows'ta kullanıcı veri klasörü yolu platformun kurallarıyla oluşturuluyor (Windows derlemesi testte düşüyordu)
+
 ## 1.1.0 — 2026-11-30
 
 - Masaüstü uygulaması (`kumanda_desktop.py`, PyInstaller ile Kumanda.app / Kumanda.exe): eşleştirme QR'ı,

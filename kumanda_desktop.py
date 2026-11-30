@@ -17,7 +17,7 @@ import os
 import sys
 import threading
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 APP_NAME = "Kumanda"
 
 

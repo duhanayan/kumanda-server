@@ -12,7 +12,9 @@ Telefonun eşleşmesi bozulmasın diye kod, iki klasör arasında (yoksa) kopyal
 Sadece Python'un yerleşik kütüphanelerini kullanır.
 """
 
+import ntpath
 import os
+import posixpath
 import secrets
 import shutil
 import sys
@@ -33,17 +35,20 @@ def resource_dir(here):
 
 
 def user_data_dir(platform=None, env=None, home=None):
-    """İşletim sistemine göre kullanıcıya özel veri klasörü (oluşturmaz)."""
+    """İşletim sistemine göre kullanıcıya özel veri klasörü (oluşturmaz).
+
+    Yol, hedef platformun kurallarıyla birleştirilir (testlerde başka platform sorulabilir).
+    """
     platform = platform or sys.platform
     env = os.environ if env is None else env
     home = home or os.path.expanduser("~")
-    if platform == "darwin":
-        return os.path.join(home, "Library", "Application Support", "Kumanda")
     if platform.startswith("win"):
-        base = env.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
-        return os.path.join(base, "Kumanda")
-    base = env.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
-    return os.path.join(base, "kumanda")
+        base = env.get("APPDATA") or ntpath.join(home, "AppData", "Roaming")
+        return ntpath.join(base, "Kumanda")
+    if platform == "darwin":
+        return posixpath.join(home, "Library", "Application Support", "Kumanda")
+    base = env.get("XDG_DATA_HOME") or posixpath.join(home, ".local", "share")
+    return posixpath.join(base, "kumanda")
 
 
 def migrate(src_dir, dst_dir, names=MIGRATED):
