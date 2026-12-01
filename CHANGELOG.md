@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Web arayüzü: şampiyon seçiminde büyü ve rün satırı yalnızca şampiyon kilitlendikten sonra görünür
 - Web arayüzü: ayrı "Sırada" ekranı kaldırıldı; lobide "Sıraya gir" düğmesi arama durumuna dönüşüyor (geçen süre, tahmini süre, dokununca iptal)
 - Yükleme ekranı artık "oyun başladı" sayılmıyor: oyunun başladığı, oyun içi `GameStart` olayıyla anlaşılıyor; yükleme ekranında geçen süre (`loadingSeconds`) gönderiliyor
 - Masaüstü penceresi sabit boyutlu; yeniden boyutlandırma ve tam ekran kapalı (macOS'ta yeşil düğme pasif, Görünüm > Tam Ekran kaldırıldı)
