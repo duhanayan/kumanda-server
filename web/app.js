@@ -564,6 +564,8 @@ function renderChampSelect(cs) {
 
   const a = cs.myAction;
   const me = cs.myTeam.find((p) => p.isMe) || {};
+  // Büyüler ve rünler ancak şampiyon kilitlendikten sonra gösterilir; öncesinde listeye yer kalsın.
+  document.querySelector(".loadout").hidden = !(me.locked && me.championId);
   const showSkins = !a && cs.skinSelectable;
   $("#cs-action").hidden = !a;
   $("#cs-skins").hidden = !showSkins;
