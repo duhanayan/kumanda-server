@@ -1662,6 +1662,17 @@ def fallback_allowed(kind, taken):
     return [i for i in ids if i not in taken]
 
 
+
+def visible_name(p):
+    """Şampiyon seçiminde takım arkadaşının adı — istemci gösteriyorsa.
+
+    Dereceli maçlarda Riot adları gizleyebilir: `nameVisibilityType` "HIDDEN" ise ad gönderilmez ve
+    gösterilmez (Riot kuralı; gizli adı başka yoldan bulmaya çalışmıyoruz). "VISIBLE" (normal/özel oyun)
+    ve "UNHIDDEN" (dereceli maçta adı açık oyuncu: kendin, birlikte sıraya girdiklerin…) gösterilir."""
+    if (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN":
+        return ""
+    return p.get("gameName") or ""
+
 def champ_select_state():
     s = lcu.get("/lol-champ-select/v1/session")
     if not s:
@@ -1724,8 +1735,7 @@ def champ_select_state():
             "acting": acting.get(p.get("cellId")),  # şu an sırası onda mı
             "position": (p.get("assignedPosition") or "").upper(),
             "isMe": p.get("cellId") == me,
-            # Dereceli maçlarda takım arkadaşlarının adı gizli olabilir
-            "name": p.get("gameName", "") if p.get("nameVisibilityType", "VISIBLE") == "VISIBLE" else "",
+            "name": visible_name(p),
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0],
         }
 
