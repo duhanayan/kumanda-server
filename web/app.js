@@ -90,7 +90,56 @@ const img = (p, alt = "") => (p ? el("img", { src: asset(p), alt }) : el("span")
 // ---------------------------------------------------------------------------
 function show(id) {
   document.querySelectorAll("main > section").forEach((s) => (s.hidden = s.id !== id));
+  // Davet ve otomatik mod şeritleri yalnız mod seçimi ve lobide görünür (style.css)
+  document.body.dataset.view = id;
 }
+
+// İstemci kapalı (server=false) veya sunucuya ulaşılamıyor (server=true)
+function showOffline(server) {
+  const iconBox = $("#offline-icon");
+  if (iconBox.dataset.kind !== String(server)) {
+    iconBox.dataset.kind = String(server);
+    iconBox.replaceChildren(svgIcon(server ? "wifiOff" : "play", 44));
+  }
+  $("#offline-title").textContent = server ? t("offline.serverTitle") : t("offline.clientTitle");
+  $("#offline-text").textContent = server ? t("offline.serverText") : t("offline.clientText");
+  $("#offline-host").textContent = location.host;
+  $("#offline-host").hidden = !server;
+  $("#offline-retry").hidden = !server;
+  show("v-offline");
+}
+
+// Sorgular arasında yerelde akan sayaçlar (maç bulundu, şampiyon seçimi, oyun saati).
+// Sunucudan yeni değer gelince sıfırlanır; arada saniyede bir ilerler.
+const clocks = {};
+function syncClock(name, value) {
+  const c = clocks[name];
+  if (!c || c.value !== value) clocks[name] = { value, at: Date.now() };
+}
+function clockValue(name, dir, maxDrift = Infinity) {
+  const c = clocks[name];
+  if (!c) return 0;
+  const ticks = Math.min(Math.floor((Date.now() - c.at) / 1000), maxDrift);
+  return Math.max(0, c.value + dir * ticks);
+}
+function drawReadyClock() {
+  const left = clockValue("ready", -1);
+  $("#r-timer").textContent = String(left);
+  $("#r-ring").setAttribute("stroke-dasharray", `${(578 * left) / 12} 578`);
+}
+function drawCsClock() {
+  $("#cs-timer").textContent = String(clockValue("cs", -1));
+}
+function drawGameClock() {
+  const g = clocks.gameMode;
+  if (!g) return;
+  $("#game-time").textContent = mmss(clockValue("game", 1, g.loaded ? 5 : 30));
+}
+setInterval(() => {
+  if (!$("#v-ready").hidden) drawReadyClock();
+  if (!$("#v-champ").hidden) drawCsClock();
+  if (!$("#v-game").hidden) drawGameClock();
+}, 1000);
 
 let toastTimer;
 function toast(msg) {
@@ -113,6 +162,52 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children) e.append(c);
   return e;
+}
+
+// İstek sürerken düğmeyi kilitle (çift dokunma iki istek göndermesin): devre dışı, aria-busy,
+// yanında küçük döner gösterge. Birden çok düğme verilebilir (Kabul / Reddet birlikte).
+const isBusy = (b) => !!b && b.classList.contains("busy");
+function busy(btns, promise) {
+  const list = (Array.isArray(btns) ? btns : [btns]).filter(Boolean);
+  list.forEach((b) => { b.disabled = true; b.setAttribute("aria-busy", "true"); b.classList.add("busy"); });
+  return Promise.resolve(promise).finally(() => list.forEach((b) => {
+    b.classList.remove("busy");
+    b.removeAttribute("aria-busy");
+    b.disabled = false; // asıl durumu (ör. kısıtlama) bir sonraki çizim yeniden belirler
+  }));
+}
+
+// Yükleniyor göstergesi ve "yüklenemedi + Tekrar dene" kutusu
+const spinner = () => el("div", { class: "spinner", role: "status", "aria-label": t("common.loading") });
+function failBox(text, retry) {
+  return el("div", { class: "state-msg" }, el("p", { class: "muted" }, text),
+    retry ? el("button", { class: "outline-btn", onclick: retry }, t("common.retry")) : "");
+}
+
+// Aramada aksan ve büyük/küçük harf farkı yok sayılır (uygulamadaki foldForSearch gibi)
+const fold = (x) => lower(x).normalize("NFD").replace(/\p{M}/gu, "");
+
+// Kendi çizimimiz küçük simgeler (sabit metin, kullanıcı verisi yok)
+const ICON_SVG = {
+  swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  play: '<path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/>',
+  wifiOff: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M3 3l18 18"/>',
+  expand: '<path d="m6 9 6 6 6-6"/>',
+};
+function svgIcon(name, size = 16) {
+  const s = el("span", { style: "display:flex", "aria-hidden": "true" });
+  s.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_SVG[name]}</svg>`;
+  return s;
+}
+
+// Yalnız titreşim (değişim isteği, lobi daveti): ses maç bulundu ve oyun başladı anlarına kalır
+function vibrateOnly() {
+  if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
 }
 
 // Maç bulununca ses çalabilmek için tarayıcı ilk dokunuşta izin istiyor.
@@ -154,12 +249,25 @@ async function loadChampions() {
   } catch {}
 }
 
+let queuesLoading = false;
 async function loadQueues() {
-  if (queuesLoaded) return;
+  if (queuesLoaded || queuesLoading) return;
+  queuesLoading = true;
   try {
     const qs = await api("/api/queues");
     if (qs.length) renderQueues(qs);
-  } catch {}
+  } catch {
+    if (needKey) return;
+    // Modlar yüklenemedi: her saniye yeniden denemek yerine kullanıcı "Tekrar dene"ye basar
+    queuesLoaded = true;
+    $("#queues").replaceChildren(failBox(t("home.modesLoadFailed"), () => {
+      queuesLoaded = false;
+      $("#queues").replaceChildren(spinner());
+      loadQueues();
+    }));
+  } finally {
+    queuesLoading = false;
+  }
 }
 
 // Modları gruplar halinde çizer (Dereceli, Normal, ARAM, …, Özel oyun ve antrenman).
@@ -174,17 +282,16 @@ function renderQueues(qs) {
     el("div", { class: "group" },
       el("h3", {}, name),
       el("div", { class: "list" }, ...items.map((q) =>
-        el("button", { onclick: () => chooseMode(q) },
+        el("button", { onclick: (e) => chooseMode(q, e.currentTarget) },
           queueTitle(q.name, q.nameCode), el("span", { class: "tag" }, t("common.select"), el("span", { class: "chev-fwd", "aria-hidden": "true" })))
       )))
   ));
   queuesLoaded = true;
 }
 
-function chooseMode(q) {
+function chooseMode(q, btn) {
   pickingMode = false;
-  if (q.custom) act("create_custom", { preset: q.custom });
-  else act("create_lobby", { queueId: q.id });
+  busy(btn, q.custom ? act("create_custom", { preset: q.custom }) : act("create_lobby", { queueId: q.id }));
 }
 
 // ---------------------------------------------------------------------------
@@ -212,12 +319,11 @@ function render(st) {
   $("#dot").classList.toggle("on", !!st.connected);
   $("#conn-text").textContent = st.connected ? t("profile.connected") : t("profile.notFound");
   document.body.classList.toggle("focus", !!st.connected && st.phase === "ReadyCheck");
+  renderProfileInfo(st);
 
   if (!st.connected) {
-    $("#offline-title").textContent = t("offline.clientTitle");
-    $("#offline-text").textContent = t("offline.clientText");
+    showOffline(false);
     $("#who").textContent = "";
-    show("v-offline");
     lastPhase = null;
     return;
   }
@@ -259,16 +365,20 @@ function render(st) {
       break;
     case "ReadyCheck": {
       const rc = st.readyCheck || {};
-      const left = Math.max(0, 12 - (rc.timer || 0));
-      $("#r-timer").textContent = String(left);
-      $("#r-ring").setAttribute("stroke-dasharray", `${(578 * left) / 12} 578`);
+      syncClock("ready", Math.max(0, 12 - (rc.timer || 0)));
+      drawReadyClock();
       $("#ready-mode").textContent = st.lobby ? lobbyTitle(st.lobby) : t("ready.matchFound");
       const answered = rc.response && rc.response !== "None";
-      $("#r-status").textContent =
+      const status = $("#r-status");
+      status.textContent =
         rc.response === "Accepted" ? t("ready.accepted") :
         rc.response === "Declined" ? t("ready.declined") : "";
-      $("#btn-accept").disabled = answered;
-      $("#btn-decline").disabled = answered;
+      status.classList.toggle("accepted", rc.response === "Accepted");
+      status.classList.toggle("declined", rc.response === "Declined");
+      // Yanıt verildiyse veya istek sürüyorsa ikisi de kilitli
+      const pending = isBusy($("#btn-accept")) || isBusy($("#btn-decline"));
+      $("#btn-accept").disabled = answered || pending;
+      $("#btn-decline").disabled = answered || pending;
       show("v-ready");
       break;
     }
@@ -303,9 +413,11 @@ const ROLE_SVG = {
   UTILITY: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg>',
   FILL: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/></svg>',
 };
-function roleIcon(pos) {
+function roleIcon(pos, size) {
   const s = el("span", { style: "display:flex" });
   s.innerHTML = ROLE_SVG[pos] || ""; // sabit, kendi yazdığımız SVG
+  const svg = s.firstElementChild;
+  if (svg && size) { svg.setAttribute("width", size); svg.setAttribute("height", size); }
   return s;
 }
 
@@ -403,12 +515,13 @@ function renderLobby(lb, search) {
     (lobbyPos.p1 === "UNSELECTED" || (lobbyPos.p1 !== "FILL" && lobbyPos.p2 === "UNSELECTED"));
   // İstemcinin kısıtlamaları (aynı birincil rol, ceza, takım boyutu…): varsa sıraya girilemez
   const restrictions = lb.restrictions || [];
-  $("#btn-search").disabled = !lb.isLeader || needsRoles || restrictions.length > 0;
-  $("#lobby-note").textContent =
+  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0;
+  // Sıra aranırken alt not gizli (uygulamadaki gibi)
+  $("#lobby-note").textContent = search ? "" :
     restrictions.length ? restrictions.map(restrictionText).join(" ") :
     !lb.isLeader ? (lb.isCustom ? t("lobby.onlyOwnerStart") : t("lobby.onlyLeaderQueue")) :
     needsRoles ? t("lobby.pickRolesFirst") : "";
-  $("#lobby-note").classList.toggle("warn", restrictions.length > 0);
+  $("#lobby-note").classList.toggle("warn", !search && restrictions.length > 0);
 }
 
 // --- Şampiyon seçimi ---
@@ -420,9 +533,30 @@ let csAllowed = [];
 let csBanned = new Set();
 
 // Takım arkadaşı satırı (sol sütun): rol, şampiyon, ad ve durum; altında değişim düğmeleri
+// Takım arkadaşının iki büyüsü: resmin yanında üst üste 16 px (rakipte hiç gösterilmez).
+// Bu modda olmayan / bilinmeyen büyü boş kutu.
+function spellPair(ids) {
+  if (!ids || !ids.some((id) => id > 0)) return "";
+  const pair = [0, 1].map((i) => spellById(ids[i]));
+  return el("div", { class: "tspells", role: "img", "aria-label": pair.filter(Boolean).map((sp) => sp.name).join(", ") },
+    ...pair.map((sp) => el("span", {}, ...(sp ? [img(sp.icon)] : []))));
+}
+
+// Rol etiketi: küçük rol simgesi + rol adı (rakip sütunda simge en dışta, CSS ile)
+function roleLabel(pos) {
+  const name = posShort(pos);
+  return el("span", { class: "rl" }, ...(name ? [roleIcon(pos, 11), name] : []));
+}
+
+// Şampiyonsuz satırın resim kutusu: rol biliniyorsa soluk rol simgesi; rakipte rol yoksa "?"
+function picPlaceholder(pos, enemy) {
+  if (LANES.includes(pos)) return el("span", { class: "ph-role" }, roleIcon(pos, 18));
+  return enemy ? "?" : "";
+}
+
 function teamRow(p) {
-  const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") });
-  if (p.championId) pic.append(el("img", { src: icon(p.championId), alt: "" }));
+  const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") },
+    p.championId ? el("img", { src: icon(p.championId), alt: "" }) : picPlaceholder(p.position, false));
   const champ = p.championId ? (champName[p.championId] || "") : "—";
   const who = p.isMe ? t("common.you") : (p.name || t("cs.teammate"));
   const status =
@@ -431,8 +565,9 @@ function teamRow(p) {
     p.championId && !p.locked ? t("cs.hovering") : "";
   return el("div", { class: "trow" + (p.isMe ? " me" : "") + (p.acting ? " acting" : "") + (p.locked ? " locked" : "") },
     pic,
+    spellPair(p.spells),
     el("div", { class: "tinfo" },
-      el("span", { class: "rl" }, posShort(p.position)),
+      roleLabel(p.position),
       el("span", { class: "ch" }, champ),
       el("span", { class: "st" + (status && (p.isMe || p.acting) ? " act" : "") }, status ? `${who} · ${status}` : who)),
     swapButtons(p));
@@ -469,18 +604,21 @@ function swapButtons(p) {
     "aria-label": sent ? t("swap.requested") : t("swap.request"),
     title: sent ? t("swap.requested") : t("swap.request"),
     onclick: () => openSwapMenu(p),
-  }, "⇄");
+  }, svgIcon("swap", 15));
 }
 
+// Değişim menüsü: "Değişim · {ad}"; her seçenek tek satır (⇄, seçenek, sağda "İste" / "İstendi · İptal")
 function openSwapMenu(p) {
-  const who = teammateName(p);
-  const items = swapOptions(p).map(({ kind, sw }) =>
-    sw.state === "SENT"
-      ? el("button", { class: "swap-opt sent", onclick: () => { closeSheet(); swap(kind, sw.id, "cancel"); } },
-          el("b", {}, t(`swap.${kind}.requested`)), el("span", { class: "muted small" }, t("swap.tapToCancel")))
-      : el("button", { class: "swap-opt", onclick: () => { closeSheet(); swap(kind, sw.id, "request"); } },
-          el("b", {}, t(`swap.${kind}.title`)), el("span", { class: "muted small" }, t(`swap.${kind}.with`, { name: who }))));
-  openSheet("swap", t("swap.request"), items);
+  const items = swapOptions(p).map(({ kind, sw }) => {
+    const sent = sw.state === "SENT";
+    const name = t(`swap.${kind}.title`);
+    return el("button", {
+      class: "swap-opt" + (sent ? " sent" : ""),
+      "aria-label": sent ? t("swap.sentLabel", { option: name }) : name,
+      onclick: () => { closeSheet(); swap(kind, sw.id, sent ? "cancel" : "request"); },
+    }, svgIcon("swap", 16), el("b", {}, name), el("span", { class: "ask" }, sent ? t("swap.sentCancel") : t("swap.ask")));
+  });
+  openSheet("swap", t("swap.sheetTitle", { name: teammateName(p) }), [el("div", { class: "swap-list" }, ...items)]);
 }
 
 // Size gelen istekler: ekranın üstünde Kabul/Reddet kartı + uyarı
@@ -494,7 +632,7 @@ function renderRequests(cs) {
     }
   }
   const ids = reqs.map((r) => `${r.kind}:${r.sw.id}`);
-  if (ids.some((id) => !seenRequests.has(id))) alertMatchFound();
+  if (ids.some((id) => !seenRequests.has(id))) vibrateOnly();
   seenRequests = new Set(ids);
 
   $("#cs-requests").replaceChildren(...reqs.map(({ p, kind, sw }) => {
@@ -516,12 +654,12 @@ function renderRequests(cs) {
 // Rakip satırı (sağ sütun, aynalanmış): sadece kilitlenen şampiyonlar görünür
 function enemySlot(p) {
   const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") },
-    p.championId ? el("img", { src: icon(p.championId), alt: "" }) : "?");
+    p.championId ? el("img", { src: icon(p.championId), alt: "" }) : picPlaceholder(p.position, true));
   const status = p.acting === "ban" ? t("cs.banning") : p.acting === "pick" ? t("cs.picking") : p.championId ? (p.locked ? t("cs.lockedStatus") : t("cs.hovering")) : t("cs.waiting");
   return el("div", { class: "trow" + (p.acting ? " acting" : "") },
     pic,
     el("div", { class: "tinfo" },
-      el("span", { class: "rl" }, posShort(p.position)),
+      roleLabel(p.position),
       el("span", { class: "ch" }, p.championId ? (champName[p.championId] || "") : "?"),
       el("span", { class: "st" + (p.acting ? " act" : "") }, status)));
 }
@@ -553,8 +691,9 @@ function renderChampSelect(cs) {
     sideEl.title = t(`side.${side}Title`);
   }
   $("#cs-mode").textContent = queueTitle(cs.queueName, cs.queueNameCode, cs.queueNameParams) || t("cs.champSelect");
-  $("#cs-phase").textContent = `${timerPhase(cs.timerPhase)} · ${t(`side.${side}Hint`)}`;
-  $("#cs-timer").textContent = cs.timeLeft > 0 ? cs.timeLeft : "–";
+  $("#cs-phase").textContent = [timerPhase(cs.timerPhase), t(`side.${side}Hint`)].filter(Boolean).join(" · ");
+  syncClock("cs", Math.max(0, cs.timeLeft || 0));
+  drawCsClock();
 
   renderRequests(cs);
   $("#cs-bans-mine").replaceChildren(...banRow(cs.bansMine || []));
@@ -577,7 +716,7 @@ function renderChampSelect(cs) {
     $("#btn-skip-ban").hidden = true;
     const locked = me.locked && me.championId;
     $("#cs-locked").hidden = !locked;
-    if (locked) $("#cs-locked").textContent = t("cs.locked", { champion: champName[me.championId] || t("common.champion") });
+    if (locked) $("#cs-locked-text").textContent = t("cs.locked", { champion: champName[me.championId] || t("common.champion") });
     $("#cs-wait").textContent = cs.timerPhase === "FINALIZATION" ? t("cs.finalizing") : t("cs.waitTurn");
     return;
   }
@@ -616,12 +755,15 @@ function renderChampSelect(cs) {
 let csRole = ""; // rol filtresi: "", TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
 
 function drawGrid() {
+  // Şampiyon listesi henüz yüklenmedi: döner gösterge
+  if (!champList.length) return $("#cs-grid").replaceChildren(spinner());
   const allowed = new Set(csAllowed);
-  const term = lower($("#cs-search").value.trim());
+  const term = fold($("#cs-search").value.trim());
   const list = champList.filter((c) =>
     (allowed.has(c.id) || csBanned.has(c.id)) &&
-    (!term || lower(c.name).includes(term)) &&
+    (!term || fold(c.name).includes(term)) &&
     (!csRole || (c.positions || []).includes(csRole)));
+  if (!list.length) return $("#cs-grid").replaceChildren(el("p", { class: "state-msg muted" }, t("cs.noChampions")));
   $("#cs-grid").replaceChildren(...list.map((c) => {
     const banned = csBanned.has(c.id);
     return el("button", {
@@ -635,6 +777,7 @@ function drawGrid() {
 }
 
 function selectChampion(id) {
+  if (id === csSelected) return; // seçili olana tekrar dokunmak bir şey yapmaz
   csSelected = id;
   document.querySelectorAll(".champ").forEach((b) => b.classList.toggle("sel", +b.dataset.id === id));
   updateLockButton();
@@ -642,7 +785,7 @@ function selectChampion(id) {
 }
 
 function updateLockButton() {
-  $("#btn-lock").disabled = !csSelected;
+  $("#btn-lock").disabled = !csSelected || isBusy($("#btn-lock"));
 }
 
 // ---------------------------------------------------------------------------
@@ -676,12 +819,17 @@ async function loadSpells() {
   } catch {}
 }
 
+let runesFailed = false;
 async function loadRunes() {
   try {
     runes = await api("/api/runes");
+    runesFailed = false;
     renderRuneButton();
     if (sheetKind === "runes") openRunes();
-  } catch {}
+  } catch {
+    runesFailed = !runes;
+    if (sheetKind === "runes" && !runes) openRunes();
+  }
 }
 
 function renderLoadout(cs) {
@@ -720,6 +868,9 @@ function openSheet(kind, title, children) {
   $("#sheet-bg").hidden = false;
 }
 
+// Paneldeki bir istek sürüyor mu (ör. rün uygulanırken başka satıra dokunulmasın)
+const sheetBusy = () => !!$("#sheet-body").querySelector(".busy");
+
 function closeSheet() {
   sheetKind = null;
   $("#sheet").hidden = true;
@@ -749,7 +900,13 @@ function chooseSpell(slot, id) {
 }
 
 function openRunes() {
-  if (!runes) { toast(t("runes.loading")); return; }
+  // Rünler henüz gelmediyse panel yine açılır: döner gösterge; yüklenince içerik çizilir
+  if (!runes) {
+    openSheet("runes", t("runes.title"), [runesFailed
+      ? failBox(t("runes.loadFailed"), () => { runesFailed = false; openRunes(); loadRunes(); })
+      : spinner()]);
+    return;
+  }
   const recs = runes.recommended;
   const champ = champName[runesKey.split("|")[0]] || "";
   const recSection = recs.length
@@ -772,7 +929,7 @@ function openRunes() {
             el("div", { class: "perk-row" }, ...r.perks.slice(1).map((p) => img(p.icon, p.name))),
             el("div", { class: "rec-actions" },
               el("button", { class: "ghost", onclick: () => openEditor({ name: `Kumanda: ${champ}`.trim(), ...r }) }, t("common.edit")),
-              el("button", { class: "primary", onclick: () => applyRunes(r.index) }, t("common.apply"))))
+              el("button", { class: "primary", onclick: (e) => applyRunes(r.index, undefined, e.currentTarget) }, t("common.apply"))))
         ),
       ]
     : [el("p", { class: "muted" }, t("runes.hoverFirst"))];
@@ -800,14 +957,16 @@ function recSpells(ids) {
 }
 
 async function choosePage(id) {
+  if (sheetBusy()) return;
   const res = await act("rune_page", { pageId: id });
   if (res.ok) { closeSheet(); loadRunes(); }
 }
 
-async function applyRunes(index, overwritePageId) {
+async function applyRunes(index, overwritePageId, btn) {
+  if (sheetBusy()) return;
   const extra = { index, withSpells };
   if (overwritePageId != null) extra.overwritePageId = overwritePageId;
-  const res = await act("apply_runes", extra, { silent: true });
+  const res = await busy(btn, act("apply_runes", extra, { silent: true }));
   if (res.code === "NEED_OVERWRITE" || res.message === "need_overwrite") return openOverwrite(index);
   if (!res.ok) return toast((res.message || res.code) ? errorText(res) : t("runes.failed"));
   toast(!withSpells ? t("runes.applied")
@@ -823,7 +982,7 @@ function openOverwrite(index) {
   openSheet("overwrite", t("runes.noEmptyTitle"), [
     el("p", { class: "muted" }, t("runes.noEmptyText")),
     ...editable.map((p) =>
-      el("button", { class: "page-row", onclick: () => applyRunes(index, p.id) },
+      el("button", { class: "page-row", onclick: (e) => applyRunes(index, p.id, e.currentTarget) },
         img(p.keystone), el("span", { class: "name" }, p.name), el("span", { class: "tag" }, t("runes.overwrite")))
     ),
     el("button", { class: "ghost", onclick: openRunes }, t("common.cancel")),
@@ -831,7 +990,7 @@ function openOverwrite(index) {
 }
 
 // ---------------------------------------------------------------------------
-// Otomatik mod paneli (otomasyonun kendisi Mac'teki sunucuda çalışır)
+// Otomatik mod paneli (otomasyonun kendisi bilgisayardaki sunucuda çalışır)
 // ---------------------------------------------------------------------------
 const auto = { open: false, data: null, s: null, spells: null };
 
@@ -841,7 +1000,7 @@ async function openAuto() {
   setTab("auto-btn");
   auto.open = true;
   $("#auto").hidden = false;
-  $("#auto-body").replaceChildren(el("p", { class: "muted center" }, t("common.loading")));
+  $("#auto-body").replaceChildren(spinner());
   try {
     const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells")]);
     auto.data = data;
@@ -849,7 +1008,9 @@ async function openAuto() {
     auto.spells = spells;
     await loadChampions();
     drawAuto();
-  } catch { $("#auto-body").replaceChildren(el("p", { class: "muted center" }, t("auto.loadFailed"))); }
+  } catch {
+    if (auto.open) $("#auto-body").replaceChildren(failBox(t("auto.loadFailed"), openAuto));
+  }
 }
 
 function closeAuto() {
@@ -858,27 +1019,48 @@ function closeAuto() {
   $("#auto").hidden = true;
 }
 
-async function saveAuto() {
+// Ayar değişikliği: önce ekranda görünür, kaydedilemezse önceki ayarlara dönülür
+async function changeAuto(fn) {
+  const prev = JSON.parse(JSON.stringify(auto.s));
+  fn(auto.s);
+  drawAuto();
   const res = await act("autopilot_save", { settings: auto.s });
-  if (!res.ok) return;
+  if (!res.ok) {
+    auto.s = prev;
+    drawAuto();
+    return;
+  }
   try { auto.data = await api("/api/autopilot"); } catch {}
   drawAuto();
 }
 
-function prefChips(key) {
+// Seçim / yasak listesi: 3 eşit yuva. Dolu yuvada simge, "1. Ahri" ve ×; ilk boş yuvada "Ekle"
+function champSlots(key) {
   const list = auto.s[key];
-  return el("div", { class: "pref-list" },
-    ...list.map((cid, i) => el("span", { class: "pref" },
-      el("img", { src: icon(cid), alt: "" }),
-      el("span", { class: "n" }, `${i + 1}.`), champName[cid] || cid,
-      el("button", { "aria-label": t("common.remove"), onclick: () => { auto.s[key] = list.filter((x) => x !== cid); saveAuto(); } }, "×"))),
-    list.length < 3 ? el("button", { class: "add-btn", onclick: () => openAutoChampPicker(key) }, t("auto.add")) : "");
+  const ban = key === "bans";
+  return el("div", { class: "slots" }, ...[0, 1, 2].map((i) => {
+    const cid = list[i];
+    if (cid != null) {
+      const name = champName[cid] || String(cid);
+      return el("div", { class: "slot" + (ban ? " copper" : "") },
+        el("img", { src: icon(cid), alt: "" }),
+        el("span", { class: "sn", title: name }, `${i + 1}. ${name}`),
+        el("button", { class: "x", "aria-label": t("auto.removeChampion", { name }),
+          onclick: () => changeAuto((s) => { s[key] = s[key].filter((x) => x !== cid); }) }, svgIcon("close", 13)));
+    }
+    if (i === list.length) {
+      return el("button", { class: "slot-add", "aria-label": t("auto.addChampion"), onclick: () => openAutoChampPicker(key) },
+        svgIcon("plus", 22), el("span", {}, t("auto.add")));
+    }
+    return el("span");
+  }));
 }
 
 function openAutoChampPicker(key) {
   const other = key === "picks" ? auto.s.bans : auto.s.picks;
   let role = "";
   const search = el("input", { type: "search", placeholder: t("auto.searchChampion"), autocomplete: "off" });
+  const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
   const grid = el("div", { class: "grid", style: "padding-bottom:0" });
   const roles = el("div", { class: "role-filter" }, ...["", ...LANES]
     .map((r) => [r, r ? t(`roleShort.${r}`) : t("roleShort.ALL")])
@@ -888,18 +1070,18 @@ function openAutoChampPicker(key) {
       draw();
     } }, label)));
   const draw = () => {
-    const term = lower(search.value.trim());
-    grid.replaceChildren(...champList
-      .filter((c) => !auto.s[key].includes(c.id) && (!term || lower(c.name).includes(term)) && (!role || (c.positions || []).includes(role)))
-      .map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => {
-        auto.s[key] = [...auto.s[key], c.id];
-        closeSheet();
-        saveAuto();
-      } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
+    const term = fold(search.value.trim());
+    const list = champList
+      .filter((c) => !auto.s[key].includes(c.id) && (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
+    if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("auto.noChampionFound")));
+    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => {
+      closeSheet();
+      changeAuto((s) => { s[key] = [...s[key], c.id]; });
+    } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
   };
   search.oninput = draw;
   openSheet("autochamp", key === "picks" ? t("auto.pickTitle") : t("auto.banTitle"),
-    [search, roles, key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
+    [searchBox, roles, key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
   draw();
 }
 
@@ -908,38 +1090,56 @@ function openAutoSpellPicker(slot) {
   openSheet("autospell", t(`cs.spell${slot + 1}`), [
     el("div", { class: "spell-grid" }, ...auto.spells.map((s) =>
       el("button", { class: "spell-opt" + (s.id === cur ? " sel" : ""), onclick: () => {
-        const next = auto.s.spells.length === 2 ? [...auto.s.spells] : [4, 14];
-        const other = 1 - slot;
-        if (next[other] === s.id) next[other] = next[slot];
-        next[slot] = s.id;
-        auto.s.spells = next;
         closeSheet();
-        saveAuto();
+        changeAuto((st) => {
+          const next = st.spells.length === 2 ? [...st.spells] : [4, 14];
+          const other = 1 - slot;
+          if (next[other] === s.id) next[other] = next[slot];
+          next[slot] = s.id;
+          st.spells = next;
+        });
       } }, img(s.icon, s.name), el("span", {}, s.name)))),
-    el("button", { class: "ghost", onclick: () => { auto.s.spells = []; closeSheet(); saveAuto(); } }, t("auto.dontTouchSpells")),
+    el("button", { class: "ghost", onclick: () => { closeSheet(); changeAuto((st) => { st.spells = []; }); } }, t("auto.dontTouchSpells")),
   ]);
+}
+
+// Rün seçeneğinin görünen adı: "none", "recommended" ya da sayfa numarası
+function autoRuneLabel(v) {
+  if (v === "none") return t("auto.dontTouchRunes");
+  if (v === "recommended") return t("auto.recommendedRunes");
+  const pg = auto.data.pages.find((p) => String(p.id) === String(v));
+  return pg ? t("auto.pageOption", { name: pg.name }) : t("auto.dontTouchRunes");
+}
+
+// Rün seçimi: açılır seçim görünümlü düğme; dokununca alt panelde seçenekler
+function openAutoRunePicker() {
+  const opts = ["none", "recommended", ...auto.data.pages.map((p) => String(p.id))];
+  openSheet("autorunes", t("runes.title"), [el("div", { class: "opt-list" }, ...opts.map((v) =>
+    el("button", { class: "opt" + (String(auto.s.runes) === v ? " sel" : ""), onclick: () => {
+      closeSheet();
+      if (String(auto.s.runes) !== v) changeAuto((s) => { s.runes = v; });
+    } }, el("span", {}, autoRuneLabel(v)))))]);
 }
 
 function drawAuto() {
   const s = auto.s;
   const toggle = el("input", { type: "checkbox" });
   toggle.checked = s.enabled;
-  toggle.onchange = () => { s.enabled = toggle.checked; saveAuto(); };
+  toggle.onchange = () => changeAuto((st) => { st.enabled = toggle.checked; });
   const accept = el("input", { type: "checkbox" });
   accept.checked = s.autoAccept;
-  accept.onchange = () => { s.autoAccept = accept.checked; saveAuto(); };
+  accept.onchange = () => changeAuto((st) => { st.autoAccept = accept.checked; });
 
   const spellBy = (id) => auto.spells.find((x) => x.id === id);
-  const runeSel = el("select", {},
-    el("option", { value: "none" }, t("auto.dontTouchRunes")),
-    el("option", { value: "recommended" }, t("auto.recommendedRunes")),
-    ...auto.data.pages.map((p) => el("option", { value: String(p.id) }, t("auto.pageOption", { name: p.name }))));
-  runeSel.value = s.runes;
-  runeSel.onchange = () => { s.runes = runeSel.value; saveAuto(); };
+  const runeLabel = autoRuneLabel(String(s.runes));
+  const runeBtn = el("button", { class: "select-btn", "aria-label": t("auto.runeSelect", { value: runeLabel }), onclick: openAutoRunePicker },
+    el("b", {}, runeLabel), svgIcon("expand", 18));
 
+  const bolt = el("span", { class: "auto-diamond", "aria-hidden": "true" }, svgIcon("bolt", 16));
   const scroll = $("#auto-body").scrollTop;
   $("#auto-body").replaceChildren(
     el("label", { class: "switch-row" + (s.enabled ? " on" : "") },
+      bolt,
       el("div", {}, el("b", {}, t("auto.title")),
         el("span", { class: "muted small" }, s.enabled ? t("auto.on") : t("auto.off"))),
       el("span", { class: "switch" }, toggle, el("span"))),
@@ -948,12 +1148,12 @@ function drawAuto() {
 
     el("div", { class: "auto-sec" },
       el("h4", {}, t("auto.picks")),
-      prefChips("picks"),
+      champSlots("picks"),
       el("p", { class: "muted small" }, t("auto.picksHelp"))),
 
     el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.bans")),
-      prefChips("bans"),
+      el("h4", { class: "copper" }, t("auto.bans")),
+      champSlots("bans"),
       el("p", { class: "muted small" }, t("auto.bansHelp"))),
 
     el("div", { class: "auto-sec" },
@@ -961,13 +1161,13 @@ function drawAuto() {
       el("div", { class: "auto-spells" },
         ...[0, 1].map((i) => {
           const sp = spellBy(s.spells[i]);
-          return el("button", { class: "spell-slot", onclick: () => openAutoSpellPicker(i) }, ...(sp ? [img(sp.icon, sp.name)] : []));
+          return el("button", { class: "spell-slot", "aria-label": t(`cs.spell${i + 1}`), onclick: () => openAutoSpellPicker(i) }, ...(sp ? [img(sp.icon, sp.name)] : []));
         }),
         el("span", { class: "muted small" }, s.spells.length ? s.spells.map((id) => (spellBy(id) || {}).name).join(" + ") : t("auto.spellsUntouched")))),
 
     el("div", { class: "auto-sec" },
       el("h4", {}, t("auto.runes")),
-      runeSel),
+      runeBtn),
 
     el("div", { class: "auto-sec" },
       el("h4", {}, t("auto.recent")),
@@ -990,7 +1190,8 @@ function autoEventText(e) {
 function renderAutoIndicator(st) {
   const a = st.autopilot || {};
   $("#auto-btn").classList.toggle("auto-on", !!a.enabled);
-  const show = a.enabled && ["None", "Lobby", "Matchmaking", "ReadyCheck", "ChampSelect"].includes(st.phase);
+  // Şerit yalnız mod seçimi ve lobide görünür (body[data-view], style.css)
+  const show = a.enabled && ["None", "Lobby", "Matchmaking"].includes(st.phase);
   const banner = $("#auto-banner");
   banner.hidden = !show;
   if (show) {
@@ -1002,9 +1203,8 @@ function renderAutoIndicator(st) {
   }
 }
 
-$("#auto-btn").onclick = () => (auto.open ? closeAuto() : openAuto());
+$("#auto-btn").onclick = () => { if (!auto.open) openAuto(); };
 $("#auto-banner").onclick = openAuto;
-$("#auto-close").onclick = closeAuto;
 
 // ---------------------------------------------------------------------------
 // Arkadaşlar, davetler ve sohbet
@@ -1088,7 +1288,7 @@ function renderSocialSummary(s) {
   social.lastUnread = s.unread;
 
   const ids = s.invites.map((i) => String(i.id));
-  if (ids.some((id) => !seenInvites.has(id))) alertMatchFound();
+  if (ids.some((id) => !seenInvites.has(id))) vibrateOnly();
   seenInvites = new Set(ids);
   $("#invites").replaceChildren(...s.invites.map((inv) =>
     el("div", { class: "req" },
@@ -1101,16 +1301,18 @@ function renderSocialSummary(s) {
         el("button", { class: "accept-sm", onclick: () => act("invite_answer", { invitationId: inv.id, op: "accept" }).then((r) => r.ok && toast(t("social.joinedLobby"))) }, t("common.accept"))))));
 }
 
-function openSocial(tab, conv) {
+// Sohbet paneli. Argümansız açılırsa en son açık sohbet (varsa) korunur; sekmeler arası
+// geçişte durum kaybolmaz. conv verilirse o sohbet açılır (alt sekme değişmez: geri dönünce
+// açıldığı listeye dönülür).
+function openSocial(conv) {
   if (auto.open) closeAuto();
   $("#profile").hidden = true;
   setTab("social-btn");
   social.open = true;
-  social.tab = tab || social.tab;
-  social.conv = conv || null;
+  if (conv !== undefined) social.conv = conv;
   lastMsgKey = "";
   delete $("#social-body").dataset.scrolled;
-  $("#social-body").replaceChildren();
+  $("#social-body").replaceChildren(spinner());
   $("#social").hidden = false;
   drawSocialFrame();
   loadSocial();
@@ -1120,8 +1322,7 @@ function openSocial(tab, conv) {
 
 function closeSocial() {
   setTab("tab-play");
-  social.open = false;
-  social.conv = null;
+  social.open = false; // açık sohbet (social.conv) korunur
   clearInterval(social.timer);
   $("#social").hidden = true;
 }
@@ -1132,6 +1333,10 @@ function drawSocialFrame() {
   $("#chat-form").hidden = !inConv;
   $("#social-back").hidden = !inConv;
   $("#social-title").textContent = inConv ? social.conv.name : social.tab === "friends" ? t("social.friends") : t("social.chats");
+  // Birebir sohbette başlığın solunda profil resmi
+  const showAv = inConv && !social.conv.group;
+  $("#social-av").hidden = !showAv;
+  $("#social-av").replaceChildren(...(showAv ? [avatar(social.conv.icon, social.conv.name, null)] : []));
   document.querySelectorAll("#social-tabs .tab").forEach((b) => b.classList.toggle("sel", b.dataset.tab === social.tab));
 }
 
@@ -1152,7 +1357,14 @@ async function loadSocial() {
       social.convs = await api("/api/conversations");
       if (!social.conv && social.tab === "chats") drawConversations();
     }
-  } catch {}
+  } catch {
+    // İlk yükleme başarısızsa (hâlâ döner gösterge varsa) hata ve "Tekrar dene"; sonraki
+    // yenilemelerdeki hatalar ekrandakini bozmaz.
+    const body = $("#social-body");
+    if (social.open && body.querySelector(".spinner")) {
+      body.replaceChildren(failBox(t("social.loadFailed"), () => { body.replaceChildren(spinner()); loadSocial(); }));
+    }
+  }
   social.busy = false;
   if (social.again) loadSocial();
 }
@@ -1163,16 +1375,22 @@ function avatar(iconId, name, availability) {
     availability ? el("i", { class: availability }) : "");
 }
 
+// Arkadaş satırı: satırın tamamına dokunmak sohbeti açar; sağda Davet (lobideyken) ve sohbet simgesi
 function friendRow(f) {
   const st = friendStatus(f);
-  return el("div", { class: "frow" + (f.availability === "offline" ? " off" : "") },
+  const open = () => openSocial({ id: f.id, name: f.name, group: false, icon: f.icon });
+  return el("div", { class: "frow tap" + (f.availability === "offline" ? " off" : ""), onclick: open },
     avatar(f.icon, f.name, f.availability),
     el("div", { class: "finfo" },
       el("b", {}, f.name, f.tag ? el("span", { class: "muted" }, ` #${f.tag}`) : ""),
       el("span", { class: st.cls || "" }, st.text)),
     el("div", { class: "factions" },
-      canInvite(f) ? el("button", { class: "primary", onclick: () => act("invite", { summonerId: f.summonerId }).then((r) => r.ok && toast(t("social.invited", { name: f.name }))) }, t("social.invite")) : "",
-      el("button", { onclick: () => openSocial("chats", { id: f.id, name: f.name, group: false }) }, t("social.message"))));
+      canInvite(f) ? el("button", { class: "primary", onclick: (e) => {
+        e.stopPropagation();
+        busy(e.currentTarget, act("invite", { summonerId: f.summonerId }).then((r) => r.ok && toast(t("social.invited", { name: f.name }))));
+      } }, t("social.invite")) : "",
+      el("button", { class: "msg-btn", "aria-label": t("social.messageWith", { name: f.name }), title: t("social.messageWith", { name: f.name }),
+        onclick: (e) => { e.stopPropagation(); open(); } }, svgIcon("chat", 16))));
 }
 
 function drawFriends() {
@@ -1197,7 +1415,7 @@ function drawConversations() {
     const last = c.last;
     const preview = !last ? "" : last.system ? "" : last.mine ? t("social.youPrefix", { text: last.body }) : last.body;
     const name = c.group ? codeText("chatName.", c.nameCode, null, c.name) : c.name;
-    return el("button", { class: "crow", onclick: () => openSocial("chats", { id: c.id, name, group: c.group }) },
+    return el("button", { class: "crow", onclick: () => openSocial({ id: c.id, name, group: c.group, icon: c.group ? null : c.icon }) },
       avatar(c.group ? null : c.icon, c.group ? "#" : c.name, null),
       el("div", { class: "finfo" },
         el("b", {}, name, c.tag ? el("span", { class: "muted" }, ` #${c.tag}`) : ""),
@@ -1240,19 +1458,23 @@ function drawMessages(msgs) {
   if (atBottom || !body.dataset.scrolled) { body.scrollTop = body.scrollHeight; body.dataset.scrolled = "1"; }
 }
 
-$("#social-btn").onclick = () => (social.open ? closeSocial() : openSocial(social.tab));
-$("#social-close").onclick = closeSocial;
-$("#social-back").onclick = () => { social.conv = null; lastMsgKey = ""; delete $("#social-body").dataset.scrolled; drawSocialFrame(); $("#social-body").replaceChildren(); loadSocial(); };
+// Etkin sekmeye tekrar dokunmak bir şey yapmaz; sekmeler yalnız geçiş yapar
+$("#social-btn").onclick = () => { if (!social.open) openSocial(); };
+$("#social-back").onclick = () => { social.conv = null; lastMsgKey = ""; delete $("#social-body").dataset.scrolled; drawSocialFrame(); $("#social-body").replaceChildren(spinner()); loadSocial(); };
 document.querySelectorAll("#social-tabs .tab").forEach((b) => {
-  b.onclick = () => { social.tab = b.dataset.tab; drawSocialFrame(); $("#social-body").replaceChildren(); loadSocial(); };
+  b.onclick = () => {
+    if (social.tab === b.dataset.tab) return;
+    social.tab = b.dataset.tab; drawSocialFrame(); $("#social-body").replaceChildren(spinner()); loadSocial();
+  };
 });
 $("#chat-form").onsubmit = async (e) => {
   e.preventDefault();
   const input = $("#chat-input");
   const body = input.value.trim();
-  if (!body || !social.conv) return;
+  const btn = e.currentTarget.querySelector("button[type=submit]");
+  if (!body || !social.conv || isBusy(btn)) return;
   input.value = "";
-  const res = await act("send_message", { conversationId: social.conv.id, body, group: social.conv.group });
+  const res = await busy(btn, act("send_message", { conversationId: social.conv.id, body, group: social.conv.group }));
   if (!res.ok) { input.value = body; return; } // hata mesajı act() içinde gösterildi
   lastMsgKey = "";
   loadSocial();
@@ -1328,12 +1550,19 @@ function drawSkins() {
   if (box.querySelector(".skin-grid")) box.querySelector(".skin-grid").scrollTop = scroll;
 }
 
+// İyimser seçim: dokununca hemen seçili görünür, istek başarısızsa geri alınır
 async function chooseSkin(id) {
-  const res = await act("skin", { skinId: id });
-  if (!res.ok) return;
+  const prev = mySkinId;
+  if (id === prev) return;
   mySkinId = id;
   skinViewKey = "";
   drawSkins();
+  const res = await act("skin", { skinId: id });
+  if (!res.ok && mySkinId === id) {
+    mySkinId = prev;
+    skinViewKey = "";
+    drawSkins();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1392,16 +1621,16 @@ $("#lobby-chat-form").onsubmit = async (e) => {
   e.preventDefault();
   const input = $("#lobby-chat-input");
   const body = input.value.trim();
-  if (!body) return;
+  const btn = e.currentTarget.querySelector("button[type=submit]");
+  if (!body || isBusy(btn)) return;
   if (!lobbyChat.id) { lobbyChat.next = 0; await loadLobbyChat(true); }
   if (!lobbyChat.id) return toast(t("lobby.chatNotFound"));
   input.value = "";
-  const res = await act("send_message", { conversationId: lobbyChat.id, body, group: true });
+  const res = await busy(btn, act("send_message", { conversationId: lobbyChat.id, body, group: true }));
   if (!res.ok) { input.value = body; return; }
   lobbyChat.key = "";
   loadLobbyChat(true);
 };
-$("#btn-invite").onclick = () => openSocial("friends");
 
 // ---------------------------------------------------------------------------
 // Alt sekme çubuğu: Oyna / Sohbet / Otomatik / Profil
@@ -1416,14 +1645,58 @@ function closeOverlays() {
   $("#profile").hidden = true;
   setTab("tab-play");
 }
+// Sekmeler yalnız geçiş yapar; etkin sekmeye tekrar dokunmak bir şey yapmaz
 $("#tab-play").onclick = closeOverlays;
 $("#tab-profile").onclick = () => {
-  if (!$("#profile").hidden) return closeOverlays();
+  if (!$("#profile").hidden) return;
   closeOverlays();
   $("#profile").hidden = false;
   setTab("tab-profile");
 };
-$("#profile-close").onclick = closeOverlays;
+
+// ---------------------------------------------------------------------------
+// Profil: Bağlantı (bilgisayar, sunucu), Ayarlar (dil), Uygulama (sürüm, lisanslar)
+// ---------------------------------------------------------------------------
+function renderProfileInfo(st) {
+  const name = st.serverName || "";
+  $("#prow-computer").hidden = !name;
+  $("#profile-computer").textContent = name;
+  $("#profile-version").textContent = st.serverVersion || "–";
+}
+
+// Dil seçme paneli: "Otomatik (telefonun dili)" ilk sırada, seçili altın
+function openLanguagePicker() {
+  const cur = I18N.saved || "";
+  const opts = [["", t("profile.languageAuto")], ...Object.entries(I18N.LOCALES)];
+  openSheet("language", t("profile.language"), [el("div", { class: "opt-list" }, ...opts.map(([code, name]) =>
+    el("button", { class: "opt lang" + (code === cur ? " sel" : ""), lang: code ? code.replace("_", "-") : null,
+      "aria-current": code === cur ? "true" : null,
+      onclick: () => { closeSheet(); if (code !== cur) I18N.setLocale(code || null); } },
+      el("span", {}, name))))]);
+}
+
+// Lisanslar: kullanılan yazı tiplerinin (ve varsa diğer bileşenlerin) lisans metinleri (web/licenses.json)
+async function openLicenses() {
+  openSheet("licenses", t("profile.licenses"), [spinner()]);
+  let list;
+  try {
+    const r = await fetch("licenses.json", { cache: "no-store" });
+    list = await r.json();
+  } catch {
+    if (sheetKind === "licenses") openSheet("licenses", t("profile.licenses"), [failBox(t("invite.loadFailed"), openLicenses)]);
+    return;
+  }
+  if (sheetKind !== "licenses") return;
+  openSheet("licenses", t("profile.licenses"), list.map((x) =>
+    el("div", { class: "lic", dir: "ltr" },
+      el("b", {}, x.name),
+      el("span", { class: "muted small" }, `${x.license} · ${x.copyright}`),
+      el("details", {}, el("summary", {}, x.license), el("pre", {}, x.text)))));
+}
+
+$("#profile-server").textContent = location.host;
+$("#prow-lang").onclick = openLanguagePicker;
+$("#prow-licenses").onclick = openLicenses;
 
 // ---------------------------------------------------------------------------
 // Maç öncesi analiz
@@ -1448,8 +1721,13 @@ function renderGameStatus(g) {
   gameWasLoaded = loaded;
   $("#game-status").classList.toggle("loaded", loaded);
   $("#game-status-text").textContent = loaded ? t("game.started") : t("game.loading");
-  // Yükleme yüzdesi Riot tarafından paylaşılmıyor; yükleme ekranında geçen süre gösterilir.
-  $("#game-time").textContent = mmss(loaded ? (g.gameTime || 0) : (g.loadingSeconds || 0));
+  // Yükleme yüzdesi Riot tarafından paylaşılmıyor: belirsiz çubuk ve yükleme ekranında geçen süre.
+  $("#game-progress").hidden = loaded;
+  $("#game-time").classList.toggle("loading", !loaded);
+  if (!clocks.gameMode || clocks.gameMode.loaded !== loaded) delete clocks.game;
+  clocks.gameMode = { loaded };
+  syncClock("game", Math.floor(loaded ? (g.gameTime || 0) : (g.loadingSeconds || 0)));
+  drawGameClock();
 }
 
 function rankText(r) {
@@ -1459,6 +1737,11 @@ function rankText(r) {
 
 const pct = (w, n) => Math.round((w / n) * 100);
 const wrClass = (w, n) => (n >= 5 ? (w / n >= 0.55 ? "wr-good" : w / n <= 0.45 ? "wr-bad" : "") : "");
+
+// Ustalık puanı: dile göre kısa biçim (TR "215 B", EN "215K")
+let compactFmt = null;
+try { compactFmt = new Intl.NumberFormat(LANG, { notation: "compact" }); } catch {}
+const compactNumber = (n) => (compactFmt ? compactFmt.format(n) : String(n));
 
 function playerCard(p) {
   const name = p.bot ? (p.name ? t("game.botName", { name: p.name }) : t("common.bot")) : (p.name || t("common.player"));
@@ -1488,7 +1771,7 @@ function playerCard(p) {
   } else if (!p.bot) {
     parts.push(el("b", {}, champName_), ` ${t("game.notInRecent")}`);
   }
-  if (p.mastery) parts.push(` · ${t("game.mastery", { level: p.mastery.level, points: Math.round(p.mastery.points / 1000) })}`);
+  if (p.mastery) parts.push(` · ${t("game.mastery", { level: p.mastery.level, points: compactNumber(p.mastery.points) })}`);
 
   return el("div", { class: "pcard" + (p.isMe ? " me" : "") },
     top,
@@ -1505,12 +1788,15 @@ function renderAnalysis(res) {
   if (res.status !== "ready" || !res.data) return;
   loadChampions();
   $("#an-teams").replaceChildren(...res.data.teams.map((team, i) => {
-    const avg = team.avgRank ? t("game.avg", { rank: `${tierName(team.avgRank.tier)} ${team.avgRank.division}`.trim() }) : "";
+    // "Ort. " soluk, lig adı lig renginde ve kalın
+    const avg = team.avgRank
+      ? I18N.nodes("game.avg", { rank: el("span", { class: `tier ${team.avgRank.tier}` }, `${tierName(team.avgRank.tier)} ${team.avgRank.division || ""}`.trim()) })
+      : [];
     const bans = team.bans && team.bans.length
       ? el("div", { class: "an-bans" }, el("span", { class: "muted small" }, t("cs.bans")), ...team.bans.map((id) => el("img", { src: icon(id), alt: champName[id] || "" })))
       : "";
     return el("div", { class: "an-team " + (i === 0 ? "mine" : "theirs") },
-      el("div", { class: "an-team-head" }, el("h3", {}, i === 0 ? t("cs.yourTeam") : t("cs.enemyTeam")), el("span", { class: "muted small" }, avg)),
+      el("div", { class: "an-team-head" }, el("h3", {}, i === 0 ? t("cs.yourTeam") : t("cs.enemyTeam")), el("span", { class: "muted small" }, ...avg)),
       bans,
       ...team.players.map(playerCard));
   }));
@@ -1667,11 +1953,12 @@ function drawEditor() {
 }
 
 async function saveEditor() {
-  if (!edValid() || ed.target == null) return;
-  const res = await act("save_page", {
-    pageId: ed.target, name: ed.name,
+  const btn = $("#ed-save-btn");
+  if (!edValid() || ed.target == null || isBusy(btn)) return;
+  const res = await busy(btn, act("save_page", {
+    pageId: ed.target, name: ed.name.trim() || "Kumanda",
     primaryStyleId: ed.primary, subStyleId: ed.sub, selectedPerkIds: edPerkIds(),
-  });
+  }));
   if (!res.ok) return;
   toast(t("editor.saved"));
   closeSheet();
@@ -1687,16 +1974,17 @@ $("#sheet-bg").onclick = closeSheet;
 // ---------------------------------------------------------------------------
 // Düğmeler
 // ---------------------------------------------------------------------------
-$("#btn-search").onclick = () => act(currentLobby && currentLobby.isCustom ? "start_custom" : "search_start");
+$("#btn-search").onclick = (e) => busy(e.currentTarget, act(currentLobby && currentLobby.isCustom ? "start_custom" : "search_start"));
 $("#btn-change-mode").onclick = () => { pickingMode = true; poll(); };
 $("#btn-back-lobby").onclick = () => { pickingMode = false; poll(); };
 $("#btn-leave").onclick = () => act("leave_lobby");
-$("#btn-searching").onclick = () => act("search_cancel");
-$("#btn-accept").onclick = () => act("accept");
-$("#btn-decline").onclick = () => act("decline");
-$("#btn-again").onclick = () => act("play_again");
-$("#btn-lock").onclick = () => {
-  if (csActionId != null && csSelected) act("lock", { actionId: csActionId, championId: csSelected });
+$("#btn-searching").onclick = (e) => busy(e.currentTarget, act("search_cancel"));
+// Kabul / Reddet: yanıt gelene kadar ikisi birden kilitli
+$("#btn-accept").onclick = () => busy([$("#btn-accept"), $("#btn-decline")], act("accept"));
+$("#btn-decline").onclick = () => busy([$("#btn-accept"), $("#btn-decline")], act("decline"));
+$("#btn-again").onclick = (e) => busy(e.currentTarget, act("play_again"));
+$("#btn-lock").onclick = (e) => {
+  if (csActionId != null && csSelected) busy([e.currentTarget, $("#btn-skip-ban")], act("lock", { actionId: csActionId, championId: csSelected }));
 };
 $("#cs-search").oninput = drawGrid;
 function setRoleFilter(role) {
@@ -1708,7 +1996,7 @@ document.querySelectorAll("#cs-roles button").forEach((b) => {
 });
 // İstemcideki gibi yasak hakkını boş geçmek (-1 = yasak yok)
 $("#btn-skip-ban").onclick = () => {
-  if (csActionId != null && csType === "ban") act("lock", { actionId: csActionId, championId: -1 });
+  if (csActionId != null && csType === "ban") busy([$("#btn-skip-ban"), $("#btn-lock")], act("lock", { actionId: csActionId, championId: -1 }));
 };
 
 // ---------------------------------------------------------------------------
@@ -1802,12 +2090,13 @@ async function openInvitePanel() {
 let botList = null; // eklenebilir bot şampiyonları
 let botDifficulty = "RSINTERMEDIATE";
 
+// Bot şampiyonları; yüklenemezse null
 async function loadBots() {
   if (!botList) {
     try { botList = await api("/api/bots"); } catch { botList = null; }
   }
   await loadChampions();
-  return botList || [];
+  return botList;
 }
 
 // Bot rolü: 5 koridor (botlarda "Farketmez" yok); "" = istemci seçsin
@@ -1840,6 +2129,10 @@ async function openBotPicker({ team, bot }) {
   openSheet("botpick", bot ? t("bot.champion") : t("bot.add"), [el("p", { class: "muted" }, t("common.loading"))]);
   const bots = await loadBots();
   if (sheetKind !== "botpick") return;
+  if (!bots) {
+    return openSheet("botpick", bot ? t("bot.champion") : t("bot.add"),
+      [failBox(t("invite.loadFailed"), () => openBotPicker({ team, bot }))]);
+  }
   if (!bot) botDifficulty = botDifficulty || "RSINTERMEDIATE";
   const ids = new Set(bots.map((b) => b.id));
   const search = el("input", { type: "search", placeholder: t("auto.searchChampion"), autocomplete: "off" });
@@ -1853,8 +2146,10 @@ async function openBotPicker({ team, bot }) {
   const roleBox = el("div");
   const drawRole = () => roleBox.replaceChildren(botRoleRow(botRole, (r) => { botRole = botRole === r ? "" : r; drawRole(); }));
   const draw = () => {
-    const term = lower(search.value.trim());
-    grid.replaceChildren(...champList.filter((c) => ids.has(c.id) && (!term || lower(c.name).includes(term)))
+    const term = fold(search.value.trim());
+    const list = champList.filter((c) => ids.has(c.id) && (!term || fold(c.name).includes(term)));
+    if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("lobby.noChampionFound")));
+    grid.replaceChildren(...list
       .map((c) => el("button", { class: "champ" + (bot && bot.champion === c.id ? " sel" : ""), onclick: async () => {
         closeSheet();
         const res = bot
@@ -1908,6 +2203,8 @@ function canInviteStatus(f) {
 $("#btn-invite").onclick = openInvitePanel;
 
 
+$("#offline-retry").onclick = () => poll();
+
 $("#key-save").onclick = () => {
   KEY = $("#key-input").value.trim();
   storage.set("kumanda_key", KEY);
@@ -1940,9 +2237,8 @@ async function poll() {
     } catch (e) {
       if (needKey) { polling = false; return poll(); }
       $("#dot").classList.remove("on");
-      $("#offline-title").textContent = t("offline.serverTitle");
-      $("#offline-text").textContent = t("offline.serverText");
-      show("v-offline");
+      $("#conn-text").textContent = t("profile.noConnection");
+      showOffline(true);
     }
     polling = false;
   }
@@ -2027,14 +2323,9 @@ function demoState(kind) {
   return { connected: false };
 }
 
-// Profil sekmesindeki dil seçimi ("Otomatik" = telefonun dili)
+// Profil > Ayarlar > Dil satırında seçili dilin adı ("Otomatik" = telefonun dili)
 function buildLangPicker() {
-  const sel = $("#lang-select");
-  sel.replaceChildren(
-    el("option", { value: "" }, t("profile.languageAuto")),
-    ...Object.entries(I18N.LOCALES).map(([code, name]) => el("option", { value: code, lang: code.replace("_", "-") }, name)));
-  sel.value = I18N.saved || "";
-  sel.onchange = () => I18N.setLocale(sel.value || null);
+  $("#profile-lang").textContent = I18N.saved ? I18N.LOCALES[I18N.saved] : t("profile.languageAuto");
 }
 
 // Dil dosyası yüklenince metinleri yerleştir ve başla
