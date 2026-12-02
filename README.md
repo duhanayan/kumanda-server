@@ -15,6 +15,9 @@ JSON API sunar. Mobil uygulama: [`kumanda-app`](https://github.com/duhanayan/kum
 2. **Windows:** zip'i bir klasöre çıkar, içindeki `Kumanda.exe`'yi çalıştır.
    - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi → Yine de çalıştır** (uygulama imzasız).
    - Güvenlik duvarı sorarsa **Özel ağlar** için **Erişime izin ver** (telefonun bağlanabilmesi için gerekli).
+   - Pencere yerine tarayıcı açılırsa bilgisayarda Microsoft Edge WebView2 eksiktir; Kumanda yine çalışır.
+     Pencereli kullanmak için [WebView2'yi kur](https://developer.microsoft.com/microsoft-edge/webview2/).
+   - Kumanda açılmazsa `%APPDATA%\Kumanda\crash.log` dosyasını gönder.
    **Mac:** zip'i aç, `Kumanda.app`'i Uygulamalar'a taşı; ilk açılışta sağ tık → **Aç**.
 3. League of Legends istemcisini aç ve giriş yap. Telefon ile bilgisayar **aynı Wi-Fi**'da olmalı.
 4. Telefondan bağlan:

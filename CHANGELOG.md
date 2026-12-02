@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 1.2.3 — 2026-12-02
+
+- Masaüstü: pencere açılamazsa (ör. Windows'ta WebView2 / .NET eksik) uygulama çökmüyor; sunucu çalışmaya devam ediyor ve ekran varsayılan tarayıcıda açılıyor. Kapatmak için ileti kutusunu kapatmak yeterli
+- Masaüstü: beklenmeyen çökmede anlaşılır bir ileti gösteriliyor ve hata veri klasörüne `crash.log` olarak yazılıyor
+- CI: paketlenmiş uygulama `--self-test` ile gerçekten çalıştırılıyor (Windows ve macOS); denetim geçmezse sürüm yayınlanmaz
+
 ## 1.2.2 — 2026-12-02
 
 - **Düzeltme (1.2.0'da bozulmuştu):** sunucu League istemcisi yerine Riot Client'a bağlanıyordu; istemciye giden her istek `404 Invalid URI format` alıyordu (özel oyun kurma dahil) ve masaüstü penceresi oyun durumunu hep "Ana menü" gösteriyordu. Artık yalnızca `LeagueClientUx` süreci kullanılıyor

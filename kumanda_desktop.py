@@ -17,7 +17,7 @@ import os
 import sys
 import threading
 
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 APP_NAME = "Kumanda"
 
 
@@ -26,6 +26,7 @@ def parse_args(argv=None):
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")),
                     help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
     ap.add_argument("--debug", action="store_true", help="pencerede geliştirici araçlarını aç")
+    ap.add_argument("--self-test", metavar="RAPOR", help="pencere açmadan paketi denetle, sonucu JSON dosyasına yaz")
     # macOS bazen uygulamaya -psn_… gibi argümanlar verir; bilinmeyenleri yok say
     args, _ = ap.parse_known_args(argv)
     return args
@@ -42,6 +43,7 @@ Port {port} is already in use: Kumanda may already be running.</p></div></body>"
 
 
 WINDOW_SIZE = (900, 660)
+SELF_TEST_PORT = 8796  # öz denetim kullanıcının 8765 portuna dokunmaz
 
 
 def lock_window(window):
@@ -81,17 +83,136 @@ def lock_window(window):
 
     AppHelper.callAfter(apply)
 
+
+def self_test(report_path, port):
+    """Paketlenmiş uygulamayı pencere açmadan denetler (CI'da Windows/macOS derlemesi için).
+
+    Tüm modülleri ve pencere altyapısını içe aktarır, sunucuyu başlatıp birkaç istek atar.
+    Sonuç JSON olarak yazılır; başarısızsa çıkış kodu 1."""
+    import json
+    import traceback
+    import urllib.request
+
+    report = {"version": __version__, "platform": sys.platform, "steps": {}}
+
+    def step(name, fn):
+        try:
+            report["steps"][name] = {"ok": True, "info": fn()}
+        except Exception:  # noqa: BLE001 - rapora tam hata yazılır
+            report["steps"][name] = {"ok": False, "error": traceback.format_exc()}
+
+    def import_webview():
+        import webview
+        if sys.platform.startswith("win"):
+            import clr  # noqa: F401  pythonnet (WebView2 köprüsü)
+            from webview.platforms import edgechromium  # noqa: F401
+        elif sys.platform == "darwin":
+            from webview.platforms import cocoa  # noqa: F401
+        return getattr(webview, "__version__", "?")
+
+    step("webview", import_webview)
+    step("server", lambda: __import__("server").__name__)
+    step("push", lambda: __import__("kumanda_apns").deps_missing())
+    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("kumanda://pair?v=1")))
+
+    def http():
+        import server
+        httpd = server.make_server(port)
+        real = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{real}"
+            req = urllib.request.Request(f"{base}/api/state", headers={"X-Key": server.ACCESS_KEY})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                state = json.load(r)
+            req = urllib.request.Request(f"{base}/desktop.html")
+            with urllib.request.urlopen(req, timeout=5) as r:
+                page = r.status
+            return {"connected": state.get("connected"), "desktopPage": page, "hosts": server.lan_hosts()}
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    step("http", http)
+    report["ok"] = all(v["ok"] for v in report["steps"].values())
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    return 0 if report["ok"] else 1
+
+
+def write_crash_log(detail=None):
+    """Beklenmeyen çökmede hatayı veri klasörüne yazar (Windows'ta pencereli uygulamanın konsolu yok)."""
+    import traceback
+    try:
+        server = sys.modules.get("server")
+        if server is not None:
+            folder = server.DATA_DIR  # sunucunun kullandığı klasör (KUMANDA_DATA_DIR dahil)
+        else:
+            import kumanda_paths
+            folder = os.environ.get("KUMANDA_DATA_DIR") or kumanda_paths.user_data_dir()
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "crash.log")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"--- Kumanda {__version__} ({sys.platform})\n{detail or traceback.format_exc()}\n")
+        return path
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def show_message(text, error=False):
+    """Yerel ileti kutusu (pencere altyapısı yokken de çalışır). Windows: MessageBox, macOS: osascript.
+    Kullanıcı kapatana kadar bekler."""
+    title = APP_NAME
+    try:
+        if sys.platform.startswith("win"):
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, text, title, 0x10 if error else 0x40)
+            return
+        if sys.platform == "darwin":
+            import subprocess
+            esc = text.replace("\\", "\\\\").replace('"', '\\"')
+            subprocess.run(["osascript", "-e", f'display dialog "{esc}" with title "{title}" buttons {{"OK"}}'
+                            + (" with icon stop" if error else "")], timeout=24 * 3600)
+            return
+    except Exception:  # noqa: BLE001 - ileti gösterilemezse sessizce geç
+        pass
+    print(text, file=sys.stderr)
+
+
+def run_in_browser(port, reason):
+    """Pencere açılamadı (ör. WebView2 yok): sunucu çalışmaya devam eder, ekran varsayılan tarayıcıda açılır.
+    İleti kutusu kapatılınca Kumanda da kapanır."""
+    import webbrowser
+    log = write_crash_log(reason)
+    webbrowser.open(f"http://127.0.0.1:{port}/desktop.html")
+    show_message(
+        "Kumanda penceresi açılamadı; ekran tarayıcıda açıldı. Kumanda çalışırken bu iletiyi açık bırakın, "
+        "kapatınca Kumanda da kapanır.\n\n"
+        "The Kumanda window couldn't open, so it opened in your browser. Keep this message open while using "
+        "Kumanda; closing it quits Kumanda."
+        + (f"\n\n{log}" if log else "")
+    )
+
 def main(argv=None):
     args = parse_args(argv)
+    if args.self_test:
+        return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
-
-    import webview  # pywebview
 
     import server
 
     try:
+        import webview  # pywebview
+    except Exception:  # noqa: BLE001 - pencere altyapısı yüklenemedi (ör. pythonnet/.NET)
+        webview = None
+        window_error = __import__("traceback").format_exc()
+
+    try:
         httpd = server.make_server(args.port)
     except OSError:
+        if webview is None:
+            show_message(f"Port {args.port}: Kumanda zaten çalışıyor olabilir.\nKumanda may already be running.")
+            return 1
         webview.create_window(APP_NAME, html=port_in_use_html(args.port), width=520, height=260)
         webview.start()
         return 1
@@ -99,6 +220,10 @@ def main(argv=None):
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
     if sys.stdout:  # pencereli pakette stdout yok
         server.print_banner(qr=False)
+
+    if webview is None:
+        run_in_browser(args.port, window_error)
+        return shutdown(httpd)
 
     window = webview.create_window(
         APP_NAME,
@@ -112,13 +237,27 @@ def main(argv=None):
     )
     window.events.shown += lambda: lock_window(window)
     # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
-    webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
+    try:
+        webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
+    except Exception:  # noqa: BLE001 - ör. WebView2 çalışma zamanı yok
+        run_in_browser(args.port, __import__("traceback").format_exc())
+    return shutdown(httpd)
 
-    # Pencere kapandı: sunucuyu durdur ve çık
+
+def shutdown(httpd):
+    """Pencere (veya ileti) kapandı: sunucuyu durdur ve çık."""
     httpd.shutdown()
     httpd.server_close()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception:
+        log = write_crash_log()
+        show_message("Kumanda başlatılamadı. / Kumanda couldn't start.\n\n"
+                     + (f"{log}" if log else "") , error=True)
+        sys.exit(1)
