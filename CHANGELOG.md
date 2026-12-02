@@ -1,7 +1,8 @@
 # Değişiklik günlüğü
 
-## Yayınlanmamış
+## 1.2.0 — 2026-12-02
 
+- Profil simgeleri: `/api/state` `summoner.icon`, davetlerde `fromIcon`, sohbetlerde/mesajlarda/son oynananlarda/analizde `icon`; web arayüzünde her yerde profil resmi
 - Masaüstü penceresi: "Tarayıcıdan bağlan" bölümü — web arayüzünün QR'ı; telefon kamerasıyla okutulunca Kumanda uygulama kurmadan tarayıcıda açılır, bağlantı kopyalanabilir (22 dil)
 - Windows: League istemcisi PowerShell ile bulunuyor (`ps` yoktu; oyun varsayılan klasör dışında kuruluysa istemci hiç bulunamıyordu), lockfile istemcinin kendi klasöründen okunuyor; arama sırasında konsol penceresi açılmıyor; istemci kapalıyken arama 3 sn'de bir yapılıyor
 - Web arayüzü: şampiyon seçiminde büyü ve rün satırı yalnızca şampiyon kilitlendikten sonra görünür
