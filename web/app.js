@@ -698,6 +698,8 @@ function renderChampSelect(cs) {
   renderRequests(cs);
   $("#cs-bans-mine").replaceChildren(...banRow(cs.bansMine || []));
   $("#cs-bans-theirs").replaceChildren(...banRow(cs.bansTheirs || []));
+  // Modda yasak yoksa (kör seçim, ARAM, özel oyun…) yasak satırı gösterilmez. Eski sunucularda alan yoksa göster.
+  document.querySelector(".cs-bans").hidden = cs.hasBans === false;
   $("#cs-team").replaceChildren(...cs.myTeam.map(teamRow));
   $("#cs-enemy").replaceChildren(...(cs.theirTeam || []).map(enemySlot));
   renderLoadout(cs);
@@ -705,7 +707,12 @@ function renderChampSelect(cs) {
   const a = cs.myAction;
   const me = cs.myTeam.find((p) => p.isMe) || {};
   // Büyüler ve rünler ancak şampiyon kilitlendikten sonra gösterilir; öncesinde listeye yer kalsın.
-  document.querySelector(".loadout").hidden = !(me.locked && me.championId);
+  // Büyüler ve rün sadece kilitledikten sonra ve mod destekliyorsa (Arena, Swarm: yok)
+  const hasSpells = cs.hasSpells !== false, hasRunes = cs.hasRunes !== false;
+  $("#spell1").hidden = !hasSpells;
+  $("#spell2").hidden = !hasSpells;
+  $("#rune-btn").hidden = !hasRunes;
+  document.querySelector(".loadout").hidden = !(me.locked && me.championId) || (!hasSpells && !hasRunes);
   const showSkins = !a && cs.skinSelectable;
   $("#cs-action").hidden = !a;
   $("#cs-skins").hidden = !showSkins;

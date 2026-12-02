@@ -216,7 +216,9 @@ toplu istek kullanır.
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
     "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24,
-    "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null
+    "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
+    "hasBans": true, "hasRunes": true, "hasSpells": true  // modda yasak / rün / büyü seçimi var mı
+                                     // (kör seçim, ARAM, özel oyun: yasak yok; Arena, Swarm: rün ve büyü yok)
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
                                      // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
