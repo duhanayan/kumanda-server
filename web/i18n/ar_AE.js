@@ -534,7 +534,6 @@ I18N.register("ar_AE", {
   "desktop.newKeyConfirm": "سيتوقف الرمز القديم عن العمل فورًا. ستحتاج الهواتف المتصلة إلى مسح رمز QR الجديد.",
   "desktop.newKeyYes": "إنشاء",
   "desktop.newKeyDone": "تم إنشاء رمز جديد. امسح رمز QR مجددًا على هواتفك.",
-  "desktop.openWeb": "فتح واجهة الويب",
   "desktop.manual": "الاتصال اليدوي",
   "desktop.address": "العنوان",
   "desktop.key": "الرمز",

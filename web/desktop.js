@@ -337,9 +337,6 @@
     web.addEventListener("toggle", () => {
       try { localStorage.setItem("kumanda.webOpen", web.open ? "1" : "0"); } catch (e) { /* depolama yok */ }
     });
-    $("#btn-open-web").onclick = () => api("POST", "/api/desktop/open-web").catch(() => {
-      $("#desk-error").textContent = t("desktop.serverError");
-    });
     poll();
   });
 })();

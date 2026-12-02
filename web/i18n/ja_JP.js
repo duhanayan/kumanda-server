@@ -506,7 +506,6 @@ I18N.register("ja_JP", {
   "desktop.newKeyConfirm": "古いコードはすぐに使えなくなります。接続中のスマホは新しいQRコードを再スキャンする必要があります。",
   "desktop.newKeyYes": "作成",
   "desktop.newKeyDone": "新しいコードを作成しました。スマホでQRコードを再スキャンしてください。",
-  "desktop.openWeb": "Webインターフェースを開く",
   "desktop.manual": "手動で接続",
   "desktop.address": "アドレス",
   "desktop.key": "コード",
