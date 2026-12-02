@@ -231,6 +231,7 @@ I18N.register("tr_TR", {
   "cs.search": "Ara",
   "cs.waitTurn": "Sıranı bekle…",
   "cs.lockIn": "Kilitle",
+  "cs.bannedChampion": "{name}, yasaklı",
   "cs.ban": "Yasakla",
   "cs.skipBan": "Yasaklamadan geç",
   "cs.loadout": "Büyüler ve rünler",

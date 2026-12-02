@@ -230,6 +230,7 @@ I18N.register("fr_FR", {
   "cs.search": "Rechercher",
   "cs.waitTurn": "Attendez votre tour…",
   "cs.lockIn": "Verrouiller",
+  "cs.bannedChampion": "{name}, banni",
   "cs.ban": "Bannir",
   "cs.skipBan": "Passer le bannissement",
   "cs.loadout": "Sorts et runes",

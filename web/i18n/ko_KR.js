@@ -230,6 +230,7 @@ I18N.register("ko_KR", {
   "cs.search": "검색",
   "cs.waitTurn": "차례를 기다리는 중…",
   "cs.lockIn": "선택 완료",
+  "cs.bannedChampion": "{name}, 금지됨",
   "cs.ban": "금지",
   "cs.skipBan": "금지 안 함",
   "cs.loadout": "주문과 룬",

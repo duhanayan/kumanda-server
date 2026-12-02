@@ -230,6 +230,7 @@ I18N.register("it_IT", {
   "cs.search": "Cerca",
   "cs.waitTurn": "Attendi il tuo turno…",
   "cs.lockIn": "Conferma",
+  "cs.bannedChampion": "{name}, bannato",
   "cs.ban": "Esilia",
   "cs.skipBan": "Salta l'esilio",
   "cs.loadout": "Incantesimi e rune",

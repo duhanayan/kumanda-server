@@ -230,6 +230,7 @@ I18N.register("ro_RO", {
   "cs.search": "Caută",
   "cs.waitTurn": "Așteaptă-ți rândul…",
   "cs.lockIn": "Confirmă",
+  "cs.bannedChampion": "{name}, interzis",
   "cs.ban": "Interzice",
   "cs.skipBan": "Fără interzicere",
   "cs.loadout": "Vrăji și rune",

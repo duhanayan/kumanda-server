@@ -230,6 +230,7 @@ I18N.register("th_TH", {
   "cs.search": "ค้นหา",
   "cs.waitTurn": "รอถึงตาของคุณ…",
   "cs.lockIn": "ล็อก",
+  "cs.bannedChampion": "{name} ถูกแบน",
   "cs.ban": "แบน",
   "cs.skipBan": "ข้ามการแบน",
   "cs.loadout": "สเปลล์และรูน",

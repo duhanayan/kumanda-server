@@ -230,6 +230,7 @@ I18N.register("cs_CZ", {
   "cs.search": "Hledat",
   "cs.waitTurn": "Počkej, až budeš na řadě…",
   "cs.lockIn": "Potvrdit",
+  "cs.bannedChampion": "{name}, zabanován",
   "cs.ban": "Zakázat",
   "cs.skipBan": "Přeskočit zákaz",
   "cs.loadout": "Kouzla a runy",

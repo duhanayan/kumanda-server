@@ -230,6 +230,7 @@ I18N.register("el_GR", {
   "cs.search": "Αναζήτηση",
   "cs.waitTurn": "Περίμενε τη σειρά σου…",
   "cs.lockIn": "Κλείδωμα",
+  "cs.bannedChampion": "{name}, αποκλεισμένος",
   "cs.ban": "Αποκλεισμός",
   "cs.skipBan": "Παράλειψη αποκλεισμού",
   "cs.loadout": "Ξόρκια και ρούνοι",
