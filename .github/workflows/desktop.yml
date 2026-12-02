@@ -41,6 +41,22 @@ jobs:
       - name: PyInstaller
         run: pyinstaller --noconfirm kumanda.spec
 
+      # Paket gerçekten açılıyor mu? Pencere açmadan tüm modülleri yükler, sunucuyu başlatıp istek atar.
+      - name: Öz denetim (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist/Kumanda/Kumanda.exe -ArgumentList '--self-test', "$PWD/selftest.json" -Wait -PassThru
+          Get-Content selftest.json -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Error "Öz denetim başarısız (çıkış kodu $($p.ExitCode))"; exit 1 }
+
+      - name: Öz denetim (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          dist/Kumanda.app/Contents/MacOS/Kumanda --self-test "$PWD/selftest.json"; code=$?
+          cat selftest.json || true
+          exit $code
+
       - name: Paketle (macOS)
         if: runner.os == 'macOS'
         run: ditto -c -k --sequesterRsrc --keepParent dist/Kumanda.app dist/${{ matrix.artifact }}.zip

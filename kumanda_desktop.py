@@ -26,6 +26,7 @@ def parse_args(argv=None):
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")),
                     help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
     ap.add_argument("--debug", action="store_true", help="pencerede geliştirici araçlarını aç")
+    ap.add_argument("--self-test", metavar="RAPOR", help="pencere açmadan paketi denetle, sonucu JSON dosyasına yaz")
     # macOS bazen uygulamaya -psn_… gibi argümanlar verir; bilinmeyenleri yok say
     args, _ = ap.parse_known_args(argv)
     return args
@@ -42,6 +43,7 @@ Port {port} is already in use: Kumanda may already be running.</p></div></body>"
 
 
 WINDOW_SIZE = (900, 660)
+SELF_TEST_PORT = 8796  # öz denetim kullanıcının 8765 portuna dokunmaz
 
 
 def lock_window(window):
@@ -81,8 +83,81 @@ def lock_window(window):
 
     AppHelper.callAfter(apply)
 
+
+def self_test(report_path, port):
+    """Paketlenmiş uygulamayı pencere açmadan denetler (CI'da Windows/macOS derlemesi için).
+
+    Tüm modülleri ve pencere altyapısını içe aktarır, sunucuyu başlatıp birkaç istek atar.
+    Sonuç JSON olarak yazılır; başarısızsa çıkış kodu 1."""
+    import json
+    import traceback
+    import urllib.request
+
+    report = {"version": __version__, "platform": sys.platform, "steps": {}}
+
+    def step(name, fn):
+        try:
+            report["steps"][name] = {"ok": True, "info": fn()}
+        except Exception:  # noqa: BLE001 - rapora tam hata yazılır
+            report["steps"][name] = {"ok": False, "error": traceback.format_exc()}
+
+    def import_webview():
+        import webview
+        if sys.platform.startswith("win"):
+            import clr  # noqa: F401  pythonnet (WebView2 köprüsü)
+            from webview.platforms import edgechromium  # noqa: F401
+        elif sys.platform == "darwin":
+            from webview.platforms import cocoa  # noqa: F401
+        return getattr(webview, "__version__", "?")
+
+    step("webview", import_webview)
+    step("server", lambda: __import__("server").__name__)
+    step("push", lambda: __import__("kumanda_apns").deps_missing())
+    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("kumanda://pair?v=1")))
+
+    def http():
+        import server
+        httpd = server.make_server(port)
+        real = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{real}"
+            req = urllib.request.Request(f"{base}/api/state", headers={"X-Key": server.ACCESS_KEY})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                state = json.load(r)
+            req = urllib.request.Request(f"{base}/desktop.html")
+            with urllib.request.urlopen(req, timeout=5) as r:
+                page = r.status
+            return {"connected": state.get("connected"), "desktopPage": page, "hosts": server.lan_hosts()}
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    step("http", http)
+    report["ok"] = all(v["ok"] for v in report["steps"].values())
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    return 0 if report["ok"] else 1
+
+
+def write_crash_log():
+    """Beklenmeyen çökmede hatayı veri klasörüne yazar (Windows'ta pencereli uygulamanın konsolu yok)."""
+    import traceback
+    try:
+        import kumanda_paths
+        folder = kumanda_paths.user_data_dir()
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "crash.log")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"--- Kumanda {__version__} ({sys.platform})\n{traceback.format_exc()}\n")
+        return path
+    except Exception:  # noqa: BLE001
+        return None
+
 def main(argv=None):
     args = parse_args(argv)
+    if args.self_test:
+        return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
 
     import webview  # pywebview
@@ -121,4 +196,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception:
+        write_crash_log()
+        raise
