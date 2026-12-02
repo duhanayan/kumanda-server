@@ -104,3 +104,15 @@ body.desk {
   .desk-main { grid-template-columns: 1fr; }
   .qr-card { max-width: 320px; margin: 0 auto; width: 100%; }
 }
+
+/* ---------- Tarayıcıdan bağlan ---------- */
+.web-body { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: start; margin-top: 12px; }
+.qr-frame.small { padding: 8px; box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--line-2); }
+.qr-frame.small::before, .qr-frame.small::after { width: 10px; height: 10px; }
+.web-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.web-text p { margin: 0; font-size: 13px; color: var(--text-2); }
+.web-text code {
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-2); background: var(--panel);
+  border: 1px solid var(--line-2); padding: 6px 8px; word-break: break-all; user-select: text; -webkit-user-select: text;
+}
+.web-text .outline-btn { height: 36px; align-self: flex-start; padding: 0 14px; }

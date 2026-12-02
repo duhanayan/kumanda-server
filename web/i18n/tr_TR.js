@@ -513,6 +513,13 @@ I18N.register("tr_TR", {
   "desktop.key": "Kod",
   "desktop.languageAuto": "Otomatik (sistem dili)",
   "desktop.qrUnavailable": "QR kodu oluşturulamadı. Adres ve kodu elle girin.",
+  "desktop.web.title": "Tarayıcıdan bağlan",
+  "desktop.web.help": "Uygulama kurmadan bağlanın: telefonun kamerasıyla bu kodu okutun, Kumanda tarayıcıda açılır.",
+  "desktop.web.homeScreen": "iPhone'da Paylaş → Ana Ekrana Ekle ile uygulama gibi kullanabilirsiniz.",
+  "desktop.web.limits": "Tarayıcıda telefon kilitliyken bildirim gelmez.",
+  "desktop.web.copy": "Bağlantıyı kopyala",
+  "desktop.web.copied": "Bağlantı kopyalandı",
+  "desktop.web.qrLabel": "Web arayüzü için QR kodu",
   "desktop.serverError": "Sunucuya ulaşılamıyor",
   // Masaüstü penceresi: iPhone bildirimleri (APNs anahtarı)
   "desktop.push.title": "Bildirimler",

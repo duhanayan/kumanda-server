@@ -52,6 +52,23 @@
         <button id="btn-open-web" class="outline-btn" data-i18n="desktop.openWeb">Web arayüzünü aç</button>
       </div>
 
+      <!-- Uygulama kurmadan: web arayüzünün QR'ı (telefon kamerasıyla okutulunca tarayıcıda açılır) -->
+      <details id="web" class="manual web-connect">
+        <summary data-i18n="desktop.web.title">Tarayıcıdan bağlan</summary>
+        <div class="web-body">
+          <div class="qr-frame small">
+            <div id="web-qr" class="qr" role="img" data-i18n-attr="aria-label:desktop.web.qrLabel"></div>
+          </div>
+          <div class="web-text">
+            <p data-i18n="desktop.web.help">Uygulama kurmadan bağlan: telefonun kamerasıyla bu kodu okut, Kumanda tarayıcıda açılır.</p>
+            <p class="muted small" data-i18n="desktop.web.homeScreen">iPhone'da Paylaş → Ana Ekrana Ekle ile uygulama gibi kullanabilirsin.</p>
+            <p class="muted small" data-i18n="desktop.web.limits">Tarayıcıda telefon kilitliyken bildirim gelmez.</p>
+            <code id="web-url" dir="ltr">—</code>
+            <button id="btn-copy-web" class="outline-btn" data-i18n="desktop.web.copy">Bağlantıyı kopyala</button>
+          </div>
+        </div>
+      </details>
+
       <details class="manual">
         <summary data-i18n="desktop.manual">Elle bağlanma</summary>
         <dl>

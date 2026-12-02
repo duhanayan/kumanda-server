@@ -2216,6 +2216,10 @@ def desktop_info():
     url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
     if _qr_cache["url"] != url:
         _qr_cache.update(url=url, svg=pairing.qr_svg(url))
+    # Uygulama kurmadan bağlanmak için: telefon kamerasıyla okutulunca web arayüzü tarayıcıda açılır.
+    web = web_url(hosts[0]) if hosts else None
+    if _qr_cache.get("webUrl") != web:
+        _qr_cache.update(webUrl=web, webSvg=pairing.qr_svg(web) if web else None)
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
         connected = True
@@ -2224,7 +2228,7 @@ def desktop_info():
     return {
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
-        "webUrl": web_url(hosts[0]) if hosts else None,
+        "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(),
     }
 
