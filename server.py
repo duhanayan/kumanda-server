@@ -1902,14 +1902,33 @@ def available_bots():
             for b in lcu.get("/lol-lobby/v2/lobby/custom/available-bots") or [] if b.get("active")]
 
 
+BOT_LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
+
+
+def _default_bot_position(team, taken):
+    """Rol verilmemiş bot için takımdaki ilk boş rol; hepsi doluysa Orta.
+    İstemci boş rolü kabul etmiyor (400 BAD_JSON_FORMAT)."""
+    return next((lane for lane in BOT_LANES if lane not in taken), "MIDDLE")
+
+
+def _team_bot_positions(team, exclude_uuid=""):
+    """Özel oyunda o takımdaki botların rolleri."""
+    gc = (lcu.get("/lol-lobby/v2/lobby") or {}).get("gameConfig") or {}
+    return {(m.get("botPosition") or "").upper() for m in gc.get(f"customTeam{team}") or []
+            if m.get("isBot") and m.get("botUuid") != exclude_uuid}
+
+
 def _bot_params(a):
     diff = a.get("difficulty") or "RSINTERMEDIATE"
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
         raise ValueError("geçersiz bot ayarı")
-    # İstemcinin LolLobbyLobbyBotParams biçimi: rol ve botUuid alanları da bekleniyor
+    position = (a.get("position") or "").upper()
+    if position not in BOT_LANES:
+        position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
+    # İstemcinin LolLobbyLobbyBotParams biçimi; rol boş olamaz
     return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
-            "position": a.get("position") or "", "botUuid": a.get("botUuid") or ""}
+            "position": position, "botUuid": a.get("botUuid") or ""}
 
 
 def bot_add(a):
