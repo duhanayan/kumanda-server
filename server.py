@@ -1674,6 +1674,18 @@ def visible_name(p):
     return p.get("gameName") or ""
 
 
+def is_bot(p):
+    """Şampiyon seçimindeki oyuncu bir bot mu?
+
+    Kayıtlı gerçek oturumlarda (özel oyun, kuyruk 3100) botlar `isHumanoid: true`, `summonerId: 0`,
+    boş `gameName` ve `nameVisibilityType: "VISIBLE"` ile geliyor; insan oyuncularda `isHumanoid` false.
+    Adı gizli (HIDDEN) oyuncular hakkında tahmin yürütmeyiz: istemci açıkça bot demedikçe "bot" sayılmaz."""
+    if p.get("isHumanoid") is True:
+        return True
+    hidden = (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN"
+    return not hidden and not p.get("summonerId") and not p.get("gameName")
+
+
 # Rün sayfası ve büyü seçimi olmayan modlar (Arena: güçlendirmeler, Sıçra sabit; Swarm: PvE).
 NO_LOADOUT_MODES = {"CHERRY", "STRAWBERRY"}
 _mode_features = {"key": None, "value": None}
@@ -1709,6 +1721,7 @@ def champ_select_state():
     my_next_pick = None  # gösterme aşamasında kullanılacak seçim eylemimiz
     bans = []
     acting = {}  # şu an sırası olan oyuncular: cellId -> "pick"/"ban"
+    current_type = None  # şu an süren eylemin türü: "ban" / "pick" (planlamada yok)
     for group in s.get("actions", []):
         for a in group:
             # Boş yasak (-1) bir şampiyon değil, listeye alma.
@@ -1716,6 +1729,8 @@ def champ_select_state():
                 bans.append(a["championId"])
             if a.get("isInProgress") and not a.get("completed") and not planning:
                 acting[a.get("actorCellId")] = a.get("type")
+                if current_type is None and a.get("type") in ("ban", "pick"):
+                    current_type = a.get("type")
             if a.get("actorCellId") != me or a.get("completed"):
                 continue
             if a.get("type") == "pick" and my_next_pick is None:
@@ -1760,6 +1775,7 @@ def champ_select_state():
             "position": (p.get("assignedPosition") or "").upper(),
             "isMe": p.get("cellId") == me,
             "name": visible_name(p),
+            "bot": is_bot(p),
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0],
         }
 
@@ -1771,6 +1787,9 @@ def champ_select_state():
             "locked": bool(locked),
             "acting": acting.get(p.get("cellId")),
             "position": (p.get("assignedPosition") or "").upper(),
+            # Ad sadece istemci gösteriyorsa (gizli adlar gizli kalır); yoksa uygulama "Bot" / "Rakip N" yazar.
+            "name": visible_name(p),
+            "bot": is_bot(p),
         }
 
     mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
@@ -1812,6 +1831,10 @@ def champ_select_state():
         # Kostüm, şampiyon kilitlendikten sonra seçilebilir
         "skinSelectable": bool(s.get("allowSkinSelection", True)) and bool(mine.get("championId")),
         "timerPhase": timer.get("phase", ""),
+        # Şu an süren eylemlerin türü ("ban" / "pick"); planlama ve son hazırlıkta None.
+        "currentActionType": current_type,
+        # İstemci "Çık" düğmesini gösteriyor mu (özel oyunlarda evet, eşleşmeli maçlarda hayır)
+        "canQuit": bool(s.get("showQuitButton")),
         "timeLeft": time_left(timer),
         # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
         "side": "red" if mine.get("team") == 2 else "blue",
@@ -2076,6 +2099,17 @@ def build_state():
 POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "FILL", "UNSELECTED"}
 
 
+def quit_champ_select():
+    """Özel oyunda şampiyon seçimini iptal eder; herkes lobiye döner.
+
+    Sadece istemci "Çık" düğmesini gösteriyorsa (`showQuitButton`) izin verilir: eşleşmeli maçta
+    seçimden çıkmak oyundan kaçmak sayılır, onu yapmıyoruz."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s or not s.get("showQuitButton"):
+        return 409, err("QUIT_NOT_ALLOWED", "Bu şampiyon seçiminden çıkılamaz")
+    return lcu.request("POST", "/lol-lobby/v1/lobby/custom/cancel-champ-select")
+
+
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
@@ -2105,6 +2139,8 @@ def do_action(a):
         return lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
     if t == "leave_lobby":
         return lcu.request("DELETE", "/lol-lobby/v2/lobby")
+    if t == "quit_champselect":
+        return quit_champ_select()
     if t == "positions":
         p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
         if p1 not in POSITIONS or p2 not in POSITIONS:

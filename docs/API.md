@@ -210,12 +210,17 @@ toplu istek kullanır.
     "myAction": {"id", "type": "pick"|"ban", "championId", "intent": bool} | null,
     "allowed": [championId],         // seçilebilir/yasaklanabilir; myAction yoksa null
     "myTeam": [{"cellId", "championId", "locked", "acting": "pick"|"ban"|null,
-                "position": "MIDDLE", "isMe", "name", "spells": [4, 14],
+                "position": "MIDDLE", "isMe", "name", "bot": bool, "spells": [4, 14],
                 "swaps": {"position"|"order"|"trade": {"id", "state"}}}],
-    "theirTeam": [{"championId", "locked", "acting", "position"}],
+    "theirTeam": [{"championId", "locked", "acting", "position",
+                   "name": "…"|"",     // ad sadece istemci gösteriyorsa; gizli (HIDDEN) adlar hep ""
+                   "bot": bool}],      // istemci botu açıkça bildiriyorsa (isHumanoid / hesapsız görünür oyuncu)
+                                     // Ad yoksa uygulama "Bot" ya da theirTeam sırasına göre "Rakip 1", "Rakip 2"… yazar
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
     "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24,
+    "currentActionType": "ban"|"pick"|null,  // şu an süren (tamamlanmamış) eylemlerin türü; planlamada null
+    "canQuit": bool,                 // istemci "Çık" düğmesini gösteriyor mu (özel oyun: true, eşleşmeli: false)
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
     "hasBans": true, "hasRunes": true, "hasSpells": true  // modda yasak / rün / büyü seçimi var mı
                                      // (kör seçim, ARAM, özel oyun: yasak yok; Arena, Swarm: rün ve büyü yok)
@@ -247,6 +252,7 @@ istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUN
 | type | Alanlar | Açıklama |
 |---|---|---|
 | `create_lobby` | `queueId` | Lobi kur / modu değiştir |
+| `quit_champselect` | — | Özel oyunda şampiyon seçimini iptal eder, herkes lobiye döner (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `canQuit` false ise `409 QUIT_NOT_ALLOWED` |
 | `create_custom` | `preset`: `sr`/`aram`/`practice` | Özel oyun / antrenman |
 | `start_custom` | — | Özel oyunu başlat |
 | `leave_lobby` | — | |
