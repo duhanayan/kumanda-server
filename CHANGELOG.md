@@ -2,6 +2,10 @@
 
 ## Yayınlanmamış
 
+- Şampiyon seçimi: rakip satırlarında ad satırı — istemci gösteriyorsa gerçek ad (gizli adlar gizli kalır), botlarda "Bot", diğerlerinde sırasıyla "Rakip 1", "Rakip 2"…; takım arkadaşı botlar "Bot" olarak görünür. Sunucu `theirTeam`'e `name`/`bot`, `myTeam`'e `bot` ekliyor
+- Şampiyon seçimi: başlıkta duruma göre aşama ("Yasaklama aşaması", "Seçim aşaması", "Yasaklama/Seçim sırası sende"); sunucu `currentActionType` gönderiyor
+- Şampiyon seçimi: yasak sırası sende iken vurgular altından kırmızıya döner (başlık çizgisi, süre, seçili şampiyon, "Yasakla" düğmesi)
+- Özel oyunlarda şampiyon seçiminden "Çık" (onaylı; herkes lobiye döner): `canQuit` ve `quit_champselect` komutu, izin yoksa `QUIT_NOT_ALLOWED`
 - **Düzeltme:** özel oyunda bot eklemek `BAD_JSON_FORMAT` veriyordu: istemci boş rolü kabul etmiyor. Rol seçilmemişse takımdaki ilk boş rol veriliyor
 - Şampiyon seçimi: `hasBans`, `hasRunes`, `hasSpells` — yasak olmayan modlarda (kör seçim, ARAM, özel oyun) yasak satırı, rün/büyü olmayan modlarda (Arena, Swarm) rün düğmesi ve büyü kutuları gösterilmez
 - **Düzeltme:** dereceli şampiyon seçiminde adı açık takım arkadaşlarının (`nameVisibilityType: UNHIDDEN`) adları görünmüyordu; artık görünüyor. Riot'un gizlediği adlar (`HIDDEN`) gösterilmez

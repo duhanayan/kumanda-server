@@ -558,7 +558,7 @@ function teamRow(p) {
   const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") },
     p.championId ? el("img", { src: icon(p.championId), alt: "" }) : picPlaceholder(p.position, false));
   const champ = p.championId ? (champName[p.championId] || "") : "—";
-  const who = p.isMe ? t("common.you") : (p.name || t("cs.teammate"));
+  const who = p.isMe ? t("common.you") : (p.name || (p.bot ? t("common.bot") : t("cs.teammate")));
   const status =
     p.acting === "ban" ? t("cs.banning") :
     p.acting === "pick" ? t("cs.picking") :
@@ -587,7 +587,7 @@ function swap(kind, id, op) {
 }
 
 // Takım arkadaşının adı gizliyse rolüyle anılır ("Orta oyuncusu")
-const teammateName = (p) => p.name || (posShort(p.position) ? t("swap.rolePlayer", { role: posShort(p.position) }) : t("cs.yourTeammate"));
+const teammateName = (p) => p.name || (p.bot ? t("common.bot") : null) || (posShort(p.position) ? t("swap.rolePlayer", { role: posShort(p.position) }) : t("cs.yourTeammate"));
 
 // Takım arkadaşı satırının sağındaki tek değişim düğmesi; dokununca seçenekler açılır
 function swapOptions(p) {
@@ -651,8 +651,12 @@ function renderRequests(cs) {
   }));
 }
 
+// Rakibin adı: istemci gösteriyorsa gerçek adı (gizli adlar hiç gelmez), bot ise "Bot",
+// yoksa theirTeam sırasına göre "Rakip 1", "Rakip 2"…
+const enemyName = (p, i) => p.name || (p.bot ? t("common.bot") : t("cs.enemyN", { n: i + 1 }));
+
 // Rakip satırı (sağ sütun, aynalanmış): sadece kilitlenen şampiyonlar görünür
-function enemySlot(p) {
+function enemySlot(p, i) {
   const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") },
     p.championId ? el("img", { src: icon(p.championId), alt: "" }) : picPlaceholder(p.position, true));
   const status = p.acting === "ban" ? t("cs.banning") : p.acting === "pick" ? t("cs.picking") : p.championId ? (p.locked ? t("cs.lockedStatus") : t("cs.hovering")) : t("cs.waiting");
@@ -660,8 +664,8 @@ function enemySlot(p) {
     pic,
     el("div", { class: "tinfo" },
       roleLabel(p.position),
-      el("span", { class: "ch" }, p.championId ? (champName[p.championId] || "") : "?"),
-      el("span", { class: "st" + (p.acting ? " act" : "") }, status)));
+      el("span", { class: "ch" }, p.championId ? (champName[p.championId] || "") : "—"),
+      el("span", { class: "st" + (p.acting ? " act" : "") }, `${enemyName(p, i)} · ${status}`)));
 }
 
 // Yasaklar: her taraf için 5 slot, boşlar kesik çerçeve
@@ -675,6 +679,25 @@ const SIDE_SVG = {
   blue: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" opacity="0.4"/><path d="M3 21h8v-8H3z" fill="currentColor"/></svg>',
   red: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" opacity="0.4"/><path d="M13 3h8v8h-8z" fill="currentColor"/></svg>',
 };
+
+// Başlıktaki aşama: yasak/seçim sürerken hangisi olduğu, sıra bendeyse açıkça "… sırası sende"
+function csPhaseText(cs) {
+  if (cs.timerPhase !== "BAN_PICK") return timerPhase(cs.timerPhase);
+  const a = cs.myAction;
+  if (a && !a.intent) return t(a.type === "ban" ? "phase.myBan" : "phase.myPick");
+  if (cs.currentActionType === "ban") return t("phase.BAN");
+  if (cs.currentActionType === "pick") return t("phase.PICK");
+  return timerPhase(cs.timerPhase); // eski sunucu: alan yok
+}
+
+// Özel oyunda şampiyon seçiminden çık: onaydan sonra herkes lobiye döner
+function openQuitConfirm() {
+  openSheet("quit", t("cs.quitTitle"), [
+    el("p", { class: "muted" }, t("cs.quitText")),
+    el("div", { class: "quit-btns" },
+      el("button", { class: "ghost", onclick: closeSheet }, t("common.cancel")),
+      el("button", { class: "outline-btn copper", onclick: () => { closeSheet(); act("quit_champselect"); } }, t("cs.quit")))]);
+}
 
 function renderChampSelect(cs) {
   if (!cs) return;
@@ -691,7 +714,11 @@ function renderChampSelect(cs) {
     sideEl.title = t(`side.${side}Title`);
   }
   $("#cs-mode").textContent = queueTitle(cs.queueName, cs.queueNameCode, cs.queueNameParams) || t("cs.champSelect");
-  $("#cs-phase").textContent = [timerPhase(cs.timerPhase), t(`side.${side}Hint`)].filter(Boolean).join(" · ");
+  $("#cs-phase").textContent = [csPhaseText(cs), t(`side.${side}Hint`)].filter(Boolean).join(" · ");
+  $("#cs-quit").hidden = !cs.canQuit;
+  // Yasak sırası bende: vurgular altından kırmızıya döner (başlık çizgisi, süre, seçim, Yasakla düğmesi)
+  const a0 = cs.myAction;
+  $("#v-champ").classList.toggle("ban-turn", !!(a0 && a0.type === "ban" && !a0.intent));
   syncClock("cs", Math.max(0, cs.timeLeft || 0));
   drawCsClock();
 
@@ -1990,6 +2017,7 @@ $("#btn-searching").onclick = (e) => busy(e.currentTarget, act("search_cancel"))
 $("#btn-accept").onclick = () => busy([$("#btn-accept"), $("#btn-decline")], act("accept"));
 $("#btn-decline").onclick = () => busy([$("#btn-accept"), $("#btn-decline")], act("decline"));
 $("#btn-again").onclick = (e) => busy(e.currentTarget, act("play_again"));
+$("#cs-quit").onclick = openQuitConfirm;
 $("#btn-lock").onclick = (e) => {
   if (csActionId != null && csSelected) busy([e.currentTarget, $("#btn-skip-ban")], act("lock", { actionId: csActionId, championId: csSelected }));
 };
@@ -2256,7 +2284,7 @@ async function poll() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---------------------------------------------------------------------------
-// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|game|end)
+// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|game|end)
 // Gerçek istemciye hiçbir komut göndermez.
 // ---------------------------------------------------------------------------
 function demoState(kind) {
@@ -2319,10 +2347,26 @@ function demoState(kind) {
         { championId: 0, locked: false, position: "UTILITY", name: "", spells: [4, 3] },
       ],
       theirTeam: [
-        { championId: 86 }, { championId: 0, acting: "pick" }, { championId: 134 }, { championId: 0 }, { championId: 0 },
+        { championId: 86 }, { championId: 0, acting: "pick" }, { championId: 134, bot: true }, { championId: 0 }, { championId: 0 },
       ],
-      bans: [157, 238, 555], timerPhase: "BAN_PICK", timeLeft: 24,
+      bans: [157, 238, 555], timerPhase: "BAN_PICK", currentActionType: "pick", timeLeft: 24,
       myChampionId: 103, myPosition: "MIDDLE", spells: [4, 14], skinSelectable: true, skinId: 103101,
+    },
+  };
+  // Yasak sırası (kırmızı vurgular), botlar ve adı gizli rakipler; özel oyun olduğu için "Çık" düğmesi var
+  if (kind === "ban") return {
+    ...base, phase: "ChampSelect", champSelect: {
+      myAction: { id: 2, type: "ban", championId: 157 },
+      allowed: [1, 103, 266, 84, 12, 32, 34, 22, 136, 268, 432, 53, 63, 201, 51, 164, 69, 31, 42, 122, 131, 119, 36, 245, 60, 28, 81, 9, 114, 105, 157, 238],
+      queueName: "Sihirdar Vadisi — özel oyun (seçmeli)", queueNameCode: "custom_draft", canQuit: true, hasBans: true,
+      myTeam: [
+        { championId: 0, position: "TOP", name: "Oyuncu1", spells: [4, 12] },
+        { championId: 0, position: "MIDDLE", isMe: true, acting: "ban", spells: [4, 14] },
+        { championId: 0, position: "BOTTOM", bot: true, spells: [4, 7] },
+      ],
+      theirTeam: [{ championId: 0, name: "Oyuncu7" }, { championId: 0, bot: true }, { championId: 0, acting: "ban" }],
+      bans: [], bansMine: [64], bansTheirs: [], timerPhase: "BAN_PICK", currentActionType: "ban", timeLeft: 27,
+      myChampionId: 0, myPosition: "MIDDLE", spells: [4, 14],
     },
   };
   if (kind === "game") return { ...base, phase: "InProgress", game: { loaded: false } };
