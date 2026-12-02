@@ -699,8 +699,10 @@ function openQuitConfirm() {
       el("button", { class: "outline-btn copper", onclick: () => { closeSheet(); act("quit_champselect"); } }, t("cs.quit")))]);
 }
 
+let lastCs = null;
 function renderChampSelect(cs) {
   if (!cs) return;
+  lastCs = cs;
   loadChampions();
 
   // Sıkı başlık: taraf, mod, aşama, süre
@@ -723,6 +725,7 @@ function renderChampSelect(cs) {
   drawCsClock();
 
   renderRequests(cs);
+  renderBench(cs);
   $("#cs-bans-mine").replaceChildren(...banRow(cs.bansMine || []));
   $("#cs-bans-theirs").replaceChildren(...banRow(cs.bansTheirs || []));
   // Modda yasak yoksa (kör seçim, ARAM, özel oyun…) yasak satırı gösterilmez. Eski sunucularda alan yoksa göster.
@@ -757,6 +760,27 @@ function renderChampSelect(cs) {
   $("#cs-locked").hidden = true;
   $("#btn-lock").hidden = false;
 
+  // Yeni ARAM: sunulan 2–3 şampiyon ızgaranın yerine kart olarak; karta dokunmak seçer (istemcideki gibi)
+  const subset = !a.intent && a.type === "pick" && Array.isArray(cs.subset) && cs.subset.length ? cs.subset : null;
+  document.querySelector("#cs-action .search-row").hidden = !!subset;
+  $("#cs-grid").hidden = !!subset;
+  $("#cs-subset").hidden = !subset;
+  const rerolls = subset ? cs.rerollsRemaining || 0 : 0;
+  $("#cs-reroll").hidden = rerolls <= 0;
+  if (rerolls > 0) {
+    $("#cs-reroll").textContent = t("cs.reroll", { n: rerolls });
+    if (!isBusy($("#cs-reroll"))) $("#cs-reroll").disabled = subsetBusy != null;
+  }
+  if (subset) {
+    csActionId = null; // ızgara sonra gösterilirse baştan kurulsun
+    $("#cs-action-title").textContent = t("cs.pickChampion");
+    $("#btn-lock").hidden = true;
+    $("#btn-skip-ban").hidden = true;
+    drawSubset(subset, a.id);
+    return;
+  }
+  subsetKey = "";
+
   if (a.id !== csActionId) {
     csActionId = a.id;
     csType = a.type;
@@ -784,6 +808,75 @@ function renderChampSelect(cs) {
     drawGrid();
   }
   updateLockButton();
+}
+
+// ARAM bankı: kimsenin seçmediği şampiyonlar. Dokununca kendi şampiyonumla takas (kilitledikten sonra).
+const BENCH_SLOTS = 10;
+let benchBusy = null; // takası süren şampiyon
+function renderBench(cs) {
+  const bench = Array.isArray(cs.bench) ? cs.bench : null;
+  $("#cs-bench").hidden = !bench;
+  if (!bench) return;
+  const me = cs.myTeam.find((p) => p.isMe) || {};
+  const canSwap = !!(me.locked && me.championId);
+  const slots = Math.max(BENCH_SLOTS, bench.length);
+  $("#cs-bench-row").replaceChildren(...Array.from({ length: slots }, (_, i) => {
+    const b = bench[i];
+    if (!b) return el("span", { class: "bench empty", "aria-hidden": "true" });
+    const name = champName[b.championId] || "";
+    const pending = benchBusy === b.championId;
+    return el("button", {
+      class: "bench" + (b.isPriority ? " prio" : "") + (pending ? " busy" : ""),
+      title: name,
+      "aria-label": t("cs.benchSwap", { name: name || t("common.champion") }),
+      "aria-busy": pending ? "true" : null,
+      disabled: !canSwap || benchBusy != null ? "" : null,
+      onclick: () => benchSwap(b.championId),
+    }, el("img", { src: icon(b.championId), alt: "" }));
+  }));
+}
+async function benchSwap(id) {
+  if (benchBusy != null) return;
+  benchBusy = id;
+  if (navigator.vibrate) navigator.vibrate(10);
+  if (lastCs) renderBench(lastCs);
+  try { await act("bench_swap", { championId: id }); } finally {
+    benchBusy = null;
+    if (lastCs) renderBench(lastCs);
+  }
+}
+
+// Yeni ARAM: 2–3 şampiyon kartı
+let subsetKey = "";
+let subsetBusy = null;
+function drawSubset(ids, actionId) {
+  const key = ids.join(",") + "|" + actionId + "|" + champList.length + "|" + subsetBusy;
+  if (key === subsetKey) return;
+  subsetKey = key;
+  $("#cs-subset").replaceChildren(...ids.map((id) => {
+    const name = champName[id] || "";
+    const pending = subsetBusy === id;
+    return el("button", {
+      class: "subset-card" + (pending ? " busy" : ""),
+      "data-id": id,
+      "aria-label": t("cs.choose", { name: name || t("common.champion") }),
+      "aria-busy": pending ? "true" : null,
+      disabled: subsetBusy != null ? "" : null,
+      onclick: () => chooseSubset(actionId, id),
+    }, el("img", { src: icon(id), alt: "" }), el("span", {}, name));
+  }));
+}
+async function chooseSubset(actionId, id) {
+  if (subsetBusy != null) return;
+  subsetBusy = id;
+  if (navigator.vibrate) navigator.vibrate(10);
+  const ids = (lastCs && lastCs.subset) || [];
+  const redraw = () => { drawSubset(ids, actionId); $("#cs-reroll").disabled = subsetBusy != null; };
+  redraw();
+  try { await act("lock", { actionId, championId: id }); } finally {
+    subsetBusy = null;
+    redraw();
+  }
 }
 
 let csRole = ""; // rol filtresi: "", TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY
@@ -2022,6 +2115,7 @@ $("#btn-lock").onclick = (e) => {
   if (csActionId != null && csSelected) busy([e.currentTarget, $("#btn-skip-ban")], act("lock", { actionId: csActionId, championId: csSelected }));
 };
 $("#cs-search").oninput = drawGrid;
+$("#cs-reroll").onclick = (e) => busy(e.currentTarget, act("reroll"));
 function setRoleFilter(role) {
   csRole = role;
   document.querySelectorAll("#cs-roles button").forEach((x) => x.classList.toggle("sel", x.dataset.role === role));
@@ -2284,7 +2378,7 @@ async function poll() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---------------------------------------------------------------------------
-// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|game|end)
+// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|aram|aram-bench|game|end)
 // Gerçek istemciye hiçbir komut göndermez.
 // ---------------------------------------------------------------------------
 function demoState(kind) {
@@ -2369,6 +2463,29 @@ function demoState(kind) {
       myChampionId: 0, myPosition: "MIDDLE", spells: [4, 14],
     },
   };
+  // ARAM: üstte bank ("Kullanılabilir şampiyonlar"), seçimde 2–3 şampiyon kartı ve yeniden zar atma.
+  // aram-bench: şampiyon kilitli, bank takasa açık.
+  if (kind === "aram" || kind === "aram-bench") {
+    const locked = kind === "aram-bench";
+    return {
+      ...base, phase: "ChampSelect", champSelect: {
+        myAction: locked ? null : { id: 7, type: "pick", championId: 0, intent: false },
+        allowed: locked ? null : [22, 51, 103, 1, 12, 32], subset: locked ? null : [22, 51, 103], rerollsRemaining: locked ? 0 : 1,
+        bench: [{ championId: 72, isPriority: false }, { championId: 254, isPriority: true }, { championId: 14, isPriority: false },
+          { championId: 142, isPriority: false }, { championId: 245, isPriority: false }, { championId: 150, isPriority: false }],
+        queueName: "ARAM", hasBans: false, side: "red",
+        myTeam: [
+          { championId: 0, position: "", name: "Arkadaş", acting: locked ? null : "pick", spells: [4, 32] },
+          { championId: locked ? 429 : 0, locked, position: "", isMe: true, acting: locked ? null : "pick", spells: [4, 32] },
+          { championId: 236, locked: true, position: "", name: "Arkadaş", spells: [4, 32] },
+        ],
+        theirTeam: [{ championId: 0, acting: locked ? null : "pick" }, { championId: 86, locked: true }, { championId: 0 }],
+        bans: [], bansMine: [], bansTheirs: [], timerPhase: locked ? "FINALIZATION" : "BAN_PICK", currentActionType: locked ? null : "pick",
+        timeLeft: locked ? 41 : 14, myChampionId: locked ? 429 : 0, myPosition: "", spells: [4, 32],
+        skinSelectable: locked, skinId: 0,
+      },
+    };
+  }
   if (kind === "game") return { ...base, phase: "InProgress", game: { loaded: false } };
   if (kind === "end") return { ...base, phase: "EndOfGame" };
   return { connected: false };

@@ -1,0 +1,1009 @@
+[
+ {
+  "allowRerolling": true,
+  "allowSkinSelection": true,
+  "allowSubsetChampionPicks": true,
+  "benchChampions": [],
+  "benchEnabled": true,
+  "bans": {
+   "myTeamBans": [],
+   "numBans": 0,
+   "theirTeamBans": []
+  },
+  "hasSimultaneousBans": true,
+  "hasSimultaneousPicks": true,
+  "isCustomGame": false,
+  "localPlayerCellId": 7,
+  "queueId": 450,
+  "rerollsRemaining": 0,
+  "showQuitButton": false,
+  "timer": {
+   "adjustedTimeLeftInPhase": 15000,
+   "internalNowInEpochMs": 1796218643286,
+   "isInfinite": false,
+   "phase": "BAN_PICK",
+   "totalTimeInPhase": 15000
+  },
+  "actions": [
+   [
+    {
+     "actorCellId": 0,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 0,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 1,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 1,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 2,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 2,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 3,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 3,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 4,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 4,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 5,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 5,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 6,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 6,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 7,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 7,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 8,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 8,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 9,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 9,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ],
+  "myTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 5,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1005,
+    "puuid": "puuid-5"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 6,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 4,
+    "spell2Id": 7,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1006,
+    "puuid": "puuid-6"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 7,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 4,
+    "spell2Id": 32,
+    "team": 2,
+    "gameName": "Oyuncu",
+    "summonerId": 1007,
+    "puuid": "puuid-7"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 8,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1008,
+    "puuid": "puuid-8"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 9,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 14,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1009,
+    "puuid": "puuid-9"
+   }
+  ],
+  "theirTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 0,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 1,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 2,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 3,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 4,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   }
+  ],
+  "trades": [
+   {
+    "cellId": 8,
+    "id": 16,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 6,
+    "id": 17,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 9,
+    "id": 18,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 5,
+    "id": 19,
+    "state": "INVALID"
+   }
+  ],
+  "pickOrderSwaps": [],
+  "positionSwaps": [],
+  "gameId": 2002
+ },
+ {
+  "allowRerolling": true,
+  "allowSkinSelection": true,
+  "allowSubsetChampionPicks": true,
+  "benchChampions": [
+   {
+    "championId": 72,
+    "isPriority": false
+   },
+   {
+    "championId": 254,
+    "isPriority": false
+   },
+   {
+    "championId": 14,
+    "isPriority": false
+   },
+   {
+    "championId": 142,
+    "isPriority": false
+   }
+  ],
+  "benchEnabled": true,
+  "bans": {
+   "myTeamBans": [],
+   "numBans": 0,
+   "theirTeamBans": []
+  },
+  "hasSimultaneousBans": true,
+  "hasSimultaneousPicks": true,
+  "isCustomGame": false,
+  "localPlayerCellId": 7,
+  "queueId": 450,
+  "rerollsRemaining": 0,
+  "showQuitButton": false,
+  "timer": {
+   "adjustedTimeLeftInPhase": 6898,
+   "internalNowInEpochMs": 1796218651404,
+   "isInfinite": false,
+   "phase": "BAN_PICK",
+   "totalTimeInPhase": 15000
+  },
+  "actions": [
+   [
+    {
+     "actorCellId": 0,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 0,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 1,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 1,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 2,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 2,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 3,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 3,
+     "isAllyAction": false,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 4,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 4,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 5,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 5,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 6,
+     "championId": 76,
+     "completed": true,
+     "duration": 0,
+     "id": 6,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 7,
+     "championId": 0,
+     "completed": false,
+     "duration": 0,
+     "id": 7,
+     "isAllyAction": true,
+     "isInProgress": true,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 8,
+     "championId": 107,
+     "completed": true,
+     "duration": 0,
+     "id": 8,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 9,
+     "championId": 18,
+     "completed": true,
+     "duration": 0,
+     "id": 9,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ],
+  "myTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 5,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1005,
+    "puuid": "puuid-5"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 6,
+    "championId": 76,
+    "championPickIntent": 76,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 76000,
+    "spell1Id": 4,
+    "spell2Id": 7,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1006,
+    "puuid": "puuid-6"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 7,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 4,
+    "spell2Id": 32,
+    "team": 2,
+    "gameName": "Oyuncu",
+    "summonerId": 1007,
+    "puuid": "puuid-7"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 8,
+    "championId": 107,
+    "championPickIntent": 107,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 107001,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1008,
+    "puuid": "puuid-8"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 9,
+    "championId": 18,
+    "championPickIntent": 18,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 18000,
+    "spell1Id": 14,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1009,
+    "puuid": "puuid-9"
+   }
+  ],
+  "theirTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 0,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 1,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 2,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 3,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 4,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   }
+  ],
+  "trades": [
+   {
+    "cellId": 8,
+    "id": 35,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 6,
+    "id": 43,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 5,
+    "id": 19,
+    "state": "INVALID"
+   },
+   {
+    "cellId": 9,
+    "id": 27,
+    "state": "INVALID"
+   }
+  ],
+  "pickOrderSwaps": [],
+  "positionSwaps": [],
+  "gameId": 2002
+ },
+ {
+  "allowRerolling": true,
+  "allowSkinSelection": true,
+  "allowSubsetChampionPicks": true,
+  "benchChampions": [
+   {
+    "championId": 72,
+    "isPriority": false
+   },
+   {
+    "championId": 254,
+    "isPriority": false
+   },
+   {
+    "championId": 14,
+    "isPriority": false
+   },
+   {
+    "championId": 142,
+    "isPriority": false
+   },
+   {
+    "championId": 245,
+    "isPriority": false
+   },
+   {
+    "championId": 150,
+    "isPriority": false
+   },
+   {
+    "championId": 112,
+    "isPriority": false
+   },
+   {
+    "championId": 41,
+    "isPriority": false
+   }
+  ],
+  "benchEnabled": true,
+  "bans": {
+   "myTeamBans": [],
+   "numBans": 0,
+   "theirTeamBans": []
+  },
+  "hasSimultaneousBans": true,
+  "hasSimultaneousPicks": true,
+  "isCustomGame": false,
+  "localPlayerCellId": 7,
+  "queueId": 450,
+  "rerollsRemaining": 0,
+  "showQuitButton": false,
+  "timer": {
+   "adjustedTimeLeftInPhase": 45000,
+   "internalNowInEpochMs": 1796218658278,
+   "isInfinite": false,
+   "phase": "FINALIZATION",
+   "totalTimeInPhase": 45000
+  },
+  "actions": [
+   [
+    {
+     "actorCellId": 0,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 0,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 1,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 1,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 2,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 2,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 3,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 3,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 4,
+     "championId": 0,
+     "completed": true,
+     "duration": 0,
+     "id": 4,
+     "isAllyAction": false,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 5,
+     "championId": 236,
+     "completed": true,
+     "duration": 0,
+     "id": 5,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 6,
+     "championId": 76,
+     "completed": true,
+     "duration": 0,
+     "id": 6,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 7,
+     "championId": 429,
+     "completed": true,
+     "duration": 0,
+     "id": 7,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 8,
+     "championId": 107,
+     "completed": true,
+     "duration": 0,
+     "id": 8,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    },
+    {
+     "actorCellId": 9,
+     "championId": 18,
+     "completed": true,
+     "duration": 0,
+     "id": 9,
+     "isAllyAction": true,
+     "isInProgress": false,
+     "pickTurn": 0,
+     "type": "pick"
+    }
+   ]
+  ],
+  "myTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 5,
+    "championId": 236,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 236000,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1005,
+    "puuid": "puuid-5"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 6,
+    "championId": 76,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 76000,
+    "spell1Id": 4,
+    "spell2Id": 7,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1006,
+    "puuid": "puuid-6"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 7,
+    "championId": 429,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 429000,
+    "spell1Id": 4,
+    "spell2Id": 32,
+    "team": 2,
+    "gameName": "Oyuncu",
+    "summonerId": 1007,
+    "puuid": "puuid-7"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 8,
+    "championId": 107,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 107001,
+    "spell1Id": 32,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1008,
+    "puuid": "puuid-8"
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 9,
+    "championId": 18,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "UNHIDDEN",
+    "selectedSkinId": 18000,
+    "spell1Id": 14,
+    "spell2Id": 4,
+    "team": 2,
+    "gameName": "Arkadaş",
+    "summonerId": 1009,
+    "puuid": "puuid-9"
+   }
+  ],
+  "theirTeam": [
+   {
+    "assignedPosition": "",
+    "cellId": 0,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 1,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 2,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 3,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   },
+   {
+    "assignedPosition": "",
+    "cellId": 4,
+    "championId": 0,
+    "championPickIntent": 0,
+    "isHumanoid": false,
+    "nameVisibilityType": "HIDDEN",
+    "selectedSkinId": 0,
+    "spell1Id": 0,
+    "spell2Id": 0,
+    "team": 1,
+    "gameName": "",
+    "summonerId": 0,
+    "puuid": ""
+   }
+  ],
+  "trades": [
+   {
+    "cellId": 8,
+    "id": 52,
+    "state": "AVAILABLE"
+   },
+   {
+    "cellId": 6,
+    "id": 54,
+    "state": "AVAILABLE"
+   },
+   {
+    "cellId": 9,
+    "id": 56,
+    "state": "AVAILABLE"
+   },
+   {
+    "cellId": 5,
+    "id": 58,
+    "state": "AVAILABLE"
+   }
+  ],
+  "pickOrderSwaps": [],
+  "positionSwaps": [],
+  "gameId": 2002
+ }
+]
