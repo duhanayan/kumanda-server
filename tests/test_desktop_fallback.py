@@ -16,6 +16,10 @@ class BrowserFallbackTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"KUMANDA_DATA_DIR": data})
         env.start()
         self.addCleanup(env.stop)
+        import server
+        data_patch = mock.patch.object(server, "DATA_DIR", data)  # depo klasörüne yazılmasın
+        data_patch.start()
+        self.addCleanup(data_patch.stop)
         with mock.patch.dict(sys.modules, {"webview": None}):
             import kumanda_desktop as kd
             seen = {}
@@ -30,8 +34,7 @@ class BrowserFallbackTest(unittest.TestCase):
                 self.assertEqual(kd.main(["--port", "8794"]), 0)
         self.assertEqual(seen["status"], 200, "ileti açıkken sunucu çalışmalı")
         self.assertEqual(seen["url"], "http://127.0.0.1:8794/desktop.html")
-        import server
-        self.assertTrue(os.path.exists(os.path.join(server.DATA_DIR, "crash.log")))
+        self.assertTrue(os.path.exists(os.path.join(data, "crash.log")))
 
 
 if __name__ == "__main__":
