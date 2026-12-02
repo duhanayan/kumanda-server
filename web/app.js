@@ -1323,7 +1323,6 @@ function drawSkins() {
             el("span", { class: "chroma-dot", style: `background:${c.color}` })))),
       el("p", { class: "muted small" }, curChroma ? curChroma.name : t("skins.defaultChroma")));
   }
-  if (skinsData.lockedCount) children.push(el("p", { class: "muted small" }, t("skins.hidden", { n: skinsData.lockedCount })));
   const scroll = box.querySelector(".skin-grid") ? box.querySelector(".skin-grid").scrollTop : 0;
   box.replaceChildren(...children);
   if (box.querySelector(".skin-grid")) box.querySelector(".skin-grid").scrollTop = scroll;

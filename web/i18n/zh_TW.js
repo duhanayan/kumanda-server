@@ -322,7 +322,6 @@ I18N.register("zh_TW", {
   "skins.chromas": "炫彩 · {name}",
   "skins.default": "預設",
   "skins.defaultChroma": "預設顏色",
-  "skins.hidden": "已隱藏 {n} 款未擁有的造型。",
 
   "auto.title": "自動模式",
   "auto.loadFailed": "無法載入設定。",

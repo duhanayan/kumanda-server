@@ -322,7 +322,6 @@ I18N.register("pl_PL", {
   "skins.chromas": "Chromy · {name}",
   "skins.default": "Domyślna",
   "skins.defaultChroma": "Domyślny kolor",
-  "skins.hidden": { "one": "Ukryto {n} nieposiadaną skórkę.", "few": "Ukryto {n} nieposiadane skórki.", "many": "Ukryto {n} nieposiadanych skórek.", "other": "Ukryto {n} nieposiadanej skórki." },
 
   "auto.title": "Tryb automatyczny",
   "auto.loadFailed": "Nie udało się wczytać ustawień.",

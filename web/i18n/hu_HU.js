@@ -322,7 +322,6 @@ I18N.register("hu_HU", {
   "skins.chromas": "Színváltozatok · {name}",
   "skins.default": "Alap",
   "skins.defaultChroma": "Alapszín",
-  "skins.hidden": "{n} nem birtokolt skin elrejtve.",
 
   "auto.title": "Automata mód",
   "auto.loadFailed": "Nem sikerült betölteni a beállításokat.",

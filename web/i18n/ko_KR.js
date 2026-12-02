@@ -322,7 +322,6 @@ I18N.register("ko_KR", {
   "skins.chromas": "크로마 · {name}",
   "skins.default": "기본",
   "skins.defaultChroma": "기본 색상",
-  "skins.hidden": "보유하지 않은 스킨 {n}개가 숨겨져 있습니다.",
 
   "auto.title": "자동 모드",
   "auto.loadFailed": "설정을 불러오지 못했습니다.",

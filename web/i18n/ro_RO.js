@@ -322,7 +322,6 @@ I18N.register("ro_RO", {
   "skins.chromas": "Chrome · {name}",
   "skins.default": "Implicit",
   "skins.defaultChroma": "Culoare implicită",
-  "skins.hidden": { "one": "{n} skin pe care nu-l deții este ascuns.", "few": "{n} skinuri pe care nu le deții sunt ascunse.", "other": "{n} de skinuri pe care nu le deții sunt ascunse." },
 
   "auto.title": "Mod automat",
   "auto.loadFailed": "Setările nu au putut fi încărcate.",

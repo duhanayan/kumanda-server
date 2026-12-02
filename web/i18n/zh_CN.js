@@ -322,7 +322,6 @@ I18N.register("zh_CN", {
   "skins.chromas": "炫彩 · {name}",
   "skins.default": "默认",
   "skins.defaultChroma": "默认颜色",
-  "skins.hidden": "已隐藏 {n} 款未拥有的皮肤。",
 
   "auto.title": "自动模式",
   "auto.loadFailed": "设置加载失败。",

@@ -322,7 +322,6 @@ I18N.register("fr_FR", {
   "skins.chromas": "Chromas · {name}",
   "skins.default": "Par défaut",
   "skins.defaultChroma": "Couleur par défaut",
-  "skins.hidden": { "one": "{n} skin que vous ne possédez pas est masqué.", "other": "{n} skins que vous ne possédez pas sont masqués." },
 
   "auto.title": "Mode auto",
   "auto.loadFailed": "Impossible de charger les paramètres.",

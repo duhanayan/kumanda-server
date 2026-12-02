@@ -322,7 +322,6 @@ I18N.register("th_TH", {
   "skins.chromas": "โครมา · {name}",
   "skins.default": "ค่าเริ่มต้น",
   "skins.defaultChroma": "สีเริ่มต้น",
-  "skins.hidden": "ซ่อนสกินที่คุณไม่มีไว้ {n} รายการ",
 
   "auto.title": "โหมดอัตโนมัติ",
   "auto.loadFailed": "โหลดการตั้งค่าไม่ได้",

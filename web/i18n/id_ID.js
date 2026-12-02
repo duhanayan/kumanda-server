@@ -322,7 +322,6 @@ I18N.register("id_ID", {
   "skins.chromas": "Chroma · {name}",
   "skins.default": "Default",
   "skins.defaultChroma": "Warna default",
-  "skins.hidden": "{n} skin yang belum kamu miliki disembunyikan.",
 
   "auto.title": "Mode otomatis",
   "auto.loadFailed": "Pengaturan gagal dimuat.",

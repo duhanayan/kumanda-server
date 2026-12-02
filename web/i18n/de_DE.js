@@ -322,7 +322,6 @@ I18N.register("de_DE", {
   "skins.chromas": "Chromas · {name}",
   "skins.default": "Standard",
   "skins.defaultChroma": "Standardfarbe",
-  "skins.hidden": { "one": "{n} Skin, den du nicht besitzt, ist ausgeblendet.", "other": "{n} Skins, die du nicht besitzt, sind ausgeblendet." },
 
   "auto.title": "Automodus",
   "auto.loadFailed": "Einstellungen konnten nicht geladen werden.",
