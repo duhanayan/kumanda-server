@@ -230,6 +230,7 @@ I18N.register("id_ID", {
   "cs.search": "Cari",
   "cs.waitTurn": "Tunggu giliranmu…",
   "cs.lockIn": "Lock In",
+  "cs.bannedChampion": "{name}, dilarang",
   "cs.ban": "Ban",
   "cs.skipBan": "Lewati ban",
   "cs.loadout": "Spell dan rune",

@@ -230,6 +230,7 @@ I18N.register("ar_AE", {
   "cs.search": "بحث",
   "cs.waitTurn": "انتظر دورك…",
   "cs.lockIn": "تثبيت",
+  "cs.bannedChampion": "{name}، محظور",
   "cs.ban": "حظر",
   "cs.skipBan": "تخطي الحظر",
   "cs.loadout": "التعاويذ والرونيات",

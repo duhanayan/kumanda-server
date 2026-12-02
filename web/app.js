@@ -417,6 +417,7 @@ let csType = null;       // "pick" veya "ban"
 let csSelected = 0;      // seçili şampiyon
 let csAllowedKey = "";   // seçilebilir listesi değişti mi?
 let csAllowed = [];
+let csBanned = new Set();
 
 // Takım arkadaşı satırı (sol sütun): rol, şampiyon, ad ve durum; altında değişim düğmeleri
 function teamRow(p) {
@@ -600,10 +601,13 @@ function renderChampSelect(cs) {
   $("#btn-lock").textContent = a.type === "ban" ? t("cs.ban") : t("cs.lockIn");
   $("#btn-skip-ban").hidden = a.type !== "ban";
 
-  const key = (cs.allowed || []).join(",") + "|" + champList.length;
+  // Yasaklananlar listede kalır ama işaretli ve seçilemez (istemcinin listesi onları geç çıkarabiliyor).
+  const banned = [...(cs.bans || []), ...(cs.bansMine || []), ...(cs.bansTheirs || [])].filter((id) => id > 0);
+  const key = (cs.allowed || []).join(",") + "|" + banned.join(",") + "|" + champList.length;
   if (key !== csAllowedKey) {
     csAllowedKey = key;
     csAllowed = cs.allowed || [];
+    csBanned = new Set(banned);
     drawGrid();
   }
   updateLockButton();
@@ -615,16 +619,19 @@ function drawGrid() {
   const allowed = new Set(csAllowed);
   const term = lower($("#cs-search").value.trim());
   const list = champList.filter((c) =>
-    allowed.has(c.id) &&
+    (allowed.has(c.id) || csBanned.has(c.id)) &&
     (!term || lower(c.name).includes(term)) &&
     (!csRole || (c.positions || []).includes(csRole)));
-  $("#cs-grid").replaceChildren(...list.map((c) =>
-    el("button", {
-      class: "champ" + (c.id === csSelected ? " sel" : ""),
+  $("#cs-grid").replaceChildren(...list.map((c) => {
+    const banned = csBanned.has(c.id);
+    return el("button", {
+      class: "champ" + (banned ? " banned" : c.id === csSelected ? " sel" : ""),
       "data-id": c.id,
-      onclick: () => selectChampion(c.id),
-    }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))
-  ));
+      disabled: banned ? "" : null,
+      "aria-label": banned ? t("cs.bannedChampion", { name: c.name }) : null,
+      onclick: banned ? null : () => selectChampion(c.id),
+    }, el("span", { class: "pic" }, el("img", { src: icon(c.id), alt: "", loading: "lazy" })), el("span", { class: "nm" }, c.name));
+  }));
 }
 
 function selectChampion(id) {

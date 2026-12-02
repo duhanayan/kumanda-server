@@ -230,6 +230,7 @@ I18N.register("ru_RU", {
   "cs.search": "Поиск",
   "cs.waitTurn": "Дождитесь своей очереди…",
   "cs.lockIn": "Зафиксировать",
+  "cs.bannedChampion": "{name}, запрещён",
   "cs.ban": "Запретить",
   "cs.skipBan": "Пропустить запрет",
   "cs.loadout": "Заклинания и руны",

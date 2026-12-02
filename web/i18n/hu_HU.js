@@ -230,6 +230,7 @@ I18N.register("hu_HU", {
   "cs.search": "Keresés",
   "cs.waitTurn": "Várd ki a sorod…",
   "cs.lockIn": "Rögzítés",
+  "cs.bannedChampion": "{name}, kitiltva",
   "cs.ban": "Kitiltás",
   "cs.skipBan": "Kitiltás kihagyása",
   "cs.loadout": "Varázslatok és rúnák",

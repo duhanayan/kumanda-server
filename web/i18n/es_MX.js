@@ -230,6 +230,7 @@ I18N.register("es_MX", {
   "cs.search": "Buscar",
   "cs.waitTurn": "Espera tu turno…",
   "cs.lockIn": "Fijar",
+  "cs.bannedChampion": "{name}, prohibido",
   "cs.ban": "Prohibir",
   "cs.skipBan": "No prohibir",
   "cs.loadout": "Hechizos y runas",

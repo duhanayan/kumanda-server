@@ -230,6 +230,7 @@ I18N.register("ja_JP", {
   "cs.search": "検索",
   "cs.waitTurn": "自分の番を待っています…",
   "cs.lockIn": "ロックイン",
+  "cs.bannedChampion": "{name}（禁止済み）",
   "cs.ban": "バン",
   "cs.skipBan": "バンしない",
   "cs.loadout": "スペルとルーン",

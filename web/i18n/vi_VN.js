@@ -230,6 +230,7 @@ I18N.register("vi_VN", {
   "cs.search": "Tìm",
   "cs.waitTurn": "Chờ đến lượt bạn…",
   "cs.lockIn": "Khóa",
+  "cs.bannedChampion": "{name}, đã bị cấm",
   "cs.ban": "Cấm",
   "cs.skipBan": "Bỏ qua cấm",
   "cs.loadout": "Phép và ngọc",

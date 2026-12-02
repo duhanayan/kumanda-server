@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayınlanmamış
+
+- Web arayüzü: yasaklanan şampiyonlar listede kalır ama kırmızı çizgi ve yasak işaretiyle gösterilir, seçilemez
+
 ## 1.2.3 — 2026-12-02
 
 - Masaüstü: pencere açılamazsa (ör. Windows'ta WebView2 / .NET eksik) uygulama çökmüyor; sunucu çalışmaya devam ediyor ve ekran varsayılan tarayıcıda açılıyor. Kapatmak için ileti kutusunu kapatmak yeterli

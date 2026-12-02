@@ -230,6 +230,7 @@ I18N.register("zh_TW", {
   "cs.search": "搜尋",
   "cs.waitTurn": "請等待輪到你…",
   "cs.lockIn": "鎖定",
+  "cs.bannedChampion": "{name}，已禁用",
   "cs.ban": "禁用",
   "cs.skipBan": "不禁用",
   "cs.loadout": "技能與符文",
