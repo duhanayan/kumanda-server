@@ -36,6 +36,15 @@ import kumanda_paths as paths
 import kumanda_push as push_mod
 import kumanda_push_events as push_events
 
+# Windows konsolu (cp1252 vb.) Türkçe karakterleri yazamaz; print() çökmesin diye çıktı UTF-8 ve
+# yazılamayan karakterlerde "?" ile devam eder. Pencereli pakette stdout yoktur (None), dokunulmaz.
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
 WEB_DIR = os.path.join(paths.resource_dir(HERE), "web")

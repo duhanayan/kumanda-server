@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## 1.2.1 — 2026-12-02
+
+- Windows: sunucu terminalden çalıştırılınca Türkçe karakterli çıktıda çöküyordu (konsol kodlaması); çıktı artık UTF-8
+
 ## 1.2.0 — 2026-12-02
 
 - Profil simgeleri: `/api/state` `summoner.icon`, davetlerde `fromIcon`, sohbetlerde/mesajlarda/son oynananlarda/analizde `icon`; web arayüzünde her yerde profil resmi
