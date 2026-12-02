@@ -1,5 +1,22 @@
 # Değişiklik günlüğü
 
+## 1.2.0 — 2026-12-02
+
+- Profil simgeleri: `/api/state` `summoner.icon`, davetlerde `fromIcon`, sohbetlerde/mesajlarda/son oynananlarda/analizde `icon`; web arayüzünde her yerde profil resmi
+- Masaüstü penceresi: "Tarayıcıdan bağlan" bölümü — web arayüzünün QR'ı; telefon kamerasıyla okutulunca Kumanda uygulama kurmadan tarayıcıda açılır, bağlantı kopyalanabilir (22 dil)
+- Windows: League istemcisi PowerShell ile bulunuyor (`ps` yoktu; oyun varsayılan klasör dışında kuruluysa istemci hiç bulunamıyordu), lockfile istemcinin kendi klasöründen okunuyor; arama sırasında konsol penceresi açılmıyor; istemci kapalıyken arama 3 sn'de bir yapılıyor
+- Web arayüzü: şampiyon seçiminde büyü ve rün satırı yalnızca şampiyon kilitlendikten sonra görünür
+- Web arayüzü: ayrı "Sırada" ekranı kaldırıldı; lobide "Sıraya gir" düğmesi arama durumuna dönüşüyor (geçen süre, tahmini süre, dokununca iptal)
+- Yükleme ekranı artık "oyun başladı" sayılmıyor: oyunun başladığı, oyun içi `GameStart` olayıyla anlaşılıyor; yükleme ekranında geçen süre (`loadingSeconds`) gönderiliyor
+- Masaüstü penceresi sabit boyutlu; yeniden boyutlandırma ve tam ekran kapalı (macOS'ta yeşil düğme pasif, Görünüm > Tam Ekran kaldırıldı)
+- iPhone bildirimleri (APNs, sözleşme v1): maç bulundu, yasaklama sırası, seçim sırası; otomatik mod halledecekse
+  `*_AUTO` gövdesi. Olaylar otomatik mod döngüsünde tespit edilir (ikinci LCU sorgusu yok), aynı olay iki kez gitmez
+- `POST /api/push/register`, `POST /api/push/unregister`, `GET /api/push/status`; kayıtlar `push_devices.json`'da,
+  APNs `410` / `BadDeviceToken` dönen cihaz silinir
+- Masaüstü penceresinde "Bildirimler" bölümü: .p8 anahtarı, Key ID, Team ID, kayıtlı cihazlar, test bildirimi, hata durumu (22 dil)
+- Penceresiz sunucu: `--apns-key`, `--apns-key-id`, `--apns-team-id`
+- Yeni bağımlılıklar: `httpx[http2]`, `cryptography` (yoksa sunucu yine açılır, bildirimler kapalı)
+
 ## 1.1.1 — 2026-11-30
 
 - Windows'ta kullanıcı veri klasörü yolu platformun kurallarıyla oluşturuluyor (Windows derlemesi testte düşüyordu)

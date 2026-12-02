@@ -7,7 +7,8 @@ Bu program:
   2. Telefona web arayüzünü sunar.
   3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
 
-Sadece Python'un yerleşik kütüphanelerini kullanır (QR için isteğe bağlı: segno).
+Sadece Python'un yerleşik kütüphanelerini kullanır (isteğe bağlı: QR için segno,
+iPhone bildirimleri için httpx[http2] + cryptography).
 Çalıştırmak için:
     python3 server.py [--port 8765]
 Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
@@ -27,10 +28,13 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
+import kumanda_apns as apns
 import kumanda_pairing as pairing
 import kumanda_paths as paths
+import kumanda_push as push_mod
+import kumanda_push_events as push_events
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
@@ -73,6 +77,52 @@ def rotate_access_key():
 # ---------------------------------------------------------------------------
 # League istemcisiyle konuşan kısım
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# İstemciyi bulma (platforma bağlı)
+# ---------------------------------------------------------------------------
+DISCOVER_RETRY_SECONDS = 3
+_WIN_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: pencereli uygulamada konsol açılmasın
+_client_exe_dirs = []  # Windows'ta istemcinin kurulu olduğu klasör (lockfile için)
+
+
+def client_command_lines():
+    """LeagueClientUx sürecinin komut satırı (bulunamazsa boş metin)."""
+    try:
+        if sys.platform.startswith("win"):
+            ps = ("Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\" | "
+                  "ForEach-Object { $_.CommandLine; 'EXE=' + $_.ExecutablePath }")
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                                 capture_output=True, text=True, timeout=8, errors="replace",
+                                 creationflags=_WIN_NO_WINDOW).stdout
+            for line in out.splitlines():
+                if line.startswith("EXE=") and len(line) > 4:
+                    folder = os.path.dirname(line[4:].strip())
+                    if folder and folder not in _client_exe_dirs:
+                        _client_exe_dirs.insert(0, folder)
+            return out
+        return subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return ""
+
+
+def parse_client_args(text):
+    """Komut satırı çıktısından (port, şifre). Windows'ta değerler tırnak içinde olabilir."""
+    for line in (text or "").splitlines():
+        if "--app-port=" not in line:
+            continue
+        port = re.search(r"--app-port=\"?(\d+)", line)
+        token = re.search(r"--remoting-auth-token=\"?([\w-]+)", line)
+        if port and token:
+            return int(port.group(1)), token.group(1)
+    return None
+
+
+def lockfile_candidates():
+    """lockfile'ın bulunabileceği yerler: önce bulunan istemcinin klasörü, sonra varsayılanlar."""
+    return [os.path.join(d, "lockfile") for d in _client_exe_dirs] + LOCKFILE_FALLBACKS
+
+
 class LCUOffline(Exception):
     """İstemci kapalı veya bulunamadı."""
 
@@ -101,6 +151,7 @@ def err(code, message, **params):
 class LCU:
     def __init__(self):
         self.port = None
+        self._discover_retry_at = 0
         self.auth = None
         # İstemci kendi imzaladığı sertifikayı kullanıyor, doğrulamayı kapatıyoruz.
         # Sadece 127.0.0.1'e bağlandığımız için bu güvenli.
@@ -109,29 +160,25 @@ class LCU:
         self.ctx.verify_mode = ssl.CERT_NONE
 
     def discover(self):
-        """Çalışan istemcinin komut satırından port ve şifreyi bulur."""
-        try:
-            out = subprocess.run(
-                ["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=5
-            ).stdout
-        except Exception:
-            out = ""
-        for line in out.splitlines():
-            if "LeagueClientUx" in line and "--app-port=" in line:
-                port = re.search(r"--app-port=(\d+)", line)
-                token = re.search(r"--remoting-auth-token=([\w-]+)", line)
-                if port and token:
-                    return int(port.group(1)), token.group(1)
-        # Yedek: lockfile  (ad:pid:port:şifre:protokol)
-        for path in LOCKFILE_FALLBACKS:
-            try:
-                with open(path) as f:
-                    parts = f.read().strip().split(":")
-                if len(parts) >= 4:
-                    return int(parts[2]), parts[3]
-            except OSError:
-                pass
-        return None
+        """Çalışan istemcinin komut satırından port ve şifreyi bulur (macOS: ps, Windows: PowerShell).
+
+        İstemci kapalıyken her sorguda süreç listesi taranmasın diye başarısız arama birkaç saniye önbelleklenir."""
+        now = time.time()
+        if now < self._discover_retry_at:
+            return None
+        found = parse_client_args(client_command_lines())
+        if not found:
+            for path in lockfile_candidates():
+                try:
+                    with open(path) as f:
+                        parts = f.read().strip().split(":")  # ad:pid:port:şifre:protokol
+                    if len(parts) >= 4:
+                        found = int(parts[2]), parts[3]
+                        break
+                except (OSError, ValueError):
+                    pass
+        self._discover_retry_at = 0 if found else now + DISCOVER_RETRY_SECONDS
+        return found
 
     def request(self, method, path, body=None, raw=False, timeout=5):
         """İstemciye istek gönderir. (durum_kodu, veri) döndürür."""
@@ -351,6 +398,114 @@ def member_name(m):
             return "?"  # Önbelleğe alma, sonra tekrar dene.
         _names[puuid] = found
     return _names[puuid]
+
+
+# ---------------------------------------------------------------------------
+# Sihirdar bilgisi önbelleği (ad, etiket, profil simgesi)
+# ---------------------------------------------------------------------------
+SUMMONER_TTL = 15 * 60  # profil simgesi değişebilir; ara sıra tazele
+_summoners = {}  # ("puuid", p) | ("id", sid) -> (zaman, {name, tag, icon, puuid, summonerId})
+_summoner_misses = {}  # bulunamayan anahtar -> zaman (her sorguda tekrar sormamak için)
+SUMMONER_MISS_TTL = 60
+
+
+def _summoner_info(s):
+    return {"name": s.get("gameName") or s.get("displayName") or "", "tag": s.get("tagLine") or "",
+            "icon": s.get("profileIconId") or 0, "puuid": s.get("puuid") or "",
+            "summonerId": s.get("summonerId") or 0}
+
+
+def _remember_summoner(s):
+    info = _summoner_info(s)
+    now = time.time()
+    if info["puuid"]:
+        _summoners[("puuid", info["puuid"])] = (now, info)
+    if info["summonerId"]:
+        _summoners[("id", info["summonerId"])] = (now, info)
+    return info
+
+
+def _cached_summoner(key):
+    hit = _summoners.get(key)
+    if hit and time.time() - hit[0] < SUMMONER_TTL:
+        return hit[1]
+    return None
+
+
+def _recently_missed(key):
+    return time.time() - _summoner_misses.get(key, 0) < SUMMONER_MISS_TTL
+
+
+def summoner_by_puuid(puuid, timeout=5):
+    """puuid ile sihirdar bilgisi (önbellekli). Bulunamazsa None (önbelleğe alınmaz)."""
+    if not puuid:
+        return None
+    key = ("puuid", puuid)
+    info = _cached_summoner(key)
+    if info is None and not _recently_missed(key):
+        s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}", timeout=timeout)
+        if isinstance(s, dict) and s.get("puuid"):
+            info = _remember_summoner(s)
+        else:
+            _summoner_misses[key] = time.time()
+    return info
+
+
+def summoner_by_id(sid, timeout=5):
+    """summonerId ile sihirdar bilgisi (önbellekli)."""
+    if not sid:
+        return None
+    key = ("id", sid)
+    info = _cached_summoner(key)
+    if info is None and not _recently_missed(key):
+        s = lcu.get(f"/lol-summoner/v1/summoners/{sid}", timeout=timeout)
+        if isinstance(s, dict) and (s.get("puuid") or s.get("summonerId")):
+            info = _remember_summoner(s)
+        else:
+            _summoner_misses[key] = time.time()
+    return info
+
+
+def summoners_by_ids(ids, timeout=5):
+    """Birden çok summonerId için toplu sorgu (tek istek, 50'lik parçalar): {id: bilgi}."""
+    out, missing = {}, []
+    for sid in dict.fromkeys(i for i in ids if i):
+        info = _cached_summoner(("id", sid))
+        if info is None:
+            if not _recently_missed(("id", sid)):
+                missing.append(sid)
+        else:
+            out[sid] = info
+    for i in range(0, len(missing), 50):
+        chunk = missing[i:i + 50]
+        rows = lcu.get(f"/lol-summoner/v2/summoners?ids={quote(json.dumps(chunk), safe='')}", timeout=timeout)
+        for s in rows if isinstance(rows, list) else []:
+            if isinstance(s, dict) and s.get("summonerId"):
+                out[s["summonerId"]] = _remember_summoner(s)
+        for sid in chunk:
+            if sid not in out:
+                _summoner_misses[("id", sid)] = time.time()
+    return out
+
+
+def summoner_icon(puuid=None, sid=None, known=None):
+    """Profil simgesi kimliği (0 = bilinmiyor). `known`: puuid -> simge (ör. arkadaş listesi)."""
+    if known and puuid and known.get(puuid):
+        return known[puuid]
+    try:
+        info = summoner_by_puuid(puuid) if puuid else None
+        if info is None and sid:
+            info = summoner_by_id(sid)
+    except LCUOffline:
+        raise
+    except Exception:
+        info = None
+    return (info or {}).get("icon") or 0
+
+
+def pid_puuid(pid):
+    """Sohbet kimliği (puuid@bölge.pvp.net) -> puuid."""
+    return (pid or "").split("@", 1)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -696,15 +851,18 @@ def recent_games(puuid, count=20):
 def analyze_player(p):
     """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
     res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
+    res.setdefault("icon", 0)
     puuid = p.get("puuid")
     if not puuid or p.get("bot"):
         return res
     try:
-        if not res.get("name"):
-            # Oyun sırasında istemci adı göndermiyor; kimlikle soruyoruz.
-            s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}", timeout=10) or {}
-            res["name"] = s.get("gameName") or s.get("displayName") or ""
-            res["tag"] = s.get("tagLine") or res.get("tag", "")
+        if not res.get("name") or not res.get("icon"):
+            # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
+            s = summoner_by_puuid(puuid, timeout=10) or {}
+            if not res.get("name"):
+                res["name"] = s.get("name", "")
+                res["tag"] = s.get("tag") or res.get("tag", "")
+            res["icon"] = res.get("icon") or s.get("icon") or 0
         res["rank"] = rank_info(puuid)
         games = recent_games(puuid)
         if games:
@@ -788,6 +946,7 @@ def live_game_players():
                 "bot": bool(p.get("botDifficulty") and p.get("botDifficulty") != "NONE") or not p.get("puuid"),
                 "name": p.get("gameName") or p.get("summonerName") or p.get("riotIdGameName") or "",
                 "tag": p.get("tagLine") or p.get("riotIdTagLine") or "",
+                "icon": p.get("profileIconId") or 0,
                 "championId": p.get("championId") or s.get("championId") or 0,
                 "position": p.get("selectedPosition") or "",
                 "spells": [s.get("spell1Id") or 0, s.get("spell2Id") or 0],
@@ -810,6 +969,7 @@ def match_players(game_id):
         by_team.setdefault(p.get("teamId"), []).append({
             "puuid": pl.get("puuid"), "bot": not pl.get("puuid"),
             "name": pl.get("gameName") or pl.get("summonerName") or "", "tag": pl.get("tagLine", ""),
+            "icon": pl.get("profileIcon") or 0,
             "championId": p.get("championId"), "position": "",
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0], "isMe": pl.get("puuid") == me,
         })
@@ -902,7 +1062,7 @@ def enrich_analysis(data, key):
     if my_side:  # botları doğru takıma ekle
         for lp in pl:
             if lp.get("isBot"):
-                bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False,
+                bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False, "icon": 0,
                        "championId": champ_ids.get(lp.get("championName"), 0),
                        "position": lp.get("position", ""), "tags": []}
                 attach(bot, lp)
@@ -934,7 +1094,6 @@ def analysis_state(test_game=None):
 # ---------------------------------------------------------------------------
 # Arkadaşlar, davetler ve sohbet
 # ---------------------------------------------------------------------------
-from urllib.parse import quote
 
 AVAIL_ORDER = {"chat": 0, "away": 1, "dnd": 2, "mobile": 3, "offline": 4}
 GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame": "Lobi sohbeti",
@@ -942,7 +1101,6 @@ GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame":
 # Grup sohbeti türü -> dilden bağımsız ad kodu (bilinmeyenler "group")
 GROUP_CHAT_CODES = {"championSelect": "champ_select", "customGame": "lobby", "lobby": "lobby",
                     "postGame": "post_game", "club": "club"}
-_summoner_names = {}
 
 
 def my_chat_id():
@@ -982,19 +1140,31 @@ def sender_name(msg, friends_by_id):
         return friends_by_id[pid]
     sid = msg.get("fromSummonerId")
     if sid:
-        if sid not in _summoner_names:
-            s = lcu.get(f"/lol-summoner/v1/summoners/{sid}") or {}
-            _summoner_names[sid] = s.get("gameName") or s.get("displayName") or ""
-        if _summoner_names[sid]:
-            return _summoner_names[sid]
+        info = summoner_by_id(sid)
+        if info and info["name"]:
+            return info["name"]
     return ""
+
+
+def friend_icons(friends=None):
+    """Arkadaş listesinden puuid -> profil simgesi."""
+    if friends is None:
+        friends = lcu.get("/lol-chat/v1/friends") or []
+    return {f.get("puuid"): f.get("icon") for f in friends
+            if f.get("puuid") and isinstance(f.get("icon"), int) and f.get("icon") > 0}
 
 
 def conversations_state():
     out = []
+    known = None
     for c in lcu.get("/lol-chat/v1/conversations") or []:
         last = c.get("lastMessage") or {}
         group = c.get("type") != "chat"
+        icon = 0
+        if not group:
+            if known is None:
+                known = friend_icons()
+            icon = summoner_icon(c.get("puuid") or pid_puuid(c.get("pid") or c.get("id")), known=known)
         out.append({
             "id": c["id"],
             "type": c.get("type"),
@@ -1002,6 +1172,7 @@ def conversations_state():
             "name": GROUP_CHAT_NAMES.get(c.get("type"), "Grup sohbeti") if group else (c.get("gameName") or c.get("name") or ""),
             "nameCode": GROUP_CHAT_CODES.get(c.get("type"), "group") if group else None,
             "tag": "" if group else (c.get("gameTag") or ""),
+            "icon": icon,
             "unread": c.get("unreadMessageCount") or 0,
             "last": {"body": last.get("body", ""), "time": last.get("timestamp", ""),
                      "mine": (last.get("fromPid") or last.get("fromId")) == my_chat_id(),
@@ -1040,7 +1211,9 @@ def translate_notice(text):
 
 def messages_state(conv_id):
     me = my_chat_id()
-    friends = {f["id"]: f["name"] for f in friends_state()}
+    flist = friends_state()
+    friends = {f["id"]: f["name"] for f in flist}
+    known = friend_icons(flist)
     msgs = lcu.get(f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages") or []
     conv = next((c for c in lcu.get("/lol-chat/v1/conversations") or [] if c.get("id") == conv_id), {})
     group = conv.get("type", "chat") != "chat"
@@ -1054,6 +1227,10 @@ def messages_state(conv_id):
         if system:
             body, notice = parse_notice(body)
         name = "" if mine else sender_name(m, friends)
+        icon = 0
+        if not mine and not system:
+            icon = summoner_icon(m.get("fromPuuid") or pid_puuid(m.get("fromPid") or m.get("fromId")),
+                                 sid=m.get("fromSummonerId"), known=known)
         if system and body in ("joined_room", "left_room"):
             # İstemcinin iç mesajları: özel sohbette gizle, grupta anlaşılır yaz
             if not group:
@@ -1061,7 +1238,7 @@ def messages_state(conv_id):
             notice = {"code": ("you_" if mine else "") + body, "name": "" if mine else name}
             body = f"{'Sen' if mine else (name or 'Bir oyuncu')} {'katıldı' if body == 'joined_room' else 'ayrıldı'}"
         out.append({"id": m.get("id"), "body": body, "time": m.get("timestamp", ""),
-                    "mine": mine, "system": system, "from": name, "notice": notice})
+                    "mine": mine, "system": system, "from": name, "fromIcon": icon, "notice": notice})
     return out
 
 
@@ -1079,11 +1256,12 @@ def social_summary():
                         "fromId": inv.get("fromSummonerId"),
                         "fromCode": None,
                         "queue": qname, "queueNameCode": qcode, "queueNameParams": qparams})
-    # Davet edenin adı boşsa kimlikle bul
+    # Davet edenin simgesi (ve ad boşsa adı) kimlikle bulunur (önbellekli)
     for inv in invites:
-        if not inv["from"] and inv["fromId"]:
-            s = lcu.get(f"/lol-summoner/v1/summoners/{inv['fromId']}") or {}
-            inv["from"] = s.get("gameName") or s.get("displayName") or ""
+        s = (summoner_by_id(inv["fromId"]) if inv["fromId"] else None) or {}
+        inv["fromIcon"] = s.get("icon") or 0
+        if not inv["from"]:
+            inv["from"] = s.get("name", "")
             if not inv["from"]:
                 inv["from"], inv["fromCode"] = "Bir arkadaşın", "unknown_friend"
     return {"unread": unread, "invites": invites}
@@ -1104,8 +1282,19 @@ def recent_players():
         seen.add(p)
         out.append({"summonerId": r["summonerId"], "name": r.get("gameName") or r.get("summonerName") or "",
                     "tag": r.get("tagLine") or "", "championId": r.get("championId") or 0,
+                    "icon": r.get("profileIconId") or 0,
                     "time": r.get("gameCreationDate") or ""})
-    return out[:25]
+    out = out[:25]
+    # Liste simge içermiyor: tek toplu istekle (önbellekli) tamamla; hata listeyi bozmasın
+    try:
+        infos = summoners_by_ids([p["summonerId"] for p in out if not p["icon"]])
+    except LCUOffline:
+        raise
+    except Exception:
+        infos = {}
+    for p in out:
+        p["icon"] = p["icon"] or (infos.get(p["summonerId"]) or {}).get("icon") or 0
+    return out
 
 
 def send_message(conv_id, body, group):
@@ -1189,8 +1378,7 @@ def autopilot_state():
     return {"settings": dict(_auto), "events": list(_auto_events), "pages": pages}
 
 
-def _auto_champ_select():
-    s = lcu.get("/lol-champ-select/v1/session")
+def _auto_champ_select(s):
     if not s:
         return
     sid = s.get("gameId") or s.get("id")
@@ -1294,23 +1482,52 @@ def _auto_champ_select():
                 auto_log(f"Rün sayfası seçilemedi ({st})", "rune_page_failed", status=st)
 
 
+# Bildirim olayları (maç bulundu, yasaklama/seçim sırası) aynı döngüde tespit edilir
+PUSH = push_mod.PushService(DATA_DIR, host_fn=lambda: push_host())
+_push_detector = push_events.EventDetector()
+
+
+def autopilot_tick():
+    """Otomatik mod döngüsünün bir adımı: otomatik mod açıksa veya bildirim alacak cihaz varsa
+    istemciyi okur. Bildirim olayları, otomatik mod harekete geçmeden önce aynı anlık görüntüden
+    tespit edilir; gönderim kuyruğa atılır, bu döngüyü bekletmez."""
+    auto_on = bool(_auto.get("enabled"))
+    push_on = PUSH.active()
+    if not push_on:
+        _push_detector.reset()
+    if not auto_on and not push_on:
+        return
+    try:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+    except LCUOffline:
+        _push_detector.update(None)
+        raise
+    rc = session = None
+    if phase == "ReadyCheck" and (push_on or _auto.get("autoAccept")):
+        rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
+    elif phase == "ChampSelect":
+        session = lcu.get("/lol-champ-select/v1/session")
+    if push_on:
+        for ev in _push_detector.update(phase, rc, session, _auto):
+            PUSH.notify(ev)
+    if not auto_on:
+        return
+    if phase == "ReadyCheck" and _auto.get("autoAccept"):
+        if rc.get("playerResponse") == "None":
+            st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
+            if 200 <= st < 300:
+                auto_log("Maç kabul edildi", "match_accepted")
+            else:
+                auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
+    elif phase == "ChampSelect":
+        _auto_champ_select(session)
+
+
 def autopilot_loop():
     while True:
         time.sleep(1)
-        if not _auto.get("enabled"):
-            continue
         try:
-            phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
-            if phase == "ReadyCheck" and _auto.get("autoAccept"):
-                rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
-                if rc.get("playerResponse") == "None":
-                    st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
-                    if 200 <= st < 300:
-                        auto_log("Maç kabul edildi", "match_accepted")
-                    else:
-                        auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
-            elif phase == "ChampSelect":
-                _auto_champ_select()
+            autopilot_tick()
         except LCUOffline:
             pass
         except Exception as e:  # otomasyon hiçbir zaman sunucuyu düşürmesin
@@ -1562,16 +1779,47 @@ def champ_select_state():
     }
 
 
+_loading_since = None  # yükleme ekranının başladığı an (oyun fazına girişte)
+LIVE_API = "https://127.0.0.1:2999/liveclientdata"
+
+
+def _live_json(path):
+    with urllib.request.urlopen(f"{LIVE_API}/{path}", context=lcu.ctx, timeout=1) as r:
+        return json.load(r)
+
+
+def reset_loading_timer():
+    """Oyun fazından çıkınca bir sonraki yükleme ekranı için sayacı sıfırla."""
+    global _loading_since
+    _loading_since = None
+
+
+def game_started(events, game_time):
+    """Oyun gerçekten başladı mı? Oyun içi veri servisi (2999) yükleme ekranında da cevap verir;
+    asıl işaret, yükleme bitince gelen "GameStart" olayıdır. Olay listesi okunamazsa oyun süresine bakılır."""
+    if any((e or {}).get("EventName") == "GameStart" for e in events or []):
+        return True
+    return game_time >= 2
+
+
 def game_status():
-    """Yükleme ekranı mı, oyun mu? Oyun içi veri kaynağı (2999) yükleme bitince açılır.
-    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor."""
+    """Yükleme ekranı mı, oyun mu?
+
+    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor (Riot paylaşmıyor); bunun yerine
+    yükleme ekranında geçen süre (`loadingSeconds`) gönderilir."""
+    global _loading_since
+    now = time.time()
+    if _loading_since is None:
+        _loading_since = now
+    game_time, events = 0.0, None
     try:
-        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/gamestats",
-                                    context=lcu.ctx, timeout=1) as r:
-            d = json.load(r)
-        return {"loaded": True, "gameTime": int(d.get("gameTime") or 0)}
-    except (OSError, ValueError):
-        return {"loaded": False}
+        game_time = float(_live_json("gamestats").get("gameTime") or 0)
+        events = (_live_json("eventdata") or {}).get("Events") or []
+    except (OSError, ValueError, AttributeError):
+        pass
+    if game_started(events, game_time):
+        return {"loaded": True, "gameTime": int(game_time)}
+    return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
 def web_version():
@@ -1685,6 +1933,7 @@ def build_state():
     st["summoner"] = {
         "name": me.get("gameName") or me.get("displayName") or "",
         "tag": me.get("tagLine", ""),
+        "icon": me.get("profileIconId") or 0,
     }
     try:
         st["social"] = social_summary()
@@ -1742,6 +1991,8 @@ def build_state():
 
     if phase in ("GameStart", "InProgress", "Reconnect"):
         st["game"] = game_status()
+    else:
+        reset_loading_timer()
 
     return st
 
@@ -1896,6 +2147,65 @@ def phone_count(now=None):
         return len(_phones)
 
 
+def push_host():
+    """Bildirimdeki `kumanda.host`: telefonun bu sunucuya ulaşacağı ip:port."""
+    hosts = lan_hosts()
+    return f"{hosts[0]}:{PORT}" if hosts else None
+
+
+PUSH_ERRORS = {
+    "PUSH_BAD_IDS": "Key ID ve Team ID 10 karakter olmalı (büyük harf ve rakam)",
+    "PUSH_BAD_KEY_FILE": "Anahtar dosyası geçersiz (.p8 bekleniyor)",
+    "PUSH_NEED_KEY_FILE": "Önce .p8 anahtar dosyasını seç",
+    "PUSH_DEPS_MISSING": "Bildirim bileşenleri eksik (pip install -r requirements.txt)",
+    "PUSH_NOT_CONFIGURED": "Bildirim anahtarı yok",
+    "PUSH_NO_DEVICES": "Kayıtlı cihaz yok",
+}
+
+
+def push_register(body):
+    try:
+        reg = push_mod.normalize_registration(body)
+    except push_mod.RegistrationError as e:
+        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
+    PUSH.devices.register(reg)
+    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})")
+    return 200, {"ok": True, "configured": PUSH.configured()}
+
+
+def push_unregister(body):
+    token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
+    if not token:
+        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field="token")
+    PUSH.devices.remove(token=token)
+    return 200, {"ok": True}
+
+
+def push_save_config(body):
+    """Masaüstünden: {keyId, teamId, p8?}. p8 dosyanın metni; hiçbir yere yazdırılmaz."""
+    pem = body.get("p8")
+    if pem is not None and (not isinstance(pem, str) or len(pem) > 16 * 1024):
+        return 400, err("PUSH_BAD_KEY_FILE", PUSH_ERRORS["PUSH_BAD_KEY_FILE"])
+    try:
+        PUSH.config.save(body.get("keyId"), body.get("teamId"), pem)
+    except apns.ConfigError as e:
+        return 400, err(e.code, PUSH_ERRORS.get(e.code, e.code))
+    PUSH.sender.tokens.clear()
+    PUSH.sender.last_error = None
+    print("  bildirim: APNs anahtarı kaydedildi")
+    return 200, PUSH.desktop_status()
+
+
+def push_send_test():
+    if not PUSH.configured():
+        code = "PUSH_DEPS_MISSING" if apns.deps_missing() else "PUSH_NOT_CONFIGURED"
+        return 400, err(code, PUSH_ERRORS[code])
+    if not len(PUSH.devices):
+        return 400, err("PUSH_NO_DEVICES", PUSH_ERRORS["PUSH_NO_DEVICES"])
+    results = PUSH.send_test()
+    return 200, {"results": results, "status": PUSH.desktop_status()}
+
+
 def web_url(host="localhost"):
     return f"http://{host}:{PORT}/?k={ACCESS_KEY}"
 
@@ -1906,6 +2216,10 @@ def desktop_info():
     url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
     if _qr_cache["url"] != url:
         _qr_cache.update(url=url, svg=pairing.qr_svg(url))
+    # Uygulama kurmadan bağlanmak için: telefon kamerasıyla okutulunca web arayüzü tarayıcıda açılır.
+    web = web_url(hosts[0]) if hosts else None
+    if _qr_cache.get("webUrl") != web:
+        _qr_cache.update(webUrl=web, webSvg=pairing.qr_svg(web) if web else None)
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
         connected = True
@@ -1914,7 +2228,7 @@ def desktop_info():
     return {
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
-        "webUrl": web_url(hosts[0]) if hosts else None,
+        "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(),
     }
 
@@ -1964,9 +2278,21 @@ class Handler(BaseHTTPRequestHandler):
         return (self._from_local() and host in ("127.0.0.1", "localhost", "::1")
                 and self.headers.get("X-Kumanda-Desktop") == "1")
 
+    def _json_body(self, max_len=64 * 1024):
+        """JSON gövde (dict). Bozuk veya çok büyükse ValueError."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > max_len:
+            raise ValueError("body too large")
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError("body must be an object")
+        return body
+
     def _desktop(self, method, path):
         if not self._desktop_ok():
             return self._send(403, err("LOCAL_ONLY", "Sadece bu bilgisayardan kullanılabilir"))
+        if path.startswith("/api/desktop/push"):
+            return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/rotate-key":
@@ -1976,6 +2302,30 @@ class Handler(BaseHTTPRequestHandler):
             import webbrowser
             webbrowser.open(web_url())
             return self._send(200, {"ok": True})
+        return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+
+    def _desktop_push(self, method, path):
+        if method == "GET" and path == "/api/desktop/push":
+            return self._send(200, PUSH.desktop_status())
+        if method != "POST":
+            return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+        try:
+            body = self._json_body()
+        except (ValueError, TypeError):
+            return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+        if path == "/api/desktop/push/config":
+            return self._send(*push_save_config(body))
+        if path == "/api/desktop/push/clear":
+            PUSH.config.clear()
+            PUSH.sender.tokens.clear()
+            PUSH.sender.last_error = None
+            print("  bildirim: APNs anahtarı kaldırıldı")
+            return self._send(200, PUSH.desktop_status())
+        if path == "/api/desktop/push/test":
+            return self._send(*push_send_test())
+        if path == "/api/desktop/push/remove-device":
+            PUSH.devices.remove(dev_id=str(body.get("id") or "") or None)
+            return self._send(200, PUSH.desktop_status())
         return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
     def do_GET(self):
@@ -1994,6 +2344,8 @@ class Handler(BaseHTTPRequestHandler):
                     st = build_state()
                     st["serverName"] = SERVER_NAME
                     return self._send(200, st)
+                if u.path == "/api/push/status":
+                    return self._send(200, PUSH.public_status())
                 if u.path == "/api/pair-info":
                     return self._send(200, pairing.pair_info(SERVER_NAME, lan_hosts(), PORT))
                 if u.path == "/api/champions":
@@ -2062,10 +2414,17 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/api/desktop/"):
             return self._desktop("POST", u.path)
-        if u.path != "/api/action":
+        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+        if u.path.startswith("/api/push/"):
+            try:
+                body = self._json_body()
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            fn = push_register if u.path == "/api/push/register" else push_unregister
+            return self._send(*fn(body))
         try:
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -2106,6 +2465,15 @@ def make_server(port=None, host="0.0.0.0"):
     return server
 
 
+def push_banner():
+    missing = apns.deps_missing()
+    if missing:
+        return f"kapalı (eksik paket: {', '.join(missing)})"
+    if not PUSH.config.is_set():
+        return "APNs anahtarı yok (--apns-key, --apns-key-id, --apns-team-id)"
+    return f"hazır, {len(PUSH.devices)} iPhone kayıtlı"
+
+
 def print_banner(qr=True):
     hosts = lan_hosts()
     ip = hosts[0] if hosts else "127.0.0.1"
@@ -2117,6 +2485,7 @@ def print_banner(qr=True):
     print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
     print(f"  Bu bilgisayarda aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
     print(f"  Eşleştirme:    {url}")
+    print(f"  Bildirimler:   {push_banner()}")
     print()
     if qr and pairing.qr_terminal(url):
         print("  Kumanda uygulamasında bu QR kodu tarayın.")
@@ -2126,12 +2495,36 @@ def print_banner(qr=True):
     print()
 
 
+def configure_apns_cli(key_path, key_id, team_id):
+    """--apns-* bayrakları: yapılandırmayı kaydeder (anahtar verilmezse eskisi kalır)."""
+    try:
+        if key_path:
+            PUSH.config.save_from_file(os.path.expanduser(key_path), key_id, team_id)
+        else:
+            PUSH.config.save(key_id, team_id)
+    except apns.ConfigError as e:
+        print(f"  Bildirim anahtarı kaydedilemedi: {PUSH_ERRORS.get(e.code, e.code)} [{e.code}]")
+        return False
+    missing = apns.deps_missing()
+    print(f"  Bildirim anahtarı kaydedildi ({PUSH.config.summary()['keyId']}).")
+    if missing:
+        print(f"  Uyarı: bildirim göndermek için eksik paketler: {', '.join(missing)} (pip install -r requirements.txt)")
+    return True
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description="LoL Kumanda sunucusu (penceresiz)")
     ap.add_argument("--port", type=int, default=PORT, help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
     ap.add_argument("--no-qr", action="store_true", help="terminale QR kodu çizme")
+    ap.add_argument("--apns-key", metavar="PATH", help="iPhone bildirimleri: App Store Connect'ten indirilen .p8 anahtarı "
+                    "(veri klasörüne kopyalanır)")
+    ap.add_argument("--apns-key-id", metavar="ID", help="APNs anahtarının Key ID'si (10 karakter)")
+    ap.add_argument("--apns-team-id", metavar="ID", help="Apple Developer Team ID (10 karakter)")
     args = ap.parse_args(argv)
+    if args.apns_key or args.apns_key_id or args.apns_team_id:
+        if not configure_apns_cli(args.apns_key, args.apns_key_id, args.apns_team_id):
+            return 2
     server = make_server(args.port)
     print_banner(qr=not args.no_qr)
     try:
@@ -2141,4 +2534,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

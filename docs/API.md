@@ -46,6 +46,94 @@ diğerleri `403 LOCAL_ONLY` alır. `desktop.*` dosyaları da ağdan istenirse `4
 | `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phones`: son 10 sn'de `/api/state` soran farklı uzak IP sayısı. `phase`: istemci kapalıysa `null`. |
 | `POST /api/desktop/rotate-key` | Yeni kod üretir; yanıt yeni `info`. |
 | `POST /api/desktop/open-web` | Web arayüzünü varsayılan tarayıcıda açar. |
+| `GET /api/desktop/push` | Bildirim durumu: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. Özel anahtarın içeriği ve cihaz belirteçleri **dönmez**; `id` belirtecin özetinin ilk 12 hanesi. |
+| `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → yeni durum. `p8`: .p8 dosyasının metni (≤ 16 KB); verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir. Hata: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
+| `POST /api/desktop/push/clear` | Anahtarı ve `apns.json`'u siler → yeni durum. |
+| `POST /api/desktop/push/test` | `PUSH_TEST`'i tüm cihazlara gönderir, sonuçları ≤ 15 sn bekler: `{results: [{id, name, ok, status, reason, removed?}], status}`. Hata: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
+| `POST /api/desktop/push/remove-device` | `{id}` → cihazı siler → yeni durum. |
+
+## Bildirimler (iPhone, APNs)
+
+Sözleşme v1. Telefon kilitliyken de üç olayda bildirim: **maç bulundu**, **yasaklama sırası**, **seçim sırası**.
+iPhone'a bildirimi sunucu APNs üzerinden gönderir; Android uygulaması sunucu bildirimi kullanmaz, aynı
+tespit kurallarını `/api/state` üzerinden kendi arka plan servisinde uygular.
+
+### Olaylar
+
+Sunucunun otomatik mod döngüsü (saniyede bir; otomatik mod kapalıyken de, bildirim alacak cihaz ve APNs
+anahtarı varsa) istemciyi okur ve olayları otomatik mod harekete geçmeden önce aynı anlık görüntüden çıkarır:
+
+| olay | ne zaman | tekrar anahtarı (`dedupe`) |
+|---|---|---|
+| `ready_check` | Aşama `ReadyCheck` oldu ve benim `playerResponse`'um `None` | Aşamaya giriş zamanı (epoch sn) |
+| `ban_turn` | Şampiyon seçiminde benim `ban` eylemim `isInProgress` ve tamamlanmamış; zamanlayıcı `PLANNING` **değil** (gösterme aşaması sayılmaz) | Eylem `id`'si |
+| `pick_turn` | Aynısı `pick` için | Eylem `id`'si |
+
+Aynı tekrar anahtarı için ikinci bildirim gönderilmez. Eylem kimlikleri her şampiyon seçiminde baştan
+(0'dan) başladığı için görülenler seçim oturumu değişince ya da seçimden çıkılınca sıfırlanır.
+Otomatik mod olayı kendisi halledecekse (maç kabulü açık / ayarlı yasak / ayarlı seçim) bildirim yine
+gider ama `*_AUTO` gövdesiyle.
+
+### Kayıt (`X-Key` gerekir)
+
+```jsonc
+// POST /api/push/register
+{"platform": "ios", "token": "<hex cihaz belirteci>", "env": "sandbox" | "production",
+ "bundleId": "com.duhanayan.kumanda", "name": "<cihaz adı>",
+ "events": {"ready_check": true, "ban_turn": true, "pick_turn": true}}
+// → {"ok": true, "configured": bool}       configured = sunucuda APNs anahtarı var (ve bileşenler kurulu)
+```
+
+- Aynı belirteç yeniden kaydolursa kayıt güncellenir (ad, ortam, olay tercihleri). En çok 20 cihaz; aşılırsa en eskisi düşer.
+- Eksik alanlar: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, `events` içinde olmayan olay → `true`.
+- Hatalı gövde: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
+  `platform` şimdilik sadece `ios`; `token` 64–200 onaltılık karakter.
+- `POST /api/push/unregister` `{"token": "..."}` → `{"ok": true}` (kayıt yoksa da).
+- `GET /api/push/status` → `{"configured": bool, "devices": [{"name", "platform", "events"}]}` (belirteç dönmez).
+
+Kayıtlar veri klasöründe `push_devices.json` (0600). APNs `410` veya `400 BadDeviceToken` dönerse cihaz silinir.
+
+### APNs anahtarı
+
+Token tabanlı kimlik: App Store Connect → Users and Access → Integrations → Keys'ten indirilen
+`AuthKey_<KEYID>.p8` (P-256), Key ID ve Team ID. Veri klasöründe `apns.json` `{"keyId", "teamId", "keyPath"}`
+ve anahtarın 0600 kopyası `apns_key.p8` durur. Ayarlamak için:
+
+- Masaüstü penceresi → **Bildirimler**: .p8 dosyasını seç, Key ID / Team ID gir, **Kaydet**; **Test bildirimi gönder**.
+- Penceresiz: `python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ`
+  (kaydeder ve sunucuyu başlatır; anahtar verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir).
+
+Aynı anahtar her iki ortamda geçerlidir; hangi sunucuya (`api.sandbox.push.apple.com` / `api.push.apple.com`)
+gidileceğini cihazın kayıttaki `env`'i belirler. JWT (ES256, `{alg, kid}` / `{iss, iat}`) 45 dk önbelleklenir.
+Bağımlılıklar `httpx[http2]` ve `cryptography`; kurulu değilse sunucu yine açılır, `configured` `false` olur.
+
+### Gönderilen bildirim
+
+```json
+{"aps": {"alert": {"title-loc-key": "PUSH_READY_CHECK_TITLE", "loc-key": "PUSH_READY_CHECK_BODY", "loc-args": []},
+         "sound": "default", "category": "READY_CHECK", "interruption-level": "time-sensitive", "thread-id": "kumanda"},
+ "kumanda": {"event": "ready_check", "host": "192.168.1.4:8765"}}
+```
+
+Başlıklar: `apns-push-type: alert`, `apns-priority: 10`, `apns-topic: <bundleId>`,
+`apns-collapse-id: <olay>-<dedupe>`, `apns-expiration`: `ready_check` için şimdi + 15 sn, sıra olaylarında
+şimdi + kalan süre (en az 10 sn). `kumanda.host`: telefonun sunucuya ulaşacağı ilk yerel ağ adresi ve port.
+Gönderim arka planda tek iş parçacığında, kuyrukla yapılır (döngüyü bekletmez; bağlantı 5 sn, istek 10 sn
+zaman aşımı). `429/500/503` ve ağ hatasında bir kez, `403 ExpiredProviderToken`'da JWT yenilenip bir kez
+yeniden denenir; diğer `403`'ler (ör. `InvalidProviderToken`: Key ID / Team ID / anahtar uyuşmuyor)
+loglanır ve masaüstündeki durumda `lastError` olarak görünür.
+
+| olay | `title-loc-key` | `loc-key` | `loc-args` | `category` |
+|---|---|---|---|---|
+| `ready_check` | `PUSH_READY_CHECK_TITLE` | `PUSH_READY_CHECK_BODY` / `PUSH_READY_CHECK_BODY_AUTO` | `[]` | `READY_CHECK` (eylemler `ACCEPT`, `DECLINE`) |
+| `ban_turn` | `PUSH_BAN_TURN_TITLE` | `PUSH_BAN_TURN_BODY` / `PUSH_BAN_TURN_BODY_AUTO` | `["<kalan sn>"]` / `[]` | `TURN` |
+| `pick_turn` | `PUSH_PICK_TURN_TITLE` | `PUSH_PICK_TURN_BODY` / `PUSH_PICK_TURN_BODY_AUTO` | `["<kalan sn>"]` / `[]` | `TURN` |
+| `push_test` | `PUSH_TEST_TITLE` | `PUSH_TEST_BODY` | `[]` | yok (`interruption-level: active`) |
+
+Yerelleştirme anahtarlarının tam listesi (iOS uygulamasının `Localizable.strings`'inde, 22 dilde):
+`PUSH_READY_CHECK_TITLE`, `PUSH_READY_CHECK_BODY`, `PUSH_READY_CHECK_BODY_AUTO`, `PUSH_BAN_TURN_TITLE`,
+`PUSH_BAN_TURN_BODY`, `PUSH_BAN_TURN_BODY_AUTO`, `PUSH_PICK_TURN_TITLE`, `PUSH_PICK_TURN_BODY`,
+`PUSH_PICK_TURN_BODY_AUTO`, `PUSH_TEST_TITLE`, `PUSH_TEST_BODY`.
 
 ## Dil desteği
 
@@ -67,15 +155,23 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (şampiyon seçiminde). |
 | `/api/rune-tree` | Rün düzenleyici için ağaçlar: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Kilitli şampiyonun açık kostümleri: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`. |
+| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profil simgesi; botlarda ve bilinmiyorsa `0`). |
 | `/api/friends` | Arkadaşlar (çevrimiçiler önce). |
-| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, unread, last}]`. `nameCode` sadece grup sohbetlerinde. |
-| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, notice}]`. `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
-| `/api/recent-players` | Son oynanan oyuncular (davet için). |
+| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` sadece grup sohbetlerinde. `icon`: birebir sohbette karşıdakinin profil simgesi (grup sohbetlerinde ve bilinmiyorsa `0`). |
+| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: başkasının sohbet mesajında gönderenin profil simgesi (kendi mesajlarında, bildirimlerde ve bulunamazsa `0`). `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
+| `/api/recent-players` | Son oynanan oyuncular (davet için): `[{summonerId, name, tag, championId, icon, time}]`. `icon` profil simgesi (bulunamazsa `0`). |
 | `/api/bots` | Özel oyunda eklenebilir botlar `[{id, difficulties}]`. |
 | `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
 | `/icon/<championId>` | Şampiyon simgesi (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | İstemcinin oyun görselleri (büyü, rün, profil simgesi, kostüm). Sadece bu önek kabul edilir. |
+
+**Profil simgeleri.** `icon` / `fromIcon` alanları profil simgesi kimliğidir; resim
+`/asset?p=/lol-game-data/assets/v1/profile-icons/<id>.jpg` adresindedir. `0` (veya
+arkadaş listesindeki gibi negatif değer) "bilinmiyor" demektir: istemci baş harf
+göstermelidir. Bu alanlar sonradan eklendi; eski sunucular göndermez, istemciler
+eksikse `0` saymalıdır. Sunucu ad/simge bilgisini istemciden puuid veya summonerId ile
+önbellekli sorar (15 dk; bulunamayanlar 1 dk tekrar sorulmaz), son oynananlarda tek
+toplu istek kullanır.
 | `/api/pair-info` | Eşleştirme bilgisi: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. İstemci kapalıyken de çalışır. Uygulama bağlandıktan sonra adres listesini tazelemek için kullanır (bkz. [QR ile eşleştirme](#qr-ile-eşleştirme)). |
 
 ### `/api/state`
@@ -88,8 +184,9 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web arayüzü dosya sürümü (web/ ve alt klasörleri; web istemcisi kendini yeniler)
   "locale": "tr_TR",                 // istemcinin dili (/riotclient/region-locale), bilinmiyorsa null
-  "summoner": {"name": "…", "tag": "EUW"},
+  "summoner": {"name": "…", "tag": "EUW", "icon": 3501},   // icon: profil simgesi (bilinmiyorsa 0)
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
+                                       "fromIcon",                         // davet edenin profil simgesi (bilinmiyorsa 0)
                                        "queue", "queueNameCode", "queueNameParams"}]},
   "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
 
@@ -123,6 +220,9 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
+                                     // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
+                                     // "loaded" = oyun içi "GameStart" olayı geldi (yükleme bitti); yükleme yüzdesi
+                                     // hiçbir yerel API'de yok
 }
 ```
 
@@ -206,6 +306,13 @@ Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
 | `MESSAGE_TOO_LONG` | Mesaj çok uzun | `max` |
 | `AUTOPILOT_INVALID_RUNES` | Geçersiz rün seçimi | |
 | `AUTOPILOT_NEED_TWO_SPELLS` | İki büyü seçmelisin | |
+| `PUSH_INVALID_REGISTRATION` | Geçersiz bildirim kaydı | `field` |
+| `PUSH_BAD_IDS` | Key ID ve Team ID 10 karakter olmalı (büyük harf ve rakam) (masaüstü) | |
+| `PUSH_BAD_KEY_FILE` | Anahtar dosyası geçersiz (.p8 bekleniyor) (masaüstü) | |
+| `PUSH_NEED_KEY_FILE` | Önce .p8 anahtar dosyasını seç (masaüstü) | |
+| `PUSH_DEPS_MISSING` | Bildirim bileşenleri eksik (masaüstü) | |
+| `PUSH_NOT_CONFIGURED` | Bildirim anahtarı yok (masaüstü) | |
+| `PUSH_NO_DEVICES` | Kayıtlı cihaz yok (masaüstü) | |
 
 `code` null ise `message` istemcinin (LCU) kendi mesajıdır; sık görülenler:
 `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`, `LOBBY_NOT_FOUND`,

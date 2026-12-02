@@ -2,3 +2,8 @@
 # segno yoksa sadece terminaldeki QR çizilmez.
 pywebview>=6.0
 segno>=1.6
+# iPhone bildirimleri (APNs): HTTP/2 istemcisi ve ES256 JWT imzası. Kurulu değilse sunucu yine açılır,
+# bildirim durumu "bileşenler eksik" der. httpx[http2] (httpx + saf Python h2): bağlantı havuzu, zaman aşımı
+# ve TLS hazır; HTTP/2'yi h2 ile elle sürmekten daha az ve daha güvenli kod.
+httpx[http2]>=0.27
+cryptography>=42

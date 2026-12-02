@@ -8,6 +8,21 @@ JSON API sunar. Mobil uygulama: [`kumanda-app`](https://github.com/duhanayan/kum
 📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League istemcisi (LCU)
 ```
 
+## İndir ve kur
+
+1. **[Son sürümü indir](https://github.com/duhanayan/kumanda-server/releases/latest)**:
+   Windows için `Kumanda-windows.zip`, Mac için `Kumanda-macos.zip`.
+2. **Windows:** zip'i bir klasöre çıkar, içindeki `Kumanda.exe`'yi çalıştır.
+   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi → Yine de çalıştır** (uygulama imzasız).
+   - Güvenlik duvarı sorarsa **Özel ağlar** için **Erişime izin ver** (telefonun bağlanabilmesi için gerekli).
+   **Mac:** zip'i aç, `Kumanda.app`'i Uygulamalar'a taşı; ilk açılışta sağ tık → **Aç**.
+3. League of Legends istemcisini aç ve giriş yap. Telefon ile bilgisayar **aynı Wi-Fi**'da olmalı.
+4. Telefondan bağlan:
+   - **Uygulama kurmadan (iPhone ve Android):** Kumanda penceresinde **Tarayıcıdan bağlan** bölümünü aç,
+     QR'ı telefonun kamerasıyla okut; Kumanda tarayıcıda açılır. iPhone'da Paylaş → **Ana Ekrana Ekle** ile
+     uygulama gibi kullanabilirsin.
+   - **Kumanda uygulamasıyla:** uygulamada **QR kodu tara** ile penceredeki büyük QR'ı okut.
+
 ## Masaüstü uygulaması
 
 **Kumanda.app** (macOS) / **Kumanda.exe** (Windows) açılınca bir pencerede eşleştirme
@@ -26,6 +41,22 @@ Pencere kapanınca sunucu da kapanır. Hazır derlemeler: GitHub Releases (sür�
 QR okunamıyorsa pencerenin altındaki "Elle bağlanma"da adres ve kod yazar.
 Sözleşme: [`docs/API.md` → QR ile eşleştirme](docs/API.md#qr-ile-eşleştirme).
 
+### iPhone bildirimleri
+
+Maç bulununca, yasaklama ve seçim sırası gelince telefon kilitliyken de bildirim için sunucu Apple Push
+(APNs) kullanır; ücretli Apple Developer hesabında bir **APNs anahtarı** gerekir (App Store Connect →
+Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; `AuthKey_<KEYID>.p8`
+dosyası bir kez indirilebilir). Pencerede **Bildirimler** bölümünü açıp .p8 dosyasını seçin, Key ID ve
+Team ID'yi yazıp **Kaydet**'e basın; iPhone'da uygulama bildirim izni alınca kendini kaydeder, sonra
+**Test bildirimi gönder** ile deneyin. Penceresiz sunucuda:
+
+```bash
+python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ
+```
+
+Anahtar veri klasörüne (0600) kopyalanır; içeriği loglanmaz, pencerede gösterilmez. Android'de anahtar
+gerekmez (uygulama kendisi izler). Ayrıntılar: [`docs/API.md` → Bildirimler](docs/API.md#bildirimler-iphone-apns).
+
 ## Kaynaktan çalıştırma
 
 Penceresiz sunucu için gereken tek şey Python 3.10+:
@@ -38,7 +69,8 @@ Açılışta terminalde telefondan açılacak adres, **erişim kodu**
 (`http://<bilgisayar-ip>:8765/?k=<kod>`) ve `requirements.txt` kuruluysa eşleştirme QR'ı yazar.
 Port `--port` veya `PORT` ortam değişkeniyle değişir.
 
-Masaüstü penceresi için bağımlılıklar (`pywebview`, `segno`):
+Masaüstü penceresi ve iPhone bildirimleri için bağımlılıklar (`pywebview`, `segno`, `httpx[http2]`,
+`cryptography`; bunlar olmadan penceresiz sunucu yine açılır, bildirimler kapalı kalır):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
@@ -48,7 +80,8 @@ python kumanda_desktop.py    # veya: python kumanda_desktop.py --port 8799
 
 ### Veriler nerede?
 
-`.kumanda_key` (erişim kodu), `autopilot.json` ve `debug/`:
+`.kumanda_key` (erişim kodu), `autopilot.json`, bildirim dosyaları (`apns.json`, `apns_key.p8`,
+`push_devices.json`) ve `debug/`:
 
 - Kaynaktan çalışırken eskisi gibi depo klasöründe. Depoda kod varsa kullanıcı klasörüne de
   (yoksa) kopyalanır; böylece sonradan kurulan uygulama aynı kodla açılır, telefon eşli kalır.

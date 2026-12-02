@@ -8,15 +8,43 @@
   let lastUrl = null;
   let busy = false;
 
-  async function api(method, path) {
-    const r = await fetch(path, { method, headers: HEADERS, cache: "no-store" });
-    if (!r.ok) throw new Error(String(r.status));
+  async function api(method, path, body) {
+    const opts = { method, headers: { ...HEADERS }, cache: "no-store" };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const r = await fetch(path, opts);
+    if (!r.ok) {
+      const e = new Error(String(r.status));
+      try { e.code = (await r.json()).code; } catch {}
+      throw e;
+    }
     return r.json();
   }
 
   function phaseName(phase) {
     const key = `gamePhase.${phase}`;
     return I18N.has(key) ? t(key) : phase;
+  }
+
+  let lastWebUrl;
+
+  async function copyWebUrl() {
+    const url = $("#web-url").textContent;
+    if (!url || url === "—") return;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (e) {
+      const r = document.createRange();
+      r.selectNodeContents($("#web-url"));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      document.execCommand("copy");
+      sel.removeAllRanges();
+    }
+    toast(t("desktop.web.copied"));
   }
 
   function render(d) {
@@ -41,6 +69,21 @@
       lastUrl = d.pairUrl;
     }
     $("#no-lan").hidden = !!(d.hosts && d.hosts.length);
+
+    // Tarayıcıdan bağlan: web arayüzünün QR'ı
+    if (d.webUrl !== lastWebUrl) {
+      const wq = $("#web-qr");
+      if (d.webQrSvg) {
+        wq.innerHTML = d.webQrSvg; // sunucunun segno ile ürettiği SVG
+        wq.classList.remove("empty");
+      } else {
+        wq.textContent = t("desktop.qrUnavailable");
+        wq.classList.add("empty");
+      }
+      $("#web-url").textContent = d.webUrl || "—";
+      $("#btn-copy-web").disabled = !d.webUrl;
+      lastWebUrl = d.webUrl;
+    }
 
     $("#manual-addr").textContent = d.hosts && d.hosts.length ? d.hosts.map((h) => `${h}:${d.port}`).join("  ·  ") : "—";
     $("#manual-key").textContent = d.key || "—";
@@ -100,14 +143,200 @@
     sel.onchange = () => I18N.setLocale(sel.value || null);
   }
 
+  // ---------- Bildirimler (iPhone, APNs anahtarı) ----------
+  // .p8 dosyasının metni sadece "Kaydet"te sunucuya (127.0.0.1) gider; ekranda gösterilmez.
+  const PUSH_POLL_MS = 5000;
+  const PUSH_ERRORS = {
+    PUSH_BAD_IDS: "desktop.push.badIds",
+    PUSH_BAD_KEY_FILE: "desktop.push.badKey",
+    PUSH_NEED_KEY_FILE: "desktop.push.needFile",
+    PUSH_DEPS_MISSING: "desktop.push.statusDeps",
+    PUSH_NOT_CONFIGURED: "desktop.push.notConfigured",
+    PUSH_NO_DEVICES: "desktop.push.noDevicesShort",
+  };
+  let pushKeyText = null; // seçilen dosyanın içeriği (kaydedilene kadar bellekte)
+  let pushIdsTouched = false;
+  let pushBusy = false;
+
+  function pushMsg(text, kind) {
+    const el = $("#push-msg");
+    el.textContent = text || "";
+    el.className = "small push-msg" + (kind ? " " + kind : "");
+  }
+
+  function pushErrorText(e) {
+    const key = e && PUSH_ERRORS[e.code];
+    return key ? t(key) : t("desktop.serverError");
+  }
+
+  function timeOf(epoch) {
+    try {
+      return new Date(epoch * 1000).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
+    } catch { return ""; }
+  }
+
+  function renderPush(d) {
+    const deps = d.depsMissing && d.depsMissing.length;
+    let state, dot;
+    if (deps) { state = t("desktop.push.statusDeps"); dot = "off"; }
+    else if (!d.configured) { state = t("desktop.push.statusOff"); dot = "dim"; }
+    else if (d.lastError) { state = t("desktop.push.statusError"); dot = "off"; }
+    else { state = t("desktop.push.statusOn"); dot = "on"; }
+    $("#push-state").textContent = state;
+    $("#push-dot").className = "dot " + dot;
+
+    if (!pushIdsTouched) {
+      $("#push-key-id").value = d.keyId || "";
+      $("#push-team-id").value = d.teamId || "";
+    }
+    if (pushKeyText === null) {
+      $("#push-file").textContent = d.hasKey ? t("desktop.push.keyStored", { keyId: d.keyId || "" }) : t("desktop.push.noFile");
+    }
+    $("#push-clear").hidden = !d.hasKey;
+
+    const list = $("#push-devices");
+    const items = (d.devices || []).map((dev) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "dev-name";
+      name.textContent = dev.name || "iPhone";
+      const meta = document.createElement("span");
+      meta.className = "dev-meta";
+      const on = ["ready_check", "ban_turn", "pick_turn"].filter((e) => dev.events && dev.events[e]);
+      meta.textContent = [t(`desktop.push.env.${dev.env}`),
+        on.length ? on.map((e) => t(`desktop.push.ev.${e}`)).join(", ") : t("desktop.push.allOff")].join(" · ");
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "dev-remove";
+      rm.textContent = "×";
+      rm.title = t("desktop.push.removeDevice");
+      rm.setAttribute("aria-label", t("desktop.push.removeDevice"));
+      rm.onclick = () => pushCall("/api/desktop/push/remove-device", { id: dev.id });
+      li.append(name, meta, rm);
+      return li;
+    });
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = t("desktop.push.noDevices");
+      items.push(li);
+    }
+    list.replaceChildren(...items);
+    $("#push-test").disabled = !d.configured || !(d.devices || []).length;
+
+    // Kalıcı hata (ör. 403 InvalidProviderToken) ayrı satırda; anahtarın içeriği asla değil
+    if (d.lastError && !$("#push-msg").textContent) {
+      const reason = [d.lastError.status, d.lastError.reason].filter(Boolean).join(" ");
+      pushMsg(t("desktop.push.lastError", { reason, time: timeOf(d.lastError.time) }), "bad");
+    }
+  }
+
+  async function pushRefresh() {
+    try {
+      if (!pushBusy) renderPush(await api("GET", "/api/desktop/push"));
+    } catch { /* ana durum satırı sunucu hatasını zaten gösteriyor */ }
+  }
+
+  function pushLoop() {
+    pushRefresh();
+    // Kapalıyken sadece başlıktaki durum için seyrek; açıkken cihaz listesi için daha sık
+    setTimeout(pushLoop, $("#push").open ? PUSH_POLL_MS : PUSH_POLL_MS * 3);
+  }
+
+  async function pushCall(path, body, okText) {
+    pushBusy = true;
+    try {
+      const d = await api("POST", path, body || {});
+      renderPush(d.status || d);
+      if (okText) pushMsg(okText, "good");
+      return d;
+    } catch (e) {
+      pushMsg(pushErrorText(e), "bad");
+      return null;
+    } finally {
+      pushBusy = false;
+    }
+  }
+
+  async function pushSave() {
+    const body = { keyId: $("#push-key-id").value.trim(), teamId: $("#push-team-id").value.trim() };
+    if (pushKeyText !== null) body.p8 = pushKeyText;
+    const d = await pushCall("/api/desktop/push/config", body, t("desktop.push.saved"));
+    if (d) {
+      pushKeyText = null;
+      pushIdsTouched = false;
+      $("#push-file-input").value = "";
+      renderPush(d);
+    }
+  }
+
+  async function pushTest() {
+    pushMsg(t("desktop.push.testSending"));
+    $("#push-test").disabled = true;
+    const d = await pushCall("/api/desktop/push/test", {});
+    if (!d) return;
+    const results = d.results || [];
+    const ok = results.filter((r) => r.ok).length;
+    const bad = results.filter((r) => !r.ok);
+    if (!bad.length) pushMsg(t("desktop.push.testSent", { n: ok }), "good");
+    else {
+      const reason = bad.map((r) => `${r.name || "iPhone"}: ${[r.status, r.reason].filter(Boolean).join(" ")}`).join("; ");
+      pushMsg(t("desktop.push.testFailed", { reason }), "bad");
+    }
+  }
+
+  function pushInit() {
+    const input = $("#push-file-input");
+    $("#push-pick").onclick = () => input.click();
+    input.onchange = () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      if (f.size > 16 * 1024) { pushMsg(t("desktop.push.badKey"), "bad"); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pushKeyText = String(reader.result || "");
+        $("#push-file").textContent = f.name;
+        pushMsg("");
+        // AuthKey_<KEYID>.p8: Key ID'yi dosya adından doldur
+        const m = /^AuthKey_([A-Z0-9]{10})\.p8$/i.exec(f.name);
+        if (m && !$("#push-key-id").value) {
+          $("#push-key-id").value = m[1].toUpperCase();
+          pushIdsTouched = true;
+        }
+      };
+      reader.onerror = () => pushMsg(t("desktop.push.badKey"), "bad");
+      reader.readAsText(f);
+    };
+    for (const id of ["#push-key-id", "#push-team-id"]) {
+      $(id).addEventListener("input", () => { pushIdsTouched = true; });
+    }
+    $("#push-save").onclick = pushSave;
+    $("#push-clear").onclick = () => {
+      pushKeyText = null;
+      pushIdsTouched = false;
+      pushCall("/api/desktop/push/clear", {}, t("desktop.push.removed"));
+    };
+    $("#push-test").onclick = pushTest;
+    $("#push").addEventListener("toggle", () => { if ($("#push").open) pushRefresh(); });
+    pushLoop();
+  }
+
   I18N.ready.then(() => {
     I18N.apply();
     buildLangPicker();
+    pushInit();
     $("#btn-new-key").onclick = () => confirmBox(true);
     $("#confirm-no").onclick = () => confirmBox(false);
     $("#confirm-yes").onclick = rotate;
     $("#confirm").onclick = (e) => { if (e.target.id === "confirm") confirmBox(false); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
+    $("#btn-copy-web").onclick = copyWebUrl;
+    // "Tarayıcıdan bağlan" açık/kapalı durumu hatırlanır
+    const web = $("#web");
+    try { web.open = localStorage.getItem("kumanda.webOpen") === "1"; } catch (e) { /* depolama yok */ }
+    web.addEventListener("toggle", () => {
+      try { localStorage.setItem("kumanda.webOpen", web.open ? "1" : "0"); } catch (e) { /* depolama yok */ }
+    });
     $("#btn-open-web").onclick = () => api("POST", "/api/desktop/open-web").catch(() => {
       $("#desk-error").textContent = t("desktop.serverError");
     });

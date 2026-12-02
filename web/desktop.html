@@ -52,12 +52,68 @@
         <button id="btn-open-web" class="outline-btn" data-i18n="desktop.openWeb">Web arayüzünü aç</button>
       </div>
 
+      <!-- Uygulama kurmadan: web arayüzünün QR'ı (telefon kamerasıyla okutulunca tarayıcıda açılır) -->
+      <details id="web" class="manual web-connect">
+        <summary data-i18n="desktop.web.title">Tarayıcıdan bağlan</summary>
+        <div class="web-body">
+          <div class="qr-frame small">
+            <div id="web-qr" class="qr" role="img" data-i18n-attr="aria-label:desktop.web.qrLabel"></div>
+          </div>
+          <div class="web-text">
+            <p data-i18n="desktop.web.help">Uygulama kurmadan bağlan: telefonun kamerasıyla bu kodu okut, Kumanda tarayıcıda açılır.</p>
+            <p class="muted small" data-i18n="desktop.web.homeScreen">iPhone'da Paylaş → Ana Ekrana Ekle ile uygulama gibi kullanabilirsin.</p>
+            <p class="muted small" data-i18n="desktop.web.limits">Tarayıcıda telefon kilitliyken bildirim gelmez.</p>
+            <code id="web-url" dir="ltr">—</code>
+            <button id="btn-copy-web" class="outline-btn" data-i18n="desktop.web.copy">Bağlantıyı kopyala</button>
+          </div>
+        </div>
+      </details>
+
       <details class="manual">
         <summary data-i18n="desktop.manual">Elle bağlanma</summary>
         <dl>
           <dt data-i18n="desktop.address">Adres</dt><dd id="manual-addr" dir="ltr">—</dd>
           <dt data-i18n="desktop.key">Kod</dt><dd id="manual-key" dir="ltr">—</dd>
         </dl>
+      </details>
+
+      <!-- iPhone bildirimleri: APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
+      <details id="push" class="manual push">
+        <summary><span data-i18n="desktop.push.title">Bildirimler</span>
+          <span class="push-badge"><span id="push-dot" class="dot dim"></span><span id="push-state"></span></span>
+        </summary>
+        <div class="push-body">
+          <p class="muted small" data-i18n="desktop.push.help"></p>
+
+          <div class="push-field">
+            <span class="label" data-i18n="desktop.push.keyFile">APNs anahtarı (.p8)</span>
+            <div class="file-row">
+              <button type="button" id="push-pick" class="outline-btn small-btn" data-i18n="desktop.push.chooseFile">Dosya seç</button>
+              <span id="push-file" class="muted small" dir="ltr"></span>
+            </div>
+            <input type="file" id="push-file-input" accept=".p8" class="sr" tabindex="-1" aria-hidden="true">
+          </div>
+          <div class="push-ids">
+            <label class="push-field">
+              <span class="label" data-i18n="desktop.push.keyId">Key ID</span>
+              <input id="push-key-id" class="field" maxlength="10" dir="ltr" autocomplete="off" spellcheck="false" placeholder="ABC123DEFG">
+            </label>
+            <label class="push-field">
+              <span class="label" data-i18n="desktop.push.teamId">Team ID</span>
+              <input id="push-team-id" class="field" maxlength="10" dir="ltr" autocomplete="off" spellcheck="false" placeholder="DEF123GHIJ">
+            </label>
+          </div>
+          <p class="muted small" data-i18n="desktop.push.envNote"></p>
+          <div class="push-actions">
+            <button type="button" id="push-save" class="primary small-btn" data-i18n="desktop.push.save">Kaydet</button>
+            <button type="button" id="push-clear" class="outline-btn small-btn copper" data-i18n="desktop.push.remove" hidden>Anahtarı kaldır</button>
+          </div>
+
+          <span class="label" data-i18n="desktop.push.devices">Kayıtlı cihazlar</span>
+          <ul id="push-devices" class="push-devices"></ul>
+          <button type="button" id="push-test" class="outline-btn" data-i18n="desktop.push.test">Test bildirimi gönder</button>
+          <p id="push-msg" class="small push-msg" aria-live="polite"></p>
+        </div>
       </details>
       <p id="desk-error" class="error"></p>
     </section>
