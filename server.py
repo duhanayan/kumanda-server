@@ -77,6 +77,52 @@ def rotate_access_key():
 # ---------------------------------------------------------------------------
 # League istemcisiyle konuşan kısım
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# İstemciyi bulma (platforma bağlı)
+# ---------------------------------------------------------------------------
+DISCOVER_RETRY_SECONDS = 3
+_WIN_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: pencereli uygulamada konsol açılmasın
+_client_exe_dirs = []  # Windows'ta istemcinin kurulu olduğu klasör (lockfile için)
+
+
+def client_command_lines():
+    """LeagueClientUx sürecinin komut satırı (bulunamazsa boş metin)."""
+    try:
+        if sys.platform.startswith("win"):
+            ps = ("Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\" | "
+                  "ForEach-Object { $_.CommandLine; 'EXE=' + $_.ExecutablePath }")
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                                 capture_output=True, text=True, timeout=8, errors="replace",
+                                 creationflags=_WIN_NO_WINDOW).stdout
+            for line in out.splitlines():
+                if line.startswith("EXE=") and len(line) > 4:
+                    folder = os.path.dirname(line[4:].strip())
+                    if folder and folder not in _client_exe_dirs:
+                        _client_exe_dirs.insert(0, folder)
+            return out
+        return subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return ""
+
+
+def parse_client_args(text):
+    """Komut satırı çıktısından (port, şifre). Windows'ta değerler tırnak içinde olabilir."""
+    for line in (text or "").splitlines():
+        if "--app-port=" not in line:
+            continue
+        port = re.search(r"--app-port=\"?(\d+)", line)
+        token = re.search(r"--remoting-auth-token=\"?([\w-]+)", line)
+        if port and token:
+            return int(port.group(1)), token.group(1)
+    return None
+
+
+def lockfile_candidates():
+    """lockfile'ın bulunabileceği yerler: önce bulunan istemcinin klasörü, sonra varsayılanlar."""
+    return [os.path.join(d, "lockfile") for d in _client_exe_dirs] + LOCKFILE_FALLBACKS
+
+
 class LCUOffline(Exception):
     """İstemci kapalı veya bulunamadı."""
 
@@ -105,6 +151,7 @@ def err(code, message, **params):
 class LCU:
     def __init__(self):
         self.port = None
+        self._discover_retry_at = 0
         self.auth = None
         # İstemci kendi imzaladığı sertifikayı kullanıyor, doğrulamayı kapatıyoruz.
         # Sadece 127.0.0.1'e bağlandığımız için bu güvenli.
@@ -113,29 +160,25 @@ class LCU:
         self.ctx.verify_mode = ssl.CERT_NONE
 
     def discover(self):
-        """Çalışan istemcinin komut satırından port ve şifreyi bulur."""
-        try:
-            out = subprocess.run(
-                ["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=5
-            ).stdout
-        except Exception:
-            out = ""
-        for line in out.splitlines():
-            if "LeagueClientUx" in line and "--app-port=" in line:
-                port = re.search(r"--app-port=(\d+)", line)
-                token = re.search(r"--remoting-auth-token=([\w-]+)", line)
-                if port and token:
-                    return int(port.group(1)), token.group(1)
-        # Yedek: lockfile  (ad:pid:port:şifre:protokol)
-        for path in LOCKFILE_FALLBACKS:
-            try:
-                with open(path) as f:
-                    parts = f.read().strip().split(":")
-                if len(parts) >= 4:
-                    return int(parts[2]), parts[3]
-            except OSError:
-                pass
-        return None
+        """Çalışan istemcinin komut satırından port ve şifreyi bulur (macOS: ps, Windows: PowerShell).
+
+        İstemci kapalıyken her sorguda süreç listesi taranmasın diye başarısız arama birkaç saniye önbelleklenir."""
+        now = time.time()
+        if now < self._discover_retry_at:
+            return None
+        found = parse_client_args(client_command_lines())
+        if not found:
+            for path in lockfile_candidates():
+                try:
+                    with open(path) as f:
+                        parts = f.read().strip().split(":")  # ad:pid:port:şifre:protokol
+                    if len(parts) >= 4:
+                        found = int(parts[2]), parts[3]
+                        break
+                except (OSError, ValueError):
+                    pass
+        self._discover_retry_at = 0 if found else now + DISCOVER_RETRY_SECONDS
+        return found
 
     def request(self, method, path, body=None, raw=False, timeout=5):
         """İstemciye istek gönderir. (durum_kodu, veri) döndürür."""

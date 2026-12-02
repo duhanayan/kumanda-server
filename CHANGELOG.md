@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Windows: League istemcisi PowerShell ile bulunuyor (`ps` yoktu; oyun varsayılan klasör dışında kuruluysa istemci hiç bulunamıyordu), lockfile istemcinin kendi klasöründen okunuyor; arama sırasında konsol penceresi açılmıyor; istemci kapalıyken arama 3 sn'de bir yapılıyor
 - Web arayüzü: şampiyon seçiminde büyü ve rün satırı yalnızca şampiyon kilitlendikten sonra görünür
 - Web arayüzü: ayrı "Sırada" ekranı kaldırıldı; lobide "Sıraya gir" düğmesi arama durumuna dönüşüyor (geçen süre, tahmini süre, dokununca iptal)
 - Yükleme ekranı artık "oyun başladı" sayılmıyor: oyunun başladığı, oyun içi `GameStart` olayıyla anlaşılıyor; yükleme ekranında geçen süre (`loadingSeconds`) gönderiliyor
