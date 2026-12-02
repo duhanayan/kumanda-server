@@ -1832,6 +1832,15 @@ def game_status():
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
+def server_version():
+    """Kumanda sürümü (masaüstü uygulamasıyla aynı numara); Profil > Uygulama > Sürüm'de gösterilir."""
+    try:
+        from kumanda_desktop import __version__  # yalnızca standart kütüphane içe aktarır
+        return __version__
+    except Exception:
+        return ""
+
+
 def web_version():
     """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler."""
     stamp = 0
@@ -2349,6 +2358,7 @@ class Handler(BaseHTTPRequestHandler):
                     note_phone(self.client_address[0])
                     st = build_state()
                     st["serverName"] = SERVER_NAME
+                    st["serverVersion"] = server_version()
                     return self._send(200, st)
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
