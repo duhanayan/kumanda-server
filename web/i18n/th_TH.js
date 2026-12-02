@@ -506,7 +506,6 @@ I18N.register("th_TH", {
   "desktop.newKeyConfirm": "รหัสเดิมจะใช้งานไม่ได้ทันที โทรศัพท์ที่เชื่อมต่ออยู่ต้องสแกน QR โค้ดใหม่อีกครั้ง",
   "desktop.newKeyYes": "สร้าง",
   "desktop.newKeyDone": "สร้างรหัสใหม่แล้ว สแกน QR โค้ดบนโทรศัพท์อีกครั้ง",
-  "desktop.openWeb": "เปิดหน้าเว็บ",
   "desktop.manual": "เชื่อมต่อด้วยตนเอง",
   "desktop.address": "ที่อยู่",
   "desktop.key": "รหัส",

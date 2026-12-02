@@ -506,7 +506,6 @@ I18N.register("id_ID", {
   "desktop.newKeyConfirm": "Kode lama langsung tidak berlaku. Ponsel yang terhubung harus memindai kode QR yang baru.",
   "desktop.newKeyYes": "Buat",
   "desktop.newKeyDone": "Kode baru dibuat. Pindai ulang kode QR di ponsel.",
-  "desktop.openWeb": "Buka antarmuka web",
   "desktop.manual": "Koneksi manual",
   "desktop.address": "Alamat",
   "desktop.key": "Kode",

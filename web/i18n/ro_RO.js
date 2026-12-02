@@ -506,7 +506,6 @@ I18N.register("ro_RO", {
   "desktop.newKeyConfirm": "Codul vechi nu mai funcționează imediat. Telefoanele conectate vor trebui să scaneze noul cod QR.",
   "desktop.newKeyYes": "Generează",
   "desktop.newKeyDone": "Cod nou generat. Scanează din nou codul QR pe telefoane.",
-  "desktop.openWeb": "Deschide interfața web",
   "desktop.manual": "Conectare manuală",
   "desktop.address": "Adresă",
   "desktop.key": "Cod",

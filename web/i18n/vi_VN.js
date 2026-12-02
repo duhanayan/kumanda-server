@@ -506,7 +506,6 @@ I18N.register("vi_VN", {
   "desktop.newKeyConfirm": "Mã cũ sẽ ngừng hoạt động ngay lập tức. Các điện thoại đã kết nối cần quét lại mã QR mới.",
   "desktop.newKeyYes": "Tạo",
   "desktop.newKeyDone": "Đã tạo mã mới. Hãy quét lại mã QR trên điện thoại.",
-  "desktop.openWeb": "Mở giao diện web",
   "desktop.manual": "Kết nối thủ công",
   "desktop.address": "Địa chỉ",
   "desktop.key": "Mã",

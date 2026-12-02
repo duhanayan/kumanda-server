@@ -506,7 +506,6 @@ I18N.register("cs_CZ", {
   "desktop.newKeyConfirm": "Starý kód okamžitě přestane fungovat. Připojené telefony budou muset naskenovat nový QR kód.",
   "desktop.newKeyYes": "Vytvořit",
   "desktop.newKeyDone": "Nový kód vytvořen. Naskenuj QR kód v telefonech znovu.",
-  "desktop.openWeb": "Otevřít webové rozhraní",
   "desktop.manual": "Ruční připojení",
   "desktop.address": "Adresa",
   "desktop.key": "Kód",

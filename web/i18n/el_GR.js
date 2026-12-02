@@ -506,7 +506,6 @@ I18N.register("el_GR", {
   "desktop.newKeyConfirm": "Ο παλιός κωδικός παύει να ισχύει αμέσως. Τα συνδεδεμένα κινητά θα πρέπει να σαρώσουν τον νέο κωδικό QR.",
   "desktop.newKeyYes": "Δημιουργία",
   "desktop.newKeyDone": "Δημιουργήθηκε νέος κωδικός. Σάρωσε ξανά τον κωδικό QR στα κινητά.",
-  "desktop.openWeb": "Άνοιγμα διεπαφής web",
   "desktop.manual": "Χειροκίνητη σύνδεση",
   "desktop.address": "Διεύθυνση",
   "desktop.key": "Κωδικός",

@@ -506,7 +506,6 @@ I18N.register("es_ES", {
   "desktop.newKeyConfirm": "El código anterior deja de funcionar al instante. Los móviles conectados tendrán que escanear el nuevo código QR.",
   "desktop.newKeyYes": "Generar",
   "desktop.newKeyDone": "Código nuevo generado. Vuelve a escanear el código QR en tus móviles.",
-  "desktop.openWeb": "Abrir interfaz web",
   "desktop.manual": "Conexión manual",
   "desktop.address": "Dirección",
   "desktop.key": "Código",

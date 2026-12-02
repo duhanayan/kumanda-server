@@ -506,7 +506,6 @@ I18N.register("ru_RU", {
   "desktop.newKeyConfirm": "Старый код сразу перестанет работать. Подключённым телефонам нужно будет отсканировать новый QR-код.",
   "desktop.newKeyYes": "Создать",
   "desktop.newKeyDone": "Новый код создан. Отсканируйте QR-код на телефонах заново.",
-  "desktop.openWeb": "Открыть веб-интерфейс",
   "desktop.manual": "Ручное подключение",
   "desktop.address": "Адрес",
   "desktop.key": "Код",

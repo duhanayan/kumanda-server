@@ -506,7 +506,6 @@ I18N.register("zh_CN", {
   "desktop.newKeyConfirm": "旧访问码将立即失效。已连接的手机需要重新扫描新的二维码。",
   "desktop.newKeyYes": "生成",
   "desktop.newKeyDone": "已生成新访问码。请在手机上重新扫描二维码。",
-  "desktop.openWeb": "打开网页界面",
   "desktop.manual": "手动连接",
   "desktop.address": "地址",
   "desktop.key": "访问码",

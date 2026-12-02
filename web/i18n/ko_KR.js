@@ -506,7 +506,6 @@ I18N.register("ko_KR", {
   "desktop.newKeyConfirm": "이전 코드는 즉시 사용할 수 없게 됩니다. 연결된 휴대폰은 새 QR 코드를 다시 스캔해야 합니다.",
   "desktop.newKeyYes": "생성",
   "desktop.newKeyDone": "새 코드가 생성되었습니다. 휴대폰에서 QR 코드를 다시 스캔하세요.",
-  "desktop.openWeb": "웹 인터페이스 열기",
   "desktop.manual": "수동 연결",
   "desktop.address": "주소",
   "desktop.key": "코드",

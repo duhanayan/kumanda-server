@@ -506,7 +506,6 @@ I18N.register("zh_TW", {
   "desktop.newKeyConfirm": "舊存取碼會立即失效。已連線的手機需要重新掃描新的 QR 碼。",
   "desktop.newKeyYes": "產生",
   "desktop.newKeyDone": "已產生新存取碼。請在手機上重新掃描 QR 碼。",
-  "desktop.openWeb": "開啟網頁介面",
   "desktop.manual": "手動連線",
   "desktop.address": "位址",
   "desktop.key": "存取碼",

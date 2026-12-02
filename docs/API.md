@@ -45,7 +45,6 @@ diğerleri `403 LOCAL_ONLY` alır. `desktop.*` dosyaları da ağdan istenirse `4
 |---|---|
 | `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phones`: son 10 sn'de `/api/state` soran farklı uzak IP sayısı. `phase`: istemci kapalıysa `null`. |
 | `POST /api/desktop/rotate-key` | Yeni kod üretir; yanıt yeni `info`. |
-| `POST /api/desktop/open-web` | Web arayüzünü varsayılan tarayıcıda açar. |
 | `GET /api/desktop/push` | Bildirim durumu: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. Özel anahtarın içeriği ve cihaz belirteçleri **dönmez**; `id` belirtecin özetinin ilk 12 hanesi. |
 | `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → yeni durum. `p8`: .p8 dosyasının metni (≤ 16 KB); verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir. Hata: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
 | `POST /api/desktop/push/clear` | Anahtarı ve `apns.json`'u siler → yeni durum. |

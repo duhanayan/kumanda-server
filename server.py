@@ -118,7 +118,8 @@ def client_command_lines():
 def parse_client_args(text):
     """Komut satırı çıktısından (port, şifre). Windows'ta değerler tırnak içinde olabilir."""
     for line in (text or "").splitlines():
-        if "--app-port=" not in line:
+        # Riot Client da aynı argümanları taşır; sadece League istemcisinin (LeagueClientUx) satırı geçerli.
+        if "LeagueClientUx" not in line or "--app-port=" not in line:
             continue
         port = re.search(r"--app-port=\"?(\d+)", line)
         token = re.search(r"--remoting-auth-token=\"?([\w-]+)", line)
@@ -2307,10 +2308,6 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())
-        if method == "POST" and path == "/api/desktop/open-web":
-            import webbrowser
-            webbrowser.open(web_url())
-            return self._send(200, {"ok": True})
         return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
     def _desktop_push(self, method, path):

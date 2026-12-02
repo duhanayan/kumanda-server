@@ -506,7 +506,6 @@ I18N.register("hu_HU", {
   "desktop.newKeyConfirm": "A régi kód azonnal érvénytelenné válik. A csatlakoztatott telefonoknak újra be kell olvasniuk az új QR-kódot.",
   "desktop.newKeyYes": "Létrehozás",
   "desktop.newKeyDone": "Új kód létrehozva. Olvasd be újra a QR-kódot a telefonokon.",
-  "desktop.openWeb": "Webes felület megnyitása",
   "desktop.manual": "Kézi csatlakozás",
   "desktop.address": "Cím",
   "desktop.key": "Kód",
