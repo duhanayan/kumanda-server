@@ -322,7 +322,6 @@ I18N.register("el_GR", {
   "skins.chromas": "Χρωματισμοί · {name}",
   "skins.default": "Προεπιλογή",
   "skins.defaultChroma": "Προεπιλεγμένο χρώμα",
-  "skins.hidden": { "one": "Κρύφτηκε {n} εμφάνιση που δεν έχεις.", "other": "Κρύφτηκαν {n} εμφανίσεις που δεν έχεις." },
 
   "auto.title": "Αυτόματη λειτουργία",
   "auto.loadFailed": "Οι ρυθμίσεις δεν φόρτωσαν.",

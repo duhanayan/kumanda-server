@@ -329,7 +329,6 @@ I18N.register("ar_AE", {
   "skins.chromas": "التلوينات · {name}",
   "skins.default": "الافتراضي",
   "skins.defaultChroma": "اللون الافتراضي",
-  "skins.hidden": {
     "zero": "لا توجد أزياء مخفية.",
     "one": "تم إخفاء زي واحد لا تملكه.",
     "two": "تم إخفاء زيّين لا تملكهما.",

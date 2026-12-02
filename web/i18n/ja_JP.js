@@ -322,7 +322,6 @@ I18N.register("ja_JP", {
   "skins.chromas": "クロマ · {name}",
   "skins.default": "デフォルト",
   "skins.defaultChroma": "デフォルトカラー",
-  "skins.hidden": "未所持のスキン{n}個を非表示にしています。",
 
   "auto.title": "オートモード",
   "auto.loadFailed": "設定を読み込めませんでした。",

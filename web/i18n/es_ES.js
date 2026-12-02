@@ -322,7 +322,6 @@ I18N.register("es_ES", {
   "skins.chromas": "Cromas · {name}",
   "skins.default": "Predeterminado",
   "skins.defaultChroma": "Color predeterminado",
-  "skins.hidden": { "one": "Se ha ocultado {n} aspecto que no tienes.", "other": "Se han ocultado {n} aspectos que no tienes." },
 
   "auto.title": "Modo automático",
   "auto.loadFailed": "No se han podido cargar los ajustes.",

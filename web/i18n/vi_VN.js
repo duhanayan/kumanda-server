@@ -322,7 +322,6 @@ I18N.register("vi_VN", {
   "skins.chromas": "Đa Sắc · {name}",
   "skins.default": "Mặc định",
   "skins.defaultChroma": "Màu mặc định",
-  "skins.hidden": "Đã ẩn {n} trang phục bạn chưa sở hữu.",
 
   "auto.title": "Chế độ tự động",
   "auto.loadFailed": "Không tải được cài đặt.",

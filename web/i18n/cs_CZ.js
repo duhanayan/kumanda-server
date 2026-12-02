@@ -322,7 +322,6 @@ I18N.register("cs_CZ", {
   "skins.chromas": "Barevné varianty · {name}",
   "skins.default": "Výchozí",
   "skins.defaultChroma": "Výchozí barva",
-  "skins.hidden": { "one": "{n} nevlastněný skin je skrytý.", "few": "{n} nevlastněné skiny jsou skryté.", "many": "{n} nevlastněného skinu je skryto.", "other": "{n} nevlastněných skinů je skryto." },
 
   "auto.title": "Automatický režim",
   "auto.loadFailed": "Nastavení se nepodařilo načíst.",

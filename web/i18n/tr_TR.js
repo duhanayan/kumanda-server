@@ -323,7 +323,6 @@ I18N.register("tr_TR", {
   "skins.chromas": "Renkler · {name}",
   "skins.default": "Varsayılan",
   "skins.defaultChroma": "Varsayılan renk",
-  "skins.hidden": "Sahip olmadığın {n} kostüm gizlendi.",
 
   "auto.title": "Otomatik mod",
   "auto.loadFailed": "Ayarlar yüklenemedi.",

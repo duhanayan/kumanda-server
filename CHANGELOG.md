@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Web arayüzü: kostüm listesinin altındaki "Sahip olmadığın X kostüm gizlendi" notu kaldırıldı
 - Web arayüzü: yasaklanan şampiyonlar listede kalır ama kırmızı çizgi ve yasak işaretiyle gösterilir, seçilemez
 
 ## 1.2.3 — 2026-12-02
