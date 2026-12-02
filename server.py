@@ -1709,6 +1709,63 @@ def mode_features(session):
         })
     return {"hasBans": has_bans, **_mode_features["value"]}
 
+def bench_state(session):
+    """ARAM bankı: kimsenin seçmediği, takas edilebilecek şampiyonlar.
+
+    Kayıtlı ARAM oturumlarında (kuyruk 450) `benchEnabled: true` ve
+    `benchChampions: [{"championId", "isPriority"}]` geliyor. Bank kapalıysa None."""
+    if not session.get("benchEnabled"):
+        return None
+    out = []
+    for b in session.get("benchChampions") or []:
+        cid = (b or {}).get("championId") or 0
+        if isinstance(cid, int) and cid > 0:
+            out.append({"championId": cid, "isPriority": bool(b.get("isPriority"))})
+    return out
+
+
+def rerolls_remaining(session):
+    """Kalan yeniden zar atma hakkı; istemci zar atmaya izin vermiyorsa 0."""
+    if not session.get("allowRerolling"):
+        return 0
+    n = session.get("rerollsRemaining") or 0
+    return n if isinstance(n, int) and n > 0 else 0
+
+
+def aram_subset(session, my_action):
+    """Yeni ARAM: seçim başında oyuncuya sunulan 2–3 şampiyon.
+
+    Oturumda `allowSubsetChampionPicks: true` ve seçim eylemimiz sürüyorsa, sunulan şampiyonlar
+    `GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list` ile okunur (istemcide
+    `inventoryDraft.subsetChampionIds`). Seçim bitince veya liste boşsa None."""
+    if not session.get("allowSubsetChampionPicks"):
+        return None
+    if not my_action or my_action.get("type") != "pick" or my_action.get("intent"):
+        return None
+    ids = lcu.get("/lol-lobby-team-builder/champ-select/v1/subset-champion-list") or []
+    ids = [i for i in ids if isinstance(i, int) and i > 0] if isinstance(ids, list) else []
+    return ids or None
+
+
+def bench_swap(champion_id):
+    """Kendi şampiyonunu banktaki bir şampiyonla değiştirir (ARAM).
+
+    Sadece bank açıkken ve şampiyon şu an bankta duruyorsa istemciye gönderilir."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    bench = bench_state(s) if s else None
+    if bench is None or champion_id not in {b["championId"] for b in bench}:
+        return 409, err("BENCH_CHAMPION_UNAVAILABLE", "Bu şampiyon bankta değil", championId=champion_id)
+    return lcu.request("POST", f"/lol-champ-select/v1/session/bench/swap/{champion_id}")
+
+
+def reroll():
+    """Şampiyonu yeniden zar at (ARAM); sadece istemci izin veriyorsa ve hak kaldıysa."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s or rerolls_remaining(s) <= 0:
+        return 409, err("REROLL_NOT_ALLOWED", "Yeniden zar atma hakkın yok")
+    return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
+
+
 def champ_select_state():
     s = lcu.get("/lol-champ-select/v1/session")
     if not s:
@@ -1805,7 +1862,9 @@ def champ_select_state():
             allowed = fallback_allowed(my_action["type"], taken)
             source = "fallback"
 
-    record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source})
+    subset = aram_subset(s, my_action)
+    record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source,
+                        "subset": subset})
 
     # Yasakları takımlara ayırıp sakla: oyun başlayınca analizde gösterilecek.
     my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
@@ -1844,6 +1903,12 @@ def champ_select_state():
         "queueNameParams": qparams,
         "bansMine": [cid for cid in _last_bans["mine"]],
         "bansTheirs": [cid for cid in _last_bans["theirs"]],
+        # ARAM: kimsenin seçmediği şampiyonlar ("Kullanılabilir şampiyonlar"); bank yoksa None
+        "bench": bench_state(s),
+        # ARAM: seçim başında sunulan 2–3 şampiyon (seçim sürerken); yoksa None
+        "subset": subset,
+        # Kalan yeniden zar atma hakkı (istemci izin vermiyorsa 0)
+        "rerollsRemaining": rerolls_remaining(s),
     }
 
 
@@ -2169,6 +2234,10 @@ def do_action(a):
             "PATCH", f"/lol-champ-select/v1/session/actions/{aid}",
             {"championId": cid, "completed": True},
         )
+    if t == "bench_swap":
+        return bench_swap(int(a["championId"]))
+    if t == "reroll":
+        return reroll()
     if t == "spells":
         s1, s2 = int(a["spell1"]), int(a["spell2"])
         mode, _ = current_map()

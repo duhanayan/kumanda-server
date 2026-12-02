@@ -2,6 +2,9 @@
 
 ## Yayınlanmamış
 
+- ARAM şampiyon seçimi: üstte "Kullanılabilir şampiyonlar" şeridi (bank; öncelikli olanlar vurgulu, boş yuvalar 10'a kadar kesikli). Şampiyonu kilitledikten sonra banktaki bir şampiyona dokununca takas edilir. Sunucu `bench` alanını ve `bench_swap` komutunu (`POST /lol-champ-select/v1/session/bench/swap/{id}`) ekledi; bankta olmayan şampiyon için `BENCH_CHAMPION_UNAVAILABLE`
+- Yeni ARAM: seçim başında sunulan 2–3 şampiyon, şampiyon ızgarası yerine büyük kartlar olarak gösterilir; karta dokunmak seçer (istemcideki gibi). Sunucu `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) ve `rerollsRemaining` alanlarını, `reroll` komutunu (`POST /lol-champ-select/v1/session/my-selection/reroll`) ekledi; hak yoksa `REROLL_NOT_ALLOWED`
+- Web arayüzü: `?demo=aram` önizlemesi
 - Şampiyon seçimi: rakip satırlarında ad satırı — istemci gösteriyorsa gerçek ad (gizli adlar gizli kalır), botlarda "Bot", diğerlerinde sırasıyla "Rakip 1", "Rakip 2"…; takım arkadaşı botlar "Bot" olarak görünür. Sunucu `theirTeam`'e `name`/`bot`, `myTeam`'e `bot` ekliyor
 - Şampiyon seçimi: başlıkta duruma göre aşama ("Yasaklama aşaması", "Seçim aşaması", "Yasaklama/Seçim sırası sende"); sunucu `currentActionType` gönderiyor
 - Şampiyon seçimi: yasak sırası sende iken vurgular altından kırmızıya döner (başlık çizgisi, süre, seçili şampiyon, "Yasakla" düğmesi)

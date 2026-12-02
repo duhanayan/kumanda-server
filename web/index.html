@@ -130,6 +130,11 @@
         <div class="diamond" role="timer"><span id="cs-timer"></span></div>
       </header>
       <div id="cs-requests" class="requests"></div>
+      <!-- ARAM: kimsenin seçmediği şampiyonlar (bank); dokununca takas -->
+      <div id="cs-bench" class="cs-bench" hidden>
+        <span class="label" data-i18n="cs.bench">Kullanılabilir şampiyonlar</span>
+        <div id="cs-bench-row" class="bench-row"></div>
+      </div>
       <div class="cs-bans" aria-label="Yasaklar" data-i18n-attr="aria-label:cs.bans">
         <div id="cs-bans-mine" class="ban-row" aria-label="Takımının yasakları" data-i18n-attr="aria-label:cs.teamBans"></div>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8C8270" stroke-width="2" stroke-linecap="round" role="img" aria-label="Yasaklar" data-i18n-attr="aria-label:cs.bans"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
@@ -158,6 +163,9 @@
           </label>
         </div>
         <div id="cs-grid" class="grid"></div>
+        <!-- Yeni ARAM: sunulan 2–3 şampiyon; karta dokunmak seçer -->
+        <div id="cs-subset" class="subset" hidden></div>
+        <button id="cs-reroll" class="outline-btn reroll-btn" hidden></button>
       </div>
 
       <!-- Kilitledikten sonra: kostümler listenin yerinde -->

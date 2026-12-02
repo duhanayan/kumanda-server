@@ -271,6 +271,25 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .ban.empty { border-style: dashed; border-color: #4A3E26; }
 .ban-row.theirs .ban { border-color: #8A4A3A; }
 .ban-row.theirs .ban.empty { border-color: #5A3028; }
+/* ARAM bankı: "Kullanılabilir şampiyonlar" (10 yuva, boşlar kesikli) */
+.cs-bench { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 6px 12px 8px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
+.bench-row { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.bench { width: 100%; aspect-ratio: 1; max-width: 44px; padding: 0; color: var(--gold-hi); border: 1px solid var(--edge-2); background: var(--panel-2); display: block; overflow: hidden; position: relative; }
+.bench img { width: 100%; height: 100%; display: block; }
+.bench.empty { border-style: dashed; border-color: #4A3E26; background: transparent; }
+.bench.prio { border-color: var(--gold); box-shadow: 0 0 6px rgba(242, 217, 140, 0.35); }
+.bench:disabled:not(.busy) img { opacity: 0.55; }
+.bench.busy img { opacity: 0.35; }
+.bench.busy::after { position: absolute; inset: 0; margin: auto; }
+/* Yeni ARAM: 2–3 büyük şampiyon kartı */
+.subset { flex: none; display: flex; gap: 10px; justify-content: center; align-items: flex-start; padding: 6px 0 10px; }
+.subset-card { flex: 1 1 0; max-width: 140px; min-width: 0; background: var(--panel-2); border: 1px solid #4A3E26; padding: 0 0 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text); font-family: var(--serif); font-size: 13px; letter-spacing: 0.04em; position: relative; }
+.subset-card img { width: 100%; aspect-ratio: 1; display: block; }
+.subset-card span { max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subset-card:hover:not(:disabled), .subset-card:focus-visible { border-color: var(--gold-hi); box-shadow: 0 0 12px rgba(242, 217, 140, 0.45); }
+.subset-card.busy img { opacity: 0.4; }
+.subset-card.busy::after { position: absolute; top: 30%; inset-inline: 0; margin: auto; }
+.reroll-btn { flex: none; align-self: center; margin-bottom: 10px; }
 /* Takımlar: şampiyon listesine yer kalsın diye üst sınırlı, aşarsa kendi içinde kayar */
 .cs-teams { flex: none; max-height: 32dvh; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); }
 .col { display: flex; flex-direction: column; background: var(--bg); }

@@ -222,8 +222,15 @@ toplu istek kullanır.
     "currentActionType": "ban"|"pick"|null,  // şu an süren (tamamlanmamış) eylemlerin türü; planlamada null
     "canQuit": bool,                 // istemci "Çık" düğmesini gösteriyor mu (özel oyun: true, eşleşmeli: false)
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
-    "hasBans": true, "hasRunes": true, "hasSpells": true  // modda yasak / rün / büyü seçimi var mı
+    "hasBans": true, "hasRunes": true, "hasSpells": true, // modda yasak / rün / büyü seçimi var mı
                                      // (kör seçim, ARAM, özel oyun: yasak yok; Arena, Swarm: rün ve büyü yok)
+    "bench": [{"championId", "isPriority": bool}] | null,
+                                     // ARAM "Kullanılabilir şampiyonlar": kimsenin seçmediği şampiyonlar
+                                     // (oturumda benchEnabled → benchChampions); bank yoksa null
+    "subset": [championId] | null,   // yeni ARAM: seçim başında sunulan 2–3 şampiyon; sadece seçim
+                                     // eylemim sürerken ve allowSubsetChampionPicks açıksa
+                                     // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
+    "rerollsRemaining": 0            // kalan yeniden zar atma hakkı (allowRerolling kapalıysa 0)
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
                                      // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
@@ -260,13 +267,15 @@ istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUN
 | `search_start` / `search_cancel` | — | Sıra |
 | `accept` / `decline` | — | Maç bulundu |
 | `hover` | `actionId`, `championId` | Üzerine gel / göster |
-| `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok) |
+| `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok). ARAM'da `subset` kartından seçmek de budur |
 | `spells` | `spell1`, `spell2` | |
 | `rune_page` | `pageId` | Aktif sayfa |
 | `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Önerilen rün; boş sayfa yoksa `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
 | `save_page` | `pageId` (`"new"` olabilir), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rün düzenleyici |
 | `skin` | `skinId` | Kostüm/renk |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Değişim |
+| `bench_swap` | `championId` | ARAM: şampiyonumu banktaki şampiyonla değiştir (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). Şampiyon bankta değilse `409 BENCH_CHAMPION_UNAVAILABLE` |
+| `reroll` | — | ARAM: yeniden zar at (`POST /lol-champ-select/v1/session/my-selection/reroll`). `rerollsRemaining` 0 ise `409 REROLL_NOT_ALLOWED` |
 | `send_message` | `conversationId`, `body`, `group` | |
 | `invite` | `summonerId` | Lobiye davet |
 | `invite_answer` | `invitationId`, `op`: accept/decline | |
@@ -302,6 +311,8 @@ Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
 | `SPELLS_NOT_ALLOWED` | Bu büyüler bu modda seçilemez | |
 | `INVALID_OP` | Geçersiz işlem | |
 | `INVALID_SWAP` | Geçersiz değişim isteği | |
+| `BENCH_CHAMPION_UNAVAILABLE` | Bu şampiyon bankta değil | `championId` |
+| `REROLL_NOT_ALLOWED` | Yeniden zar atma hakkın yok | |
 | `RUNES_INVALID` | Rün seçimi eksik veya kurallara aykırı | |
 | `CANNOT_ADD_PAGE` | Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet | |
 | `PAGE_NOT_EDITABLE` | Bu sayfa düzenlenemiyor | |
