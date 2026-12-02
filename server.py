@@ -1673,6 +1673,30 @@ def visible_name(p):
         return ""
     return p.get("gameName") or ""
 
+
+# Rün sayfası ve büyü seçimi olmayan modlar (Arena: güçlendirmeler, Sıçra sabit; Swarm: PvE).
+NO_LOADOUT_MODES = {"CHERRY", "STRAWBERRY"}
+_mode_features = {"key": None, "value": None}
+
+
+def mode_features(session):
+    """Bu şampiyon seçiminde yasak, rün ve sihirdar büyüsü var mı?
+
+    - Yasak: istemcinin eylem listesinde yasak eylemi varsa (kör seçim, ARAM, özel oyun… yok).
+      `bans.numBans` her modda 0 geldiği için güvenilmez.
+    - Rün ve büyü: NO_LOADOUT_MODES'ta yok; büyü ayrıca moda uygun büyü yoksa yok.
+    Mod bilgisi oturum başına bir kez okunur."""
+    has_bans = any(a.get("type") == "ban" for group in session.get("actions", []) for a in group)
+    key = (session.get("gameId"), session.get("queueId"))
+    if _mode_features["key"] != key:
+        mode, _ = current_map()
+        loadout = mode.upper() not in NO_LOADOUT_MODES
+        _mode_features.update(key=key, value={
+            "hasRunes": loadout,
+            "hasSpells": loadout and bool(spells_for_mode(mode)),
+        })
+    return {"hasBans": has_bans, **_mode_features["value"]}
+
 def champ_select_state():
     s = lcu.get("/lol-champ-select/v1/session")
     if not s:
@@ -1791,6 +1815,7 @@ def champ_select_state():
         "timeLeft": time_left(timer),
         # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
         "side": "red" if mine.get("team") == 2 else "blue",
+        **mode_features(s),
         "queueName": qname,
         "queueNameCode": qcode,              # ad sunucuda üretildiyse dolu (ör. custom_draft), yoksa None
         "queueNameParams": qparams,

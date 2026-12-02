@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Şampiyon seçimi: `hasBans`, `hasRunes`, `hasSpells` — yasak olmayan modlarda (kör seçim, ARAM, özel oyun) yasak satırı, rün/büyü olmayan modlarda (Arena, Swarm) rün düğmesi ve büyü kutuları gösterilmez
 - **Düzeltme:** dereceli şampiyon seçiminde adı açık takım arkadaşlarının (`nameVisibilityType: UNHIDDEN`) adları görünmüyordu; artık görünüyor. Riot'un gizlediği adlar (`HIDDEN`) gösterilmez
 - Web arayüzü uygulamayla aynı görünüm ve davranışa getirildi (eşlik raporu): sekmeler yalnız geçiş yapar, panellerde "Kapat" yok, açık sohbet korunur; istek sürerken düğmeler kilitli; davetler ve otomatik mod şeridi yalnız mod seçimi ve lobide; Otomatik'te 3 yuvalı seçim/yasak listesi ve rün seçimi paneli; Profil'de Bağlantı, Ayarlar (dil) ve Uygulama (sürüm, lisanslar) bölümleri; şampiyon seçiminde takım arkadaşlarının büyüleri, rol simgeleri, yeni değişim menüsü; yükleme/hata durumları ve "Tekrar dene"; metinlerde "Mac" yerine "bilgisayar" (22 dil)
 - `/api/state` sunucu sürümünü (`serverVersion`) da gönderiyor
