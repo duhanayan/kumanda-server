@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 1.2.2 — 2026-12-02
+
+- **Düzeltme (1.2.0'da bozulmuştu):** sunucu League istemcisi yerine Riot Client'a bağlanıyordu; istemciye giden her istek `404 Invalid URI format` alıyordu (özel oyun kurma dahil) ve masaüstü penceresi oyun durumunu hep "Ana menü" gösteriyordu. Artık yalnızca `LeagueClientUx` süreci kullanılıyor
+- Masaüstü penceresinden "Web arayüzünü aç" düğmesi kaldırıldı ("Tarayıcıdan bağlan" bölümü yerini aldı)
+
 ## 1.2.1 — 2026-12-02
 
 - Windows: sunucu terminalden çalıştırılınca Türkçe karakterli çıktıda çöküyordu (konsol kodlaması); çıktı artık UTF-8

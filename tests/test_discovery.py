@@ -15,7 +15,16 @@ WIN = ('"D:\\Games\\Riot Games\\League of Legends\\LeagueClientUx.exe" "--riotcl
        'EXE=D:\\Games\\Riot Games\\League of Legends\\LeagueClientUx.exe')
 
 
+RIOT_CLIENT = ("/Users/Shared/Riot Games/Riot Client.app/Contents/Frameworks/Riot Client.app/Contents/MacOS/"
+               "RiotClientServices --app-port=50001 --remoting-auth-token=riotclienttoken --launch-product=league_of_legends")
+
+
 class ParseTest(unittest.TestCase):
+    def test_riot_client_is_ignored(self):
+        # Riot Client satırı önce gelse de League istemcisi seçilmeli (yoksa her istek 404 "Invalid URI format").
+        self.assertEqual(server.parse_client_args(RIOT_CLIENT + "\n" + MAC), (49294, "Xy-12_ab"))
+        self.assertIsNone(server.parse_client_args(RIOT_CLIENT))
+
     def test_mac_ps_line(self):
         self.assertEqual(server.parse_client_args(MAC), (49294, "Xy-12_ab"))
 
