@@ -3,10 +3,14 @@
 ## Unreleased
 
 - Desktop: automatic updates. Kumanda checks GitHub releases at start and every 2 hours, downloads a newer version in the background, verifies its SHA-256 digest and installs it, then restarts. It waits while a phone is connected and the client is in the lobby, queue, ready check or champ select. The window shows the version and a short update note (`/api/desktop/info` → `version`, `update`). Off when running from source or with `KUMANDA_NO_UPDATE=1`
+- Game mode names follow the phone's language (official Riot translations from CommunityDragon, cached per language), so an English League client no longer gives English mode names on a Turkish phone. Phones send `X-Kumanda-Lang`; without it, or if the names can't be fetched, the client's own names are used
 - Play page: game modes are shown as a two-column card grid with an icon per mode (same as the app); single "Play" title
 - **Fix (Windows):** an action could succeed but the phone still showed "Couldn't reach the server". Request bodies are now always read before replying (Windows reset the connection when a reply was sent first), and an unexpected error in an endpoint returns `500 INTERNAL` instead of dropping the connection. Details go to `error.log` in the data folder (no access key in it)
 - Web: when the computer disconnects this phone (for example another phone was approved), the page goes back to the start screen with a "Disconnected from the computer" notice instead of staying on the old screen
 - Desktop: a new pairing request opens the window and brings it to the front, even when Kumanda is minimized to the tray / menu bar
+- Web lobby: the member and invite boxes all have the same width again (a chat CSS class with the same name overrode the team row's grid)
+- Web: no toast after adding, changing or removing a bot; the Auto mode "Recent" log was removed; the Auto mode champion picker uses the same role icons + search row as champion select
+- Web profile: the Connection section (computer name, server address) and the "same Wi-Fi" note were removed
 
 ## 1.4.0 — 2026-12-05
 

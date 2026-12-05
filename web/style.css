@@ -537,8 +537,8 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .msg .mfrom { display: block; font-size: 10px; font-weight: 700; color: var(--gold); margin-bottom: 1px; }
 .msg .mtime { display: block; font-size: 10px; text-align: end; margin-top: 2px; color: var(--muted-2); }
 .msg.mine .mtime { color: #4A3A14; }
-.mrow { display: flex; align-items: flex-end; gap: 6px; align-self: flex-start; max-width: 88%; }
-.mrow .msg { max-width: none; min-width: 0; }
+.msg-row { display: flex; align-items: flex-end; gap: 6px; align-self: flex-start; max-width: 88%; }
+.msg-row .msg { max-width: none; min-width: 0; }
 .msav { width: 24px; height: 24px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #1A2234; border: 1px solid #6A5A36; color: var(--muted); font-family: var(--serif); font-size: 11px; }
 .msav img { width: 100%; height: 100%; display: block; }
 .msg.sys { align-self: center; background: none; border: 0; font-size: 11px; color: var(--muted-2); padding: 2px; }
@@ -607,9 +607,6 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .auto-sec { border: 1px solid var(--line); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .auto-sec h4 { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #B49A66; font-weight: 600; }
 .auto-spells { display: flex; gap: 10px; align-items: center; }
-.auto-log { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.auto-log div { display: flex; gap: 10px; }
-.auto-log time { color: var(--muted-2); font-variant-numeric: tabular-nums; flex: none; }
 
 /* ---------- Alttan açılan panel ---------- */
 .sheet-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 50; }
@@ -628,9 +625,6 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .spell-opt img { width: 100%; aspect-ratio: 1; border: 2px solid transparent; }
 .spell-opt.sel img { border-color: var(--gold-hi); }
 .spell-opt.sel { color: var(--text); }
-.role-filter { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
-.role-filter button { height: 34px; font-size: 11px; font-weight: 600; border: 1px solid var(--line-2); background: #0A111F; color: var(--muted); }
-.role-filter button.sel { border-color: var(--gold); color: var(--gold-hi); background: #2A2414; }
 .rec { background: var(--panel-2); border: 1px solid var(--edge); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .rec-top { display: flex; align-items: center; gap: 10px; }
 .rec-top > img { width: 42px; height: 42px; }
