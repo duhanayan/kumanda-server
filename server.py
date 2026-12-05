@@ -15,6 +15,8 @@ Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
 """
 
 import base64
+import codecs
+import io
 import json
 import os
 import re
@@ -37,14 +39,35 @@ import kumanda_paths as paths
 import kumanda_push as push_mod
 import kumanda_push_events as push_events
 
-# Windows konsolu (cp1252 vb.) Türkçe karakterleri yazamaz; print() çökmesin diye çıktı UTF-8 ve
-# yazılamayan karakterlerde "?" ile devam eder. Pencereli pakette stdout yoktur (None), dokunulmaz.
-for _stream in (sys.stdout, sys.stderr):
-    if _stream is not None and hasattr(_stream, "reconfigure"):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except (ValueError, OSError):
-            pass
+# Windows konsolu (cp1252, Türkçe Windows'ta cp1254 vb.) Türkçe karakterleri ve çizgileri yazamaz; print()
+# uygulamayı çökertmesin diye çıktı UTF-8'e çevrilir, yazılamayan karakter "?" olur. Pencereli pakette stdout
+# genelde None'dır; ama uygulama bir başlatıcıdan/kısayoldan açılınca Windows yerel kodlamalı bir akış
+# verebilir ve reconfigure işe yaramayabilir: o zaman akış UTF-8 bir sarmalayıcıyla değiştirilir.
+def utf8_stream(stream):
+    """[stream]'i UTF-8 (errors=replace) yazan bir akış olarak döner; yapılamazsa olduğu gibi."""
+    if stream is None:
+        return None
+    try:
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
+    try:
+        if codecs.lookup(stream.encoding or "ascii").name == "utf-8" and getattr(stream, "errors", "") == "replace":
+            return stream
+    except (LookupError, TypeError):
+        pass
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        return stream
+    try:
+        stream.flush()
+        return io.TextIOWrapper(buffer, encoding="utf-8", errors="replace", line_buffering=True)
+    except (ValueError, OSError):
+        return stream
+
+
+sys.stdout = utf8_stream(sys.stdout)
+sys.stderr = utf8_stream(sys.stderr)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
