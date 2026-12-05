@@ -3117,7 +3117,12 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/queues":
                     return self._send(200, mode_list())
                 if u.path == "/api/spells":
-                    return self._send(200, spells_for_mode(current_map()[0]))
+                    # ?mode=CLASSIC: Otomatik mod rolleri yalnız Sihirdar Vadisi'nde geçerli; istemcide
+                    # o an hangi mod seçili olursa olsun Vadi büyüleri listelenir.
+                    mode = (qs.get("mode") or [""])[0].upper()
+                    if not re.fullmatch(r"[A-Z0-9_]{1,32}", mode):
+                        mode = current_map()[0]
+                    return self._send(200, spells_for_mode(mode))
                 if u.path == "/api/runes":
                     return self._send(200, runes_state())
                 if u.path == "/api/autopilot":

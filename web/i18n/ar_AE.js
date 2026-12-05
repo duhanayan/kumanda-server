@@ -205,6 +205,7 @@ I18N.register("ar_AE", {
   "serverError.AUTOPILOT_INVALID_RUNES": "اختيار رونيات غير صالح",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "اختر تعويذتين",
   "serverError.AUTOPILOT_OLD_APP": "هذه الإعدادات من إصدار أقدم من التطبيق؛ حدّث التطبيق",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "الأدغال تحتاج إلى الضربة القاضية",
 
   "difficulty.RSINTRO": "تمهيدي",
   "difficulty.RSBEGINNER": "مبتدئ",
@@ -377,6 +378,7 @@ I18N.register("ar_AE", {
   "auto.serverOutdated": "Kumanda على حاسوبك لا يدعم إعدادات لكل دور؛ حدّثه.",
   "auto.runesNoneShort": "دون تغيير",
   "auto.runesRecommendedShort": "المقترحة",
+  "auto.jungleSmiteNote": "في الأدغال تبقى الضربة القاضية مختارة دائمًا.",
 
   "autoEvent.autopilot_enabled": "تم تفعيل الوضع التلقائي",
   "autoEvent.settings_saved": "تم حفظ الإعدادات",

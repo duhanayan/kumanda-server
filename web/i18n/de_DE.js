@@ -205,6 +205,7 @@ I18N.register("de_DE", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Ungültige Runenauswahl",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Wähle zwei Zauber",
   "serverError.AUTOPILOT_OLD_APP": "Diese Einstellungen stammen von einer älteren App; aktualisiere die App",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Im Dschungel muss Zerschmettern gewählt sein",
 
   "difficulty.RSINTRO": "Einführung",
   "difficulty.RSBEGINNER": "Anfänger",
@@ -370,6 +371,7 @@ I18N.register("de_DE", {
   "auto.serverOutdated": "Kumanda auf deinem Computer unterstützt keine Einstellungen pro Rolle; aktualisiere es.",
   "auto.runesNoneShort": "Nicht ändern",
   "auto.runesRecommendedShort": "Empfohlen",
+  "auto.jungleSmiteNote": "Im Dschungel bleibt Zerschmettern immer ausgewählt.",
 
   "autoEvent.autopilot_enabled": "Automodus aktiviert",
   "autoEvent.settings_saved": "Einstellungen gespeichert",

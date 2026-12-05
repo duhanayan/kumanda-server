@@ -26,19 +26,24 @@ class SchemaTest(unittest.TestCase):
         self.assertFalse(d["enabled"])
         self.assertTrue(d["autoAccept"])
 
-    def test_migrates_old_single_lists_into_every_role(self):
-        old = {"enabled": True, "autoAccept": False, "picks": [103, 7, 7, 1, 2], "bans": [238],
+    def test_old_settings_keep_switches_but_roles_start_empty(self):
+        old = {"enabled": True, "autoAccept": False, "picks": [103, 7], "bans": [238],
                "spells": [4, 14], "runes": "recommended"}
         s = ap.load(old)
         self.assertTrue(s["enabled"])
         self.assertFalse(s["autoAccept"])
-        for r in ap.ROLES:
-            self.assertEqual([p["id"] for p in s["roles"][r]["picks"]], [103, 7, 1])
-            self.assertEqual(s["roles"][r]["picks"][0], {"id": 103, "spells": [4, 14], "runes": "recommended"})
-            self.assertEqual(s["roles"][r]["bans"], [238])
-        # roller birbirinden bağımsız kopyalar
-        s["roles"]["TOP"]["picks"][0]["spells"] = []
-        self.assertEqual(s["roles"]["MIDDLE"]["picks"][0]["spells"], [4, 14])
+        self.assertEqual(s["roles"], ap.empty_roles())
+
+    def test_jungle_spells_need_smite(self):
+        ok = ap.validate({"roles": {"JUNGLE": {"picks": [{"id": 64, "spells": [11, 4]}, {"id": 5, "spells": []}]}}})
+        self.assertEqual(ok["roles"]["JUNGLE"]["picks"][0]["spells"], [11, 4])
+        with self.assertRaises(ap.InvalidSettings) as e:
+            ap.validate({"roles": {"JUNGLE": {"picks": [{"id": 64, "spells": [4, 14]}]}}})
+        self.assertEqual(e.exception.code, "AUTOPILOT_JUNGLE_NEEDS_SMITE")
+        # diğer rollerde serbest; diskteki hatalı orman ayarı yüklenirken büyüler bırakılır
+        ap.validate({"roles": {"TOP": {"picks": [{"id": 64, "spells": [4, 14]}]}}})
+        s = ap.load({"roles": {"JUNGLE": {"picks": [{"id": 64, "spells": [4, 14], "runes": "recommended"}]}}})
+        self.assertEqual(s["roles"]["JUNGLE"]["picks"][0], {"id": 64, "spells": [], "runes": "recommended"})
 
     def test_load_never_raises_and_drops_bad_values(self):
         self.assertEqual(ap.load(None), ap.defaults())

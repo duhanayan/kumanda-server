@@ -87,3 +87,14 @@ class PairRequestWindowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpellsModeTest(HandlerErrorTest):
+    """Otomatik mod Vadi büyülerini ister (?mode=CLASSIC); istemcide başka mod seçili olsa da."""
+
+    def test_mode_query_overrides_current_mode(self):
+        with mock.patch.object(server, "current_map", return_value=("SWARM", 2)), \
+                mock.patch.object(server, "spells_for_mode", side_effect=lambda m: [{"mode": m}]):
+            self.assertEqual(self.request("/api/spells?mode=CLASSIC")[1], [{"mode": "CLASSIC"}])
+            self.assertEqual(self.request("/api/spells")[1], [{"mode": "SWARM"}])
+            self.assertEqual(self.request("/api/spells?mode=../x")[1], [{"mode": "SWARM"}])

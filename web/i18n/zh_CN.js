@@ -205,6 +205,7 @@ I18N.register("zh_CN", {
   "serverError.AUTOPILOT_INVALID_RUNES": "符文选择无效",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "请选择两个技能",
   "serverError.AUTOPILOT_OLD_APP": "这些设置来自旧版应用，请更新应用。",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "打野需要惩戒。",
 
   "difficulty.RSINTRO": "入门",
   "difficulty.RSBEGINNER": "新手",
@@ -370,6 +371,7 @@ I18N.register("zh_CN", {
   "auto.serverOutdated": "电脑上的 Kumanda 不支持按位置设置，请更新。",
   "auto.runesNoneShort": "不更改",
   "auto.runesRecommendedShort": "推荐",
+  "auto.jungleSmiteNote": "打野时惩戒始终保持选中。",
 
   "autoEvent.autopilot_enabled": "自动模式已开启",
   "autoEvent.settings_saved": "设置已保存",

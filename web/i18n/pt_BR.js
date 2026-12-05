@@ -205,6 +205,7 @@ I18N.register("pt_BR", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Seleção de runas inválida",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Escolha dois feitiços",
   "serverError.AUTOPILOT_OLD_APP": "Esses ajustes vieram de uma versão antiga do app; atualize o app",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "A selva precisa de Golpear",
 
   "difficulty.RSINTRO": "Introdução",
   "difficulty.RSBEGINNER": "Iniciante",
@@ -370,6 +371,7 @@ I18N.register("pt_BR", {
   "auto.serverOutdated": "O Kumanda no seu computador não suporta ajustes por rota; atualize-o.",
   "auto.runesNoneShort": "Não mexer",
   "auto.runesRecommendedShort": "Recomendadas",
+  "auto.jungleSmiteNote": "Na selva, Golpear fica sempre selecionado.",
 
   "autoEvent.autopilot_enabled": "Modo automático ligado",
   "autoEvent.settings_saved": "Configurações salvas",

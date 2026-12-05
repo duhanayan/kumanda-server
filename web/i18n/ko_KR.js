@@ -205,6 +205,7 @@ I18N.register("ko_KR", {
   "serverError.AUTOPILOT_INVALID_RUNES": "잘못된 룬 선택",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "주문 두 개를 선택하세요",
   "serverError.AUTOPILOT_OLD_APP": "이전 버전 앱에서 보낸 설정입니다. 앱을 업데이트하세요",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "정글은 강타가 필요합니다",
 
   "difficulty.RSINTRO": "입문",
   "difficulty.RSBEGINNER": "초급",
@@ -370,6 +371,7 @@ I18N.register("ko_KR", {
   "auto.serverOutdated": "컴퓨터의 Kumanda가 포지션별 설정을 지원하지 않습니다. 업데이트하세요.",
   "auto.runesNoneShort": "변경 안 함",
   "auto.runesRecommendedShort": "추천",
+  "auto.jungleSmiteNote": "정글에서는 강타가 항상 선택됩니다.",
 
   "autoEvent.autopilot_enabled": "자동 모드를 켰습니다",
   "autoEvent.settings_saved": "설정 저장됨",

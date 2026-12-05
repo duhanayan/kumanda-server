@@ -205,6 +205,7 @@ I18N.register("hu_HU", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Érvénytelen rúnaválasztás",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Válassz két varázslatot",
   "serverError.AUTOPILOT_OLD_APP": "Ezek a beállítások egy régebbi alkalmazásból jöttek; frissítsd az alkalmazást",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "A dzsungelhez Lesújtás kell",
 
   "difficulty.RSINTRO": "Bevezető",
   "difficulty.RSBEGINNER": "Kezdő",
@@ -370,6 +371,7 @@ I18N.register("hu_HU", {
   "auto.serverOutdated": "A gépeden lévő Kumanda nem támogatja a szerepkörönkénti beállításokat; frissítsd.",
   "auto.runesNoneShort": "Ne módosítsa",
   "auto.runesRecommendedShort": "Ajánlott",
+  "auto.jungleSmiteNote": "A dzsungelben a Lesújtás mindig kiválasztva marad.",
 
   "autoEvent.autopilot_enabled": "Automata mód bekapcsolva",
   "autoEvent.settings_saved": "Beállítások mentve",

@@ -205,6 +205,7 @@ I18N.register("en_US", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Invalid rune selection",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Choose two spells",
   "serverError.AUTOPILOT_OLD_APP": "These settings came from an older app; update the app",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Jungle needs Smite",
 
   "difficulty.RSINTRO": "Intro",
   "difficulty.RSBEGINNER": "Beginner",
@@ -370,6 +371,7 @@ I18N.register("en_US", {
   "auto.serverOutdated": "Kumanda on your computer doesn't support per-role settings; update it.",
   "auto.runesNoneShort": "Leave alone",
   "auto.runesRecommendedShort": "Recommended",
+  "auto.jungleSmiteNote": "Smite always stays selected in the jungle.",
 
   "autoEvent.autopilot_enabled": "Auto mode turned on",
   "autoEvent.settings_saved": "Settings saved",

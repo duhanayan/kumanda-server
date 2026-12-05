@@ -205,6 +205,7 @@ I18N.register("it_IT", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Selezione delle rune non valida",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Scegli due incantesimi",
   "serverError.AUTOPILOT_OLD_APP": "Queste impostazioni vengono da una versione vecchia dell'app; aggiornala",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Nella giungla serve Punizione",
 
   "difficulty.RSINTRO": "Introduzione",
   "difficulty.RSBEGINNER": "Principiante",
@@ -370,6 +371,7 @@ I18N.register("it_IT", {
   "auto.serverOutdated": "Kumanda sul computer non supporta le impostazioni per ruolo; aggiornalo.",
   "auto.runesNoneShort": "Non toccare",
   "auto.runesRecommendedShort": "Consigliate",
+  "auto.jungleSmiteNote": "Nella giungla Punizione resta sempre selezionata.",
 
   "autoEvent.autopilot_enabled": "Modalità auto attivata",
   "autoEvent.settings_saved": "Impostazioni salvate",
