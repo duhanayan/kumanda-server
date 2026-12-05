@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web champion select: the rune page button also shows the secondary rune tree next to the keystone
 - Web champion select header: "you start bottom left / top right" removed; the blue/red badge is enough
 - Web champion select: rune page on the left, summoner spells on the right; the "X locked in" bar after locking was removed
 - Desktop: automatic updates. Kumanda checks GitHub releases at start and every 2 hours, downloads a newer version in the background, verifies its SHA-256 digest and installs it, then restarts. It waits while a phone is connected and the client is in the lobby, queue, ready check or champ select. The window shows the version and a short update note (`/api/desktop/info` → `version`, `update`). Off when running from source or with `KUMANDA_NO_UPDATE=1`
