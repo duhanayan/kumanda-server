@@ -307,7 +307,26 @@ const ICON_SVG = {
   play: '<path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/>',
   wifiOff: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M3 3l18 18"/>',
   expand: '<path d="m6 9 6 6 6-6"/>',
+  // Oyun modları (uygulamadaki KIcons ile aynı çizimler)
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/>',
+  group: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/>',
+  swords: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6M8 16l-4 4M5 21l-2-2"/>',
+  snowflake: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
+  flame: '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-1.5-2-1.5-3C7 10 6 12.5 6 15a6 6 0 0 0 6 6z"/>',
+  arena: '<ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v6c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9"/>',
+  star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>',
 };
+
+// Mod kartının simgesi: bilinen kuyruklar kimliğe göre, diğerleri gruba göre (uygulamadaki KIcons.mode).
+const MODE_ICON_BY_ID = { 420: "trophy", 440: "group", 480: "bolt", 490: "bolt", 450: "snowflake", 2400: "flame", 1700: "arena", 1710: "arena", 1750: "arena" };
+const MODE_ICON_BY_GROUP = { ranked: "trophy", normal: "swords", aram: "snowflake", bots: "robot", custom: "map" };
+function modeIcon(q) {
+  if (q.custom) return q.custom === "practice" ? "target" : "map";
+  return MODE_ICON_BY_ID[q.id] || MODE_ICON_BY_GROUP[q.groupCode] || "star";
+}
 function svgIcon(name, size = 16) {
   const s = el("span", { style: "display:flex", "aria-hidden": "true" });
   s.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_SVG[name]}</svg>`;
@@ -390,9 +409,9 @@ function renderQueues(qs) {
   $("#queues").replaceChildren(...[...groups].map(([name, items]) =>
     el("div", { class: "group" },
       el("h3", {}, name),
-      el("div", { class: "list" }, ...items.map((q) =>
-        el("button", { onclick: (e) => chooseMode(q, e.currentTarget) },
-          queueTitle(q.name, q.nameCode), el("span", { class: "tag" }, t("common.select"), el("span", { class: "chev-fwd", "aria-hidden": "true" })))
+      el("div", { class: "mode-grid" }, ...items.map((q) =>
+        el("button", { class: "mode-tile", onclick: (e) => chooseMode(q, e.currentTarget) },
+          el("span", { class: "mode-ic" }, svgIcon(modeIcon(q), 20)), el("span", { class: "mode-name" }, queueTitle(q.name, q.nameCode)))
       )))
   ));
   queuesLoaded = true;

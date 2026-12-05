@@ -170,12 +170,20 @@ body.focus main { padding-bottom: 0; }
 /* ---------- Ana menü: mod listesi ---------- */
 .groups { display: flex; flex-direction: column; gap: 16px; }
 .group h3 { margin: 0 0 8px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted-2); font-weight: 600; }
-.list { display: flex; flex-direction: column; gap: 6px; }
-.list button {
-  display: flex; justify-content: space-between; align-items: center; text-align: start; height: 50px; padding: 0 14px;
-  background: var(--panel); border: 1px solid var(--line); font-family: var(--serif); font-size: 16px;
+.mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mode-tile {
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: start;
+  height: 78px; padding: 10px 10px 10px 12px; background: var(--panel); border: 1px solid var(--line);
 }
-.list button .tag { font-family: var(--sans); font-size: 12px; color: var(--muted); }
+.mode-tile { position: relative; }
+.mode-tile .mode-ic { color: var(--gold); }
+.mode-tile.busy { background: var(--panel-hi); border-color: var(--gold); }
+.mode-tile.busy .mode-ic { visibility: hidden; }
+.mode-tile.busy::after { position: absolute; top: 13px; inset-inline-start: 15px; margin: 0; color: var(--gold); }
+.mode-tile .mode-name {
+  font-family: var(--serif); font-size: 15px; line-height: 1.15; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .back { align-self: flex-start; }
 
 /* ---------- Lobi ---------- */
