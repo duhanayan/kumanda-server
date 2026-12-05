@@ -1,97 +1,97 @@
-# Değişiklik günlüğü
+# Changelog
 
-## Yayınlanmamış
+## Unreleased
 
-- Masaüstü: "Kumanda bağlı" satırında "Bağlantıyı kes" düğmesi. Bağlantısı kesilen telefon kendiliğinden geri bağlanamaz (`409 PHONE_KICKED`); telefonda "Bilgisayardan izin iste" ile yeniden bağlanır (`POST /api/desktop/phone-disconnect`)
-- Başka telefon bağlıyken "Bilgisayardan izin iste": bilgisayarda onay penceresi çıkar ("şu an bağlı olan cihazın bağlantısı kesilir: …"); izin verilince eski telefon düşer, yenisi bağlanır. Eşleşmiş telefon (erişim kodunu biliyor) için kod karşılaştırması yok; hiç eşleşmemiş yeni cihazlarda 4 haneli kod sürüyor. Bilgisayarın kendi LAN adresinden açılan tarayıcı telefon sayılmıyor
-- Aynı anda tek telefon: bir telefon bağlıyken başka bir telefon bağlanamaz (`409 PHONE_BUSY`, telefonda "Başka bir telefon bağlı: iPhone 11"). Bağlı telefon 10 sn istek göndermezse yer boşalır; bilgisayarda onaylanan yeni eşleşme eskisinin yerini alır. Uygulama cihaz adını `X-Kumanda-Device` başlığıyla gönderir, tarayıcıda ad User-Agent'tan tahmin edilir
-- Masaüstü penceresi: "League istemcisine bağlı: Fosforlu Kilot #EUW" (oturumdaki oyuncu), bağlı telefon sayısı yerine "Kumanda bağlı: iPhone 11". "Oyun durumu" satırı ve "Elle bağlanma" bölümü kaldırıldı. Dil seçicide "Otomatik (sistem dili)" yerine sistem dilinin adı yazıyor: "Otomatik (Türkçe)", "Automatic (English)"…
-- **Düzeltme:** Türkçe Windows'ta Kumanda açılırken "Kumanda başlatılamadı" diye çöküyordu (konsol cp1254 kodlamasında açılış bilgisi yazılamıyordu, `UnicodeEncodeError`). Çıktı her durumda UTF-8'e çevriliyor; açılış bilgisi yazılamasa bile uygulama açılıyor
-- Masaüstü penceresi yüksekliğini içeriğe göre ayarlıyor: boşluk ya da kesik kalmıyor, "Tarayıcıdan bağlan" / "Elle bağlanma" açılınca büyüyor, kapanınca küçülüyor (ekrana sığmazsa sayfa kayar)
-- Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü normal kullanıcıdan gizlendi: yalnız anahtar zaten kuruluysa ya da `KUMANDA_DEV=1` ile açılınca görünür (`/api/desktop/info` → `pushUi`)
-- Sıra cezaları: sıra yasağı (dodge/leaver; kalan süre, kimin cezası), düşük öncelikli sıra (arama başlamadan bekleme), dereceli kısıtlaması (önce oynanacak normal oyun sayısı), bilgisayarda onay bekleyen ceza uyarısı ve hesap askıya alma, ana sayfada ve lobide bakır renkli bir uyarıda gösterilir; sıra yasağı sürerken "Sıraya gir" kapalı. Sunucu `penalty` alanını gönderir (yalnız ceza varken). Uyarılar telefondan onaylanmaz. Web: `?demo=penalty`
-- Yerel ağda kendiliğinden bulunma: sunucu kendini Bonjour ile (`_kumanda._tcp`) duyurur, telefon uygulaması bilgisayarı QR okutmadan bulur. Bağlanmak isteyen telefonun adı ve 4 haneli kod bilgisayar penceresinde çıkar; "İzin ver" denmeden erişim kodu verilmez (`/api/hello`, `/api/pair-request`, `/api/desktop/pair-decide`). Yeni bağımlılık: `zeroconf`. Eşleşmeden önce telefonda bilgisayarın yanında istemcide oturum açmış oyuncunun adı ve profil simgesi görünür (`/api/hello` → `summoner`, `/api/hello/icon`)
-- Riot yasal notu (README, web arayüzünde Profil → altta, 22 dil), `docs/PRIVACY.md` gizlilik politikası (İngilizce + Türkçe) ve Riot Developer Portal başvuru metinleri (`docs/RIOT_APPLICATION.md`); README'ye "Kumanda ne yapar, ne yapmaz" bölümü
-- Masaüstü: pencere kapatılınca (Windows'ta küçültülünce de) Kumanda kapanmıyor, tepside (macOS'te menü çubuğunda) çalışmaya devam ediyor; oturumdaki ilk gizlemede bunu söyleyen bir bildirim çıkıyor. Simgeye tıklamak pencereyi geri getirir; menüde "Kumanda'yı aç", "Bilgisayar açılınca başlat" ve "Çıkış" var (macOS'te ⌘Q da tamamen kapatır, Dock simgesine tıklamak pencereyi açar)
-- Masaüstü: Kumanda bilgisayar açılınca arka planda (penceresiz) başlıyor; ilk açılışta açık, menüden kapatılabilir ve seçim saklanır. Windows'ta `HKCU\…\Run`, macOS'te `~/Library/LaunchAgents/com.kumanda.server.plist`; yalnız paketlenmiş uygulamada. Yeni `--background` bayrağı
-- Masaüstü: Kumanda ikinci kez açılamıyor; açılmaya çalışılınca çalışan pencere öne geliyor ("Kumanda zaten çalışıyor olabilir" penceresi yerine)
+- Desktop: "Disconnect" button on the "Kumanda connected" row. A disconnected phone can't reconnect on its own (`409 PHONE_KICKED`); it reconnects from the phone with "Ask the computer" (`POST /api/desktop/phone-disconnect`)
+- "Ask the computer" while another phone is connected: a confirmation dialog appears on the computer ("the currently connected device will be disconnected: …"); once allowed, the old phone drops and the new one connects. No code comparison for a paired phone (it knows the access key); brand-new devices that were never paired still get the 4-digit code. A browser opened from the computer's own LAN address doesn't count as a phone
+- One phone at a time: while a phone is connected, another phone can't connect (`409 PHONE_BUSY`, the phone shows "Another phone is connected: iPhone 11"). If the connected phone sends no request for 10 s, the slot frees up; a new pairing approved on the computer replaces the old one. The app sends the device name in the `X-Kumanda-Device` header; in the browser the name is guessed from the User-Agent
+- Desktop window: "Connected to League client: Fosforlu Kilot #EUW" (the signed-in player), and "Kumanda connected: iPhone 11" instead of the number of connected phones. The "Game status" row and the "Manual connection" section were removed. The language picker shows the name of the system language instead of "Automatic (system language)": "Automatic (English)", "Otomatik (Türkçe)"…
+- **Fix:** on Turkish Windows, Kumanda crashed on startup with "Kumanda couldn't start" (the startup info couldn't be written to the console in cp1254 encoding, `UnicodeEncodeError`). Output is now always switched to UTF-8; the app opens even if the startup info can't be written
+- The desktop window sizes its height to its content: no empty space or clipping; it grows when "Connect from the browser" / "Manual connection" is expanded and shrinks when collapsed (the page scrolls if it doesn't fit on screen)
+- The "Notifications" (APNs key) section in the desktop window is hidden from regular users: it only appears if a key is already set up or when launched with `KUMANDA_DEV=1` (`/api/desktop/info` → `pushUi`)
+- Queue penalties: queue lockout (dodge/leaver; time remaining, whose penalty), low priority queue (wait before the search starts), ranked restriction (number of normal games to play first), penalty warning awaiting acknowledgement on the computer, and account suspension are shown in a copper-colored warning on the home screen and in the lobby; "Find Match" is disabled while a queue lockout is active. The server sends a `penalty` field (only when there is a penalty). Warnings can't be acknowledged from the phone. Web: `?demo=penalty`
+- Automatic discovery on the local network: the server announces itself via Bonjour (`_kumanda._tcp`), so the phone app finds the computer without scanning a QR code. The name of the phone that wants to connect and a 4-digit code appear in the computer window; no access key is handed out until "Allow" is pressed (`/api/hello`, `/api/pair-request`, `/api/desktop/pair-decide`). New dependency: `zeroconf`. Before pairing, the phone shows the name and profile icon of the player signed in to the client next to the computer (`/api/hello` → `summoner`, `/api/hello/icon`)
+- Riot legal notice (README, web interface under Profile → bottom, 22 languages), `docs/PRIVACY.md` privacy policy (English + Turkish) and Riot Developer Portal application texts (`docs/RIOT_APPLICATION.md`); a "What Kumanda does and doesn't do" section in the README
+- Desktop: closing the window (and minimizing it on Windows) doesn't quit Kumanda; it keeps running in the tray (in the menu bar on macOS); the first time it's hidden in a session, a notification says so. Clicking the icon brings the window back; the menu has "Open Kumanda", "Start when the computer starts" and "Quit" (on macOS ⌘Q also quits completely, and clicking the Dock icon opens the window)
+- Desktop: Kumanda starts in the background (without a window) when the computer starts; on by default from the first launch, can be turned off from the menu, and the choice is saved. `HKCU\…\Run` on Windows, `~/Library/LaunchAgents/com.kumanda.server.plist` on macOS; packaged app only. New `--background` flag
+- Desktop: Kumanda can't be opened twice; trying to open it again brings the running window to the front (instead of the "Kumanda may already be running" dialog)
 
 ## 1.3.0 — 2026-12-05
 
-- **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar
-- **Düzeltme:** telefonda okunan sohbetler istemcide okunmamış kalıyordu (rozet kaybolmuyordu). Sohbet açılınca istemcide kısa süre etkin yapılıp okundu işaretleniyor; PC'de açık bir sohbet varsa ona geri dönülüyor
-- Maç öncesi analiz: istemci bazen bir oyuncuyu takım listesinden atlıyordu (analizde 5'e 4); eksik oyuncu şampiyon seçimleri listesinden tamamlanıyor, takımı oyun içi veriden (yoksa eksik kalan takımdan) bulunuyor
-- Maç öncesi analiz hızlandı: takım arkadaşları şampiyon seçimi sırasında önceden çekiliyor; oyun başlar başlamaz analiz telefonu beklemeden başlıyor; oyuncu verisi 10 dk hatırlanıyor (kendin ve premade arkadaşın anında gelir); istek zaman aşımı 25 sn'den 8 sn'ye indi, zaman aşımına uğrayan oyuncular herkes bittikten sonra bir kez daha deneniyor; biten oyuncular hemen gösteriliyor (bekleyenler `pending: true`). Arka plan analizi yalnız Kumanda son 15 dk içinde kullanıldıysa veya bildirim açıksa çalışır
-- Şampiyon seçimi: başlığın alt çizgisi kalan süreyle ortaya doğru kısalır (yasak sırasında kırmızı). Sunucu aşamanın toplam süresini `timeTotal` olarak gönderiyor; eski sunucularda uygulama toplamı süre sıçramalarından tahmin ediyor
-- ARAM şampiyon seçimi: üstte "Kullanılabilir şampiyonlar" şeridi (bank; öncelikli olanlar vurgulu, boş yuvalar 10'a kadar kesikli). Şampiyonu kilitledikten sonra banktaki bir şampiyona dokununca takas edilir. Sunucu `bench` alanını ve `bench_swap` komutunu (`POST /lol-champ-select/v1/session/bench/swap/{id}`) ekledi; bankta olmayan şampiyon için `BENCH_CHAMPION_UNAVAILABLE`
-- Yeni ARAM: seçim başında sunulan 2–3 şampiyon, şampiyon ızgarası yerine büyük kartlar olarak gösterilir; karta dokunmak seçer (istemcideki gibi). Sunucu `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) ve `rerollsRemaining` alanlarını, `reroll` komutunu (`POST /lol-champ-select/v1/session/my-selection/reroll`) ekledi; hak yoksa `REROLL_NOT_ALLOWED`
-- Web arayüzü: `?demo=aram` önizlemesi
-- Şampiyon seçimi: rakip satırlarında ad satırı — istemci gösteriyorsa gerçek ad (gizli adlar gizli kalır), botlarda "Bot", diğerlerinde sırasıyla "Rakip 1", "Rakip 2"…; takım arkadaşı botlar "Bot" olarak görünür. Sunucu `theirTeam`'e `name`/`bot`, `myTeam`'e `bot` ekliyor
-- Şampiyon seçimi: başlıkta duruma göre aşama ("Yasaklama aşaması", "Seçim aşaması", "Yasaklama/Seçim sırası sende"); sunucu `currentActionType` gönderiyor
-- Şampiyon seçimi: yasak sırası sende iken vurgular altından kırmızıya döner (başlık çizgisi, süre, seçili şampiyon, "Yasakla" düğmesi)
-- Özel oyunlarda şampiyon seçiminden "Çık" (onaylı; herkes lobiye döner): `canQuit` ve `quit_champselect` komutu, izin yoksa `QUIT_NOT_ALLOWED`
-- **Düzeltme:** özel oyunda bot eklemek `BAD_JSON_FORMAT` veriyordu: istemci boş rolü kabul etmiyor. Rol seçilmemişse takımdaki ilk boş rol veriliyor
-- Şampiyon seçimi: `hasBans`, `hasRunes`, `hasSpells` — yasak olmayan modlarda (kör seçim, ARAM, özel oyun) yasak satırı, rün/büyü olmayan modlarda (Arena, Swarm) rün düğmesi ve büyü kutuları gösterilmez
-- **Düzeltme:** dereceli şampiyon seçiminde adı açık takım arkadaşlarının (`nameVisibilityType: UNHIDDEN`) adları görünmüyordu; artık görünüyor. Riot'un gizlediği adlar (`HIDDEN`) gösterilmez
-- Web arayüzü uygulamayla aynı görünüm ve davranışa getirildi (eşlik raporu): sekmeler yalnız geçiş yapar, panellerde "Kapat" yok, açık sohbet korunur; istek sürerken düğmeler kilitli; davetler ve otomatik mod şeridi yalnız mod seçimi ve lobide; Otomatik'te 3 yuvalı seçim/yasak listesi ve rün seçimi paneli; Profil'de Bağlantı, Ayarlar (dil) ve Uygulama (sürüm, lisanslar) bölümleri; şampiyon seçiminde takım arkadaşlarının büyüleri, rol simgeleri, yeni değişim menüsü; yükleme/hata durumları ve "Tekrar dene"; metinlerde "Mac" yerine "bilgisayar" (22 dil)
-- `/api/state` sunucu sürümünü (`serverVersion`) da gönderiyor
-- Düzeltme: Arapça dil dosyası sözdizimi hatası yüzünden yüklenemiyordu
+- **Fix:** when a friend hadn't returned to the lobby yet after a match, "Find Match" looked enabled and pressing it gave an INVALID_PLAYER error. The server now reports these players as a `PlayersNotReady` restriction: the button is disabled, the waiting player is marked red, and "Some players haven't returned to the lobby yet." is shown below
+- **Fix:** chats read on the phone stayed unread in the client (the badge didn't go away). When a chat is opened, it is briefly made active in the client and marked as read; if a chat was open on the PC, it switches back to it
+- Pre-game analysis: the client sometimes left a player out of the team list (4 of 5 in the analysis); the missing player is filled in from the champion select list, and their team is determined from in-game data (or else from the team that is short a player)
+- Pre-game analysis is faster: teammates are prefetched during champion select; analysis starts as soon as the game starts without waiting for the phone; player data is remembered for 10 min (you and your premade friend load instantly); the request timeout dropped from 25 s to 8 s, and players that timed out are retried once after everyone else is done; finished players are shown immediately (pending ones have `pending: true`). Background analysis only runs if Kumanda was used in the last 15 min or notifications are on
+- Champion select: the header underline shrinks toward the center with the remaining time (red during bans). The server sends the phase's total time as `timeTotal`; with older servers the app estimates the total from jumps in the timer
+- ARAM champion select: an "Available champions" strip at the top (bench; priority ones highlighted, empty slots dashed up to 10). After locking in a champion, tapping a champion on the bench swaps it. The server added the `bench` field and the `bench_swap` command (`POST /lol-champ-select/v1/session/bench/swap/{id}`); `BENCH_CHAMPION_UNAVAILABLE` for a champion not on the bench
+- New ARAM: the 2–3 champions offered at the start of selection are shown as large cards instead of the champion grid; tapping a card picks it (as in the client). The server added the `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) and `rerollsRemaining` fields and the `reroll` command (`POST /lol-champ-select/v1/session/my-selection/reroll`); `REROLL_NOT_ALLOWED` when no rerolls are left
+- Web interface: `?demo=aram` preview
+- Champion select: a name line on enemy rows — the real name if the client shows it (hidden names stay hidden), "Bot" for bots, otherwise "Enemy 1", "Enemy 2"… in order; teammate bots show as "Bot". The server adds `name`/`bot` to `theirTeam` and `bot` to `myTeam`
+- Champion select: the header shows the phase depending on the state ("Ban phase", "Pick phase", "Your turn to ban/pick"); the server sends `currentActionType`
+- Champion select: when it's your turn to ban, the highlights turn from gold to red (header line, timer, selected champion, "Ban" button)
+- "Quit" from champion select in custom games (with confirmation; everyone returns to the lobby): `canQuit` and the `quit_champselect` command, `QUIT_NOT_ALLOWED` if not permitted
+- **Fix:** adding a bot in a custom game gave `BAD_JSON_FORMAT`: the client doesn't accept an empty role. If no role is chosen, the first free role on the team is used
+- Champion select: `hasBans`, `hasRunes`, `hasSpells` — the ban row is hidden in modes without bans (blind pick, ARAM, custom game), and the runes button and spell boxes are hidden in modes without runes/spells (Arena, Swarm)
+- **Fix:** in ranked champion select, the names of teammates with visible names (`nameVisibilityType: UNHIDDEN`) weren't shown; now they are. Names Riot hides (`HIDDEN`) aren't shown
+- The web interface now matches the app's look and behavior (parity report): tabs only switch, panels have no "Close", the open chat is kept; buttons are locked while a request is in progress; invitations and the autopilot strip only in mode select and the lobby; in Autopilot, a 3-slot pick/ban list and a rune selection panel; Connection, Settings (language) and App (version, licenses) sections in Profile; teammates' spells, role icons and a new swap menu in champion select; loading/error states and "Try again"; "computer" instead of "Mac" in texts (22 languages)
+- `/api/state` also sends the server version (`serverVersion`)
+- Fix: the Arabic language file couldn't load because of a syntax error
 
-- Web arayüzü: kostüm listesinin altındaki "Sahip olmadığın X kostüm gizlendi" notu kaldırıldı
-- Web arayüzü: yasaklanan şampiyonlar listede kalır ama kırmızı çizgi ve yasak işaretiyle gösterilir, seçilemez
+- Web interface: removed the "X skins you don't own are hidden" note below the skin list
+- Web interface: banned champions stay in the list but are shown with a red strike and a ban mark, and can't be selected
 
 ## 1.2.3 — 2026-12-02
 
-- Masaüstü: pencere açılamazsa (ör. Windows'ta WebView2 / .NET eksik) uygulama çökmüyor; sunucu çalışmaya devam ediyor ve ekran varsayılan tarayıcıda açılıyor. Kapatmak için ileti kutusunu kapatmak yeterli
-- Masaüstü: beklenmeyen çökmede anlaşılır bir ileti gösteriliyor ve hata veri klasörüne `crash.log` olarak yazılıyor
-- CI: paketlenmiş uygulama `--self-test` ile gerçekten çalıştırılıyor (Windows ve macOS); denetim geçmezse sürüm yayınlanmaz
+- Desktop: if the window can't open (e.g. WebView2 / .NET missing on Windows), the app doesn't crash; the server keeps running and the screen opens in the default browser. Closing the message box is enough to quit
+- Desktop: on an unexpected crash, a clear message is shown and the error is written to `crash.log` in the data folder
+- CI: the packaged app is actually run with `--self-test` (Windows and macOS); if the check fails, the release isn't published
 
 ## 1.2.2 — 2026-12-02
 
-- **Düzeltme (1.2.0'da bozulmuştu):** sunucu League istemcisi yerine Riot Client'a bağlanıyordu; istemciye giden her istek `404 Invalid URI format` alıyordu (özel oyun kurma dahil) ve masaüstü penceresi oyun durumunu hep "Ana menü" gösteriyordu. Artık yalnızca `LeagueClientUx` süreci kullanılıyor
-- Masaüstü penceresinden "Web arayüzünü aç" düğmesi kaldırıldı ("Tarayıcıdan bağlan" bölümü yerini aldı)
+- **Fix (broken in 1.2.0):** the server connected to the Riot Client instead of the League client; every request to the client got `404 Invalid URI format` (including creating custom games), and the desktop window always showed the game status as "Home". Now only the `LeagueClientUx` process is used
+- Removed the "Open web interface" button from the desktop window (replaced by the "Connect from the browser" section)
 
 ## 1.2.1 — 2026-12-02
 
-- Windows: sunucu terminalden çalıştırılınca Türkçe karakterli çıktıda çöküyordu (konsol kodlaması); çıktı artık UTF-8
+- Windows: the server crashed on output containing Turkish characters when run from a terminal (console encoding); output is now UTF-8
 
 ## 1.2.0 — 2026-12-02
 
-- Profil simgeleri: `/api/state` `summoner.icon`, davetlerde `fromIcon`, sohbetlerde/mesajlarda/son oynananlarda/analizde `icon`; web arayüzünde her yerde profil resmi
-- Masaüstü penceresi: "Tarayıcıdan bağlan" bölümü — web arayüzünün QR'ı; telefon kamerasıyla okutulunca Kumanda uygulama kurmadan tarayıcıda açılır, bağlantı kopyalanabilir (22 dil)
-- Windows: League istemcisi PowerShell ile bulunuyor (`ps` yoktu; oyun varsayılan klasör dışında kuruluysa istemci hiç bulunamıyordu), lockfile istemcinin kendi klasöründen okunuyor; arama sırasında konsol penceresi açılmıyor; istemci kapalıyken arama 3 sn'de bir yapılıyor
-- Web arayüzü: şampiyon seçiminde büyü ve rün satırı yalnızca şampiyon kilitlendikten sonra görünür
-- Web arayüzü: ayrı "Sırada" ekranı kaldırıldı; lobide "Sıraya gir" düğmesi arama durumuna dönüşüyor (geçen süre, tahmini süre, dokununca iptal)
-- Yükleme ekranı artık "oyun başladı" sayılmıyor: oyunun başladığı, oyun içi `GameStart` olayıyla anlaşılıyor; yükleme ekranında geçen süre (`loadingSeconds`) gönderiliyor
-- Masaüstü penceresi sabit boyutlu; yeniden boyutlandırma ve tam ekran kapalı (macOS'ta yeşil düğme pasif, Görünüm > Tam Ekran kaldırıldı)
-- iPhone bildirimleri (APNs, sözleşme v1): maç bulundu, yasaklama sırası, seçim sırası; otomatik mod halledecekse
-  `*_AUTO` gövdesi. Olaylar otomatik mod döngüsünde tespit edilir (ikinci LCU sorgusu yok), aynı olay iki kez gitmez
-- `POST /api/push/register`, `POST /api/push/unregister`, `GET /api/push/status`; kayıtlar `push_devices.json`'da,
-  APNs `410` / `BadDeviceToken` dönen cihaz silinir
-- Masaüstü penceresinde "Bildirimler" bölümü: .p8 anahtarı, Key ID, Team ID, kayıtlı cihazlar, test bildirimi, hata durumu (22 dil)
-- Penceresiz sunucu: `--apns-key`, `--apns-key-id`, `--apns-team-id`
-- Yeni bağımlılıklar: `httpx[http2]`, `cryptography` (yoksa sunucu yine açılır, bildirimler kapalı)
+- Profile icons: `/api/state` `summoner.icon`, `fromIcon` in invitations, `icon` in chats/messages/recent players/analysis; profile pictures everywhere in the web interface
+- Desktop window: "Connect from the browser" section — the web interface's QR code; when scanned with the phone camera, Kumanda opens in the browser without installing an app, and the link can be copied (22 languages)
+- Windows: the League client is found via PowerShell (`ps` wasn't available; if the game was installed outside the default folder, the client was never found), the lockfile is read from the client's own folder; no console window opens during the search; while the client is closed, the search runs every 3 s
+- Web interface: in champion select, the spells and runes row only appears after the champion is locked in
+- Web interface: removed the separate "In queue" screen; in the lobby, the "Find Match" button turns into the search status (elapsed time, estimated time, tap to cancel)
+- The loading screen no longer counts as "game started": game start is detected from the in-game `GameStart` event; the time spent on the loading screen (`loadingSeconds`) is sent
+- Desktop window has a fixed size; resizing and full screen are disabled (on macOS the green button is inactive and View > Enter Full Screen is removed)
+- iPhone notifications (APNs, contract v1): match found, ban turn, pick turn; if autopilot will handle it,
+  a `*_AUTO` body. Events are detected in the autopilot loop (no second LCU query), and the same event is never sent twice
+- `POST /api/push/register`, `POST /api/push/unregister`, `GET /api/push/status`; registrations in `push_devices.json`,
+  devices for which APNs returns `410` / `BadDeviceToken` are removed
+- "Notifications" section in the desktop window: .p8 key, Key ID, Team ID, registered devices, test notification, error status (22 languages)
+- Windowless server: `--apns-key`, `--apns-key-id`, `--apns-team-id`
+- New dependencies: `httpx[http2]`, `cryptography` (without them the server still starts, with notifications disabled)
 
 ## 1.1.1 — 2026-11-30
 
-- Windows'ta kullanıcı veri klasörü yolu platformun kurallarıyla oluşturuluyor (Windows derlemesi testte düşüyordu)
+- On Windows, the user data folder path is built following the platform's conventions (the Windows build was failing tests)
 
 ## 1.1.0 — 2026-11-30
 
-- Masaüstü uygulaması (`kumanda_desktop.py`, PyInstaller ile Kumanda.app / Kumanda.exe): eşleştirme QR'ı,
-  bilgisayar adı, istemci / bağlı telefon / oyun durumu, "Yeni kod oluştur", "Web arayüzünü aç", 22 dil
-- QR ile eşleştirme sözleşmesi v1 (`kumanda://pair?...`), `GET /api/pair-info`, `/api/state` → `serverName`
-- Yerel ağ adresi seçimi: varsayılan rota önce, sanal bağdaştırıcılar atlanır
-- `python3 server.py` terminale eşleştirme adresini ve QR'ı da yazar; `--port` seçeneği
-- Paketlenmiş uygulamada veriler kullanıcı klasöründe; kaynaktan çalışırken depo klasöründe kalır, kod taşınır
-- GitHub Actions: sürüm etiketlerinde macOS ve Windows derlemesi
+- Desktop app (`kumanda_desktop.py`, Kumanda.app / Kumanda.exe via PyInstaller): pairing QR code,
+  computer name, client / connected phone / game status, "Generate new code", "Open web interface", 22 languages
+- QR pairing contract v1 (`kumanda://pair?...`), `GET /api/pair-info`, `/api/state` → `serverName`
+- Local network address selection: default route first, virtual adapters skipped
+- `python3 server.py` also prints the pairing address and QR code to the terminal; `--port` option
+- In the packaged app, data lives in the user folder; when running from source it stays in the repository folder, and the key is carried over
+- GitHub Actions: macOS and Windows builds on version tags
 
 ## 1.0.0 — 2026-11-30
 
-İlk sürüm.
+First release.
 
-- League istemcisinin yerel API'sine (LCU) köprü olan HTTP sunucusu; erişim kodu ile korunur
-- Lobi, sıra, maç kabulü, şampiyon seçimi (göster/kilitle/yasakla, değişimler, büyüler, rünler, kostümler),
-  sohbet ve davetler, özel oyun botları, maç öncesi analiz, sunucu tarafında çalışan otomatik mod
-- Dil bağımsız kodlar (hatalar, modlar, etiketler, bildirimler, otomatik mod kayıtları) ve istemci dili
-- Tarayıcıdan açılan yedek web arayüzü: 22 dil (Arapça sağdan sola), tek değişim düğmesi, sade önerilen rün kartları
+- HTTP server bridging to the League client's local API (LCU); protected by an access key
+- Lobby, queue, match accept, champion select (hover/lock in/ban, swaps, spells, runes, skins),
+  chat and invitations, custom game bots, pre-game analysis, autopilot running on the server side
+- Language-independent codes (errors, modes, labels, notices, autopilot logs) and the client's language
+- Fallback web interface opened in the browser: 22 languages (Arabic right-to-left), a single swap button, simple recommended rune cards

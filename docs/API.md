@@ -1,112 +1,114 @@
 # Kumanda Server API
 
-Sunucu varsayılan olarak `http://<bilgisayar-ip>:8765` adresinde dinler.
+By default the server listens on `http://<computer-ip>:8765`.
 
-## Kimlik doğrulama
+## Authentication
 
-Her `/api/*` isteği erişim kodunu taşır:
+Every `/api/*` request carries the access key:
 
-- Başlık: `X-Key: <kod>` (tercih edilen), veya
-- Sorgu: `?k=<kod>` (görseller `<img>` ile yüklendiği için `/icon` ve `/asset`'te gerekli)
+- Header: `X-Key: <key>` (preferred), or
+- Query: `?k=<key>` (required for `/icon` and `/asset`, since images are loaded with `<img>`)
 
-Yanlış/eksik kod → `401 {"message": "Erişim kodu hatalı", "code": "BAD_KEY"}`.
-İstemci kapalı → `503 {"message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"}`.
+Wrong/missing key → `401 {"message": "Erişim kodu hatalı", "code": "BAD_KEY"}`.
+Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"}`.
 
-## QR ile eşleştirme
+(The server's `message` texts are in Turkish; see [Language support](#language-support).)
 
-Masaüstü uygulaması (ve `python3 server.py` terminalde) şu adresi QR kodu olarak gösterir:
+## Pairing via QR code
+
+The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
 kumanda://pair?v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
 
-| Parametre | Anlamı |
+| Parameter | Meaning |
 |---|---|
-| `v` | Sözleşme sürümü, `1`. Uygulama tanımadığı ana sürümde "uygulamayı güncelle" demeli. |
-| `hosts` | Bilgisayarın yerel ağ IPv4 adresleri, virgülle, en olası ilk sırada: varsayılan rotanın arayüzü önce; loopback, `169.254.*` ve sanal bağdaştırıcılar (docker, vEthernet/WSL, utun/VPN, VirtualBox/VMware…) atlanır. |
-| `port` | Sunucu portu (varsayılan 8765). |
-| `key` | Erişim kodu (URL kodlu). |
-| `name` | Bilgisayarın adı (URL kodlu, isteğe bağlı). |
+| `v` | Contract version, `1`. On a major version it doesn't recognize, the app should say "update the app". |
+| `hosts` | The computer's local network IPv4 addresses, comma-separated, most likely first: the default route's interface first; loopback, `169.254.*` and virtual adapters (docker, vEthernet/WSL, utun/VPN, VirtualBox/VMware…) are skipped. |
+| `port` | Server port (default 8765). |
+| `key` | Access key (URL-encoded). |
+| `name` | The computer's name (URL-encoded, optional). |
 
-Uygulama her adresi sırayla (veya paralel, ~2,5 sn zaman aşımıyla) `GET /api/state` + `X-Key` ile dener:
-`200` veya `503 CLIENT_NOT_FOUND` = eşleşti, `401` = kod eski (QR yenilenmiş), hiçbiri = "aynı Wi-Fi'da mısınız?".
-Tüm `hosts` listesini saklar; kayıtlı adres ulaşılmaz olunca diğerlerini bir kez dener.
+The app tries each address in turn (or in parallel, with a ~2.5 s timeout) with `GET /api/state` + `X-Key`:
+`200` or `503 CLIENT_NOT_FOUND` = paired, `401` = old key (QR code was regenerated), none = "are you on the same Wi-Fi?".
+It stores the full `hosts` list; when the saved address becomes unreachable, it tries the others once.
 
-**Kod yenileme:** masaüstündeki "Yeni kod oluştur" yeni kodu hemen yazar, eski kod o anda `401` alır;
-telefonların QR'ı yeniden taraması gerekir.
+**Key rotation:** "Generate new code" on the desktop writes the new key immediately, and the old key gets `401` from that moment;
+phones need to scan the QR code again.
 
-### Masaüstü uçları (sadece bu bilgisayar)
+### Desktop endpoints (this computer only)
 
-Masaüstü penceresi (`/desktop.html`) için. Erişim kodu **istemez**, ama sadece `127.0.0.1`'den gelen,
-`Host` başlığı `127.0.0.1`/`localhost` olan ve `X-Kumanda-Desktop: 1` başlığını taşıyan istekleri kabul eder;
-diğerleri `403 LOCAL_ONLY` alır. `desktop.*` dosyaları da ağdan istenirse `404` döner.
+For the desktop window (`/desktop.html`). They **don't require** the access key, but only accept requests that come from
+`127.0.0.1`, have a `Host` header of `127.0.0.1`/`localhost` and carry the `X-Kumanda-Desktop: 1` header;
+all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when requested from the network.
 
-| Uç | Dönen |
+| Endpoint | Returns |
 |---|---|
-| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phone`: bağlı telefon `{name, web}` ya da `null` (bkz. "Tek telefon"); `phones`: 0/1 (eski alan). `summoner`: istemcide oturum açmış oyuncu `{name, tag, icon}` ya da `null`. `phase`: istemci kapalıysa `null`. |
-| `POST /api/desktop/rotate-key` | Yeni kod üretir; yanıt yeni `info`. |
-| `GET /api/desktop/push` | Bildirim durumu: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. Özel anahtarın içeriği ve cihaz belirteçleri **dönmez**; `id` belirtecin özetinin ilk 12 hanesi. |
-| `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → yeni durum. `p8`: .p8 dosyasının metni (≤ 16 KB); verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir. Hata: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
-| `POST /api/desktop/push/clear` | Anahtarı ve `apns.json`'u siler → yeni durum. |
-| `POST /api/desktop/push/test` | `PUSH_TEST`'i tüm cihazlara gönderir, sonuçları ≤ 15 sn bekler: `{results: [{id, name, ok, status, reason, removed?}], status}`. Hata: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
-| `POST /api/desktop/push/remove-device` | `{id}` → cihazı siler → yeni durum. |
+| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi}`. `qrSvg`: inline SVG drawn with segno (`null` if segno is missing). `phone`: the connected phone `{name, web}` or `null` (see "One phone"); `phones`: 0/1 (legacy field). `summoner`: the player signed in to the client `{name, tag, icon}` or `null`. `phase`: `null` if the client is closed. |
+| `POST /api/desktop/rotate-key` | Generates a new key; the response is the new `info`. |
+| `GET /api/desktop/push` | Notification status: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. The private key's contents and device tokens are **not returned**; `id` is the first 12 characters of the token's hash. |
+| `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → new status. `p8`: the text of the .p8 file (≤ 16 KB); if omitted, the saved key is kept and only the IDs change. Errors: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
+| `POST /api/desktop/push/clear` | Deletes the key and `apns.json` → new status. |
+| `POST /api/desktop/push/test` | Sends `PUSH_TEST` to all devices and waits ≤ 15 s for the results: `{results: [{id, name, ok, status, reason, removed?}], status}`. Errors: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
+| `POST /api/desktop/push/remove-device` | `{id}` → deletes the device → new status. |
 
-## Bildirimler (iPhone, APNs)
+## Notifications (iPhone, APNs)
 
-Sözleşme v1. Telefon kilitliyken de üç olayda bildirim: **maç bulundu**, **yasaklama sırası**, **seçim sırası**.
-iPhone'a bildirimi sunucu APNs üzerinden gönderir; Android uygulaması sunucu bildirimi kullanmaz, aynı
-tespit kurallarını `/api/state` üzerinden kendi arka plan servisinde uygular.
+Contract v1. Notifications for three events, even while the phone is locked: **match found**, **ban turn**, **pick turn**.
+The server sends notifications to iPhone via APNs; the Android app doesn't use server notifications and applies the same
+detection rules over `/api/state` in its own background service.
 
-### Olaylar
+### Events
 
-Sunucunun otomatik mod döngüsü (saniyede bir; otomatik mod kapalıyken de, bildirim alacak cihaz ve APNs
-anahtarı varsa) istemciyi okur ve olayları otomatik mod harekete geçmeden önce aynı anlık görüntüden çıkarır:
+The server's autopilot loop (once a second; also while autopilot is off, if there is a device to notify and an APNs
+key) reads the client and derives events from the same snapshot before autopilot acts:
 
-| olay | ne zaman | tekrar anahtarı (`dedupe`) |
+| event | when | dedupe key (`dedupe`) |
 |---|---|---|
-| `ready_check` | Aşama `ReadyCheck` oldu ve benim `playerResponse`'um `None` | Aşamaya giriş zamanı (epoch sn) |
-| `ban_turn` | Şampiyon seçiminde benim `ban` eylemim `isInProgress` ve tamamlanmamış; zamanlayıcı `PLANNING` **değil** (gösterme aşaması sayılmaz) | Eylem `id`'si |
-| `pick_turn` | Aynısı `pick` için | Eylem `id`'si |
+| `ready_check` | Phase became `ReadyCheck` and my `playerResponse` is `None` | Time the phase was entered (epoch s) |
+| `ban_turn` | In champion select my `ban` action is `isInProgress` and not completed; the timer is **not** `PLANNING` (the hover phase doesn't count) | Action `id` |
+| `pick_turn` | Same for `pick` | Action `id` |
 
-Aynı tekrar anahtarı için ikinci bildirim gönderilmez. Eylem kimlikleri her şampiyon seçiminde baştan
-(0'dan) başladığı için görülenler seçim oturumu değişince ya da seçimden çıkılınca sıfırlanır.
-Otomatik mod olayı kendisi halledecekse (maç kabulü açık / ayarlı yasak / ayarlı seçim) bildirim yine
-gider ama `*_AUTO` gövdesiyle.
+No second notification is sent for the same dedupe key. Because action IDs restart (from 0) in every champion select,
+the seen set is reset when the select session changes or champion select is left.
+If autopilot will handle the event itself (match accept on / preset ban / preset pick), the notification is still
+sent, but with the `*_AUTO` body.
 
-### Kayıt (`X-Key` gerekir)
+### Registration (requires `X-Key`)
 
 ```jsonc
 // POST /api/push/register
-{"platform": "ios", "token": "<hex cihaz belirteci>", "env": "sandbox" | "production",
- "bundleId": "com.duhanayan.kumanda", "name": "<cihaz adı>",
+{"platform": "ios", "token": "<hex device token>", "env": "sandbox" | "production",
+ "bundleId": "com.duhanayan.kumanda", "name": "<device name>",
  "events": {"ready_check": true, "ban_turn": true, "pick_turn": true}}
-// → {"ok": true, "configured": bool}       configured = sunucuda APNs anahtarı var (ve bileşenler kurulu)
+// → {"ok": true, "configured": bool}       configured = the server has an APNs key (and the components are installed)
 ```
 
-- Aynı belirteç yeniden kaydolursa kayıt güncellenir (ad, ortam, olay tercihleri). En çok 20 cihaz; aşılırsa en eskisi düşer.
-- Eksik alanlar: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, `events` içinde olmayan olay → `true`.
-- Hatalı gövde: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
-  `platform` şimdilik sadece `ios`; `token` 64–200 onaltılık karakter.
-- `POST /api/push/unregister` `{"token": "..."}` → `{"ok": true}` (kayıt yoksa da).
-- `GET /api/push/status` → `{"configured": bool, "devices": [{"name", "platform", "events"}]}` (belirteç dönmez).
+- If the same token registers again, the registration is updated (name, environment, event preferences). At most 20 devices; beyond that the oldest is dropped.
+- Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`.
+- Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
+  `platform` is only `ios` for now; `token` is 64–200 hexadecimal characters.
+- `POST /api/push/unregister` `{"token": "..."}` → `{"ok": true}` (even if there is no registration).
+- `GET /api/push/status` → `{"configured": bool, "devices": [{"name", "platform", "events"}]}` (no tokens returned).
 
-Kayıtlar veri klasöründe `push_devices.json` (0600). APNs `410` veya `400 BadDeviceToken` dönerse cihaz silinir.
+Registrations are stored in `push_devices.json` (0600) in the data folder. If APNs returns `410` or `400 BadDeviceToken`, the device is removed.
 
-### APNs anahtarı
+### APNs key
 
-Token tabanlı kimlik: App Store Connect → Users and Access → Integrations → Keys'ten indirilen
-`AuthKey_<KEYID>.p8` (P-256), Key ID ve Team ID. Veri klasöründe `apns.json` `{"keyId", "teamId", "keyPath"}`
-ve anahtarın 0600 kopyası `apns_key.p8` durur. Ayarlamak için:
+Token-based authentication: `AuthKey_<KEYID>.p8` (P-256) downloaded from App Store Connect → Users and Access →
+Integrations → Keys, plus the Key ID and Team ID. The data folder holds `apns.json` `{"keyId", "teamId", "keyPath"}`
+and a 0600 copy of the key, `apns_key.p8`. To set it up:
 
-- Masaüstü penceresi → **Bildirimler**: .p8 dosyasını seç, Key ID / Team ID gir, **Kaydet**; **Test bildirimi gönder**.
-- Penceresiz: `python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ`
-  (kaydeder ve sunucuyu başlatır; anahtar verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir).
+- Desktop window → **Notifications**: choose the .p8 file, enter the Key ID / Team ID, **Save**; **Send test notification**.
+- Windowless: `python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ`
+  (saves and starts the server; if no key is given, the saved key is kept and only the IDs change).
 
-Aynı anahtar her iki ortamda geçerlidir; hangi sunucuya (`api.sandbox.push.apple.com` / `api.push.apple.com`)
-gidileceğini cihazın kayıttaki `env`'i belirler. JWT (ES256, `{alg, kid}` / `{iss, iat}`) 45 dk önbelleklenir.
-Bağımlılıklar `httpx[http2]` ve `cryptography`; kurulu değilse sunucu yine açılır, `configured` `false` olur.
+The same key is valid in both environments; the device's registered `env` decides which server
+(`api.sandbox.push.apple.com` / `api.push.apple.com`) is used. The JWT (ES256, `{alg, kid}` / `{iss, iat}`) is cached for 45 min.
+Dependencies are `httpx[http2]` and `cryptography`; if they aren't installed, the server still starts and `configured` is `false`.
 
-### Gönderilen bildirim
+### Notification sent
 
 ```json
 {"aps": {"alert": {"title-loc-key": "PUSH_READY_CHECK_TITLE", "loc-key": "PUSH_READY_CHECK_BODY", "loc-args": []},
@@ -114,351 +116,354 @@ Bağımlılıklar `httpx[http2]` ve `cryptography`; kurulu değilse sunucu yine 
  "kumanda": {"event": "ready_check", "host": "192.168.1.4:8765"}}
 ```
 
-Başlıklar: `apns-push-type: alert`, `apns-priority: 10`, `apns-topic: <bundleId>`,
-`apns-collapse-id: <olay>-<dedupe>`, `apns-expiration`: `ready_check` için şimdi + 15 sn, sıra olaylarında
-şimdi + kalan süre (en az 10 sn). `kumanda.host`: telefonun sunucuya ulaşacağı ilk yerel ağ adresi ve port.
-Gönderim arka planda tek iş parçacığında, kuyrukla yapılır (döngüyü bekletmez; bağlantı 5 sn, istek 10 sn
-zaman aşımı). `429/500/503` ve ağ hatasında bir kez, `403 ExpiredProviderToken`'da JWT yenilenip bir kez
-yeniden denenir; diğer `403`'ler (ör. `InvalidProviderToken`: Key ID / Team ID / anahtar uyuşmuyor)
-loglanır ve masaüstündeki durumda `lastError` olarak görünür.
+Headers: `apns-push-type: alert`, `apns-priority: 10`, `apns-topic: <bundleId>`,
+`apns-collapse-id: <event>-<dedupe>`, `apns-expiration`: now + 15 s for `ready_check`, and for turn events
+now + the remaining time (at least 10 s). `kumanda.host`: the first local network address and port at which the phone can reach the server.
+Sending happens in the background on a single thread with a queue (it doesn't block the loop; 5 s connect and 10 s request
+timeouts). On `429/500/503` and network errors it retries once; on `403 ExpiredProviderToken` it refreshes the JWT and retries
+once; other `403`s (e.g. `InvalidProviderToken`: Key ID / Team ID / key mismatch) are logged and show up as `lastError`
+in the desktop status.
 
-| olay | `title-loc-key` | `loc-key` | `loc-args` | `category` |
+| event | `title-loc-key` | `loc-key` | `loc-args` | `category` |
 |---|---|---|---|---|
-| `ready_check` | `PUSH_READY_CHECK_TITLE` | `PUSH_READY_CHECK_BODY` / `PUSH_READY_CHECK_BODY_AUTO` | `[]` | `READY_CHECK` (eylemler `ACCEPT`, `DECLINE`) |
-| `ban_turn` | `PUSH_BAN_TURN_TITLE` | `PUSH_BAN_TURN_BODY` / `PUSH_BAN_TURN_BODY_AUTO` | `["<kalan sn>"]` / `[]` | `TURN` |
-| `pick_turn` | `PUSH_PICK_TURN_TITLE` | `PUSH_PICK_TURN_BODY` / `PUSH_PICK_TURN_BODY_AUTO` | `["<kalan sn>"]` / `[]` | `TURN` |
-| `push_test` | `PUSH_TEST_TITLE` | `PUSH_TEST_BODY` | `[]` | yok (`interruption-level: active`) |
+| `ready_check` | `PUSH_READY_CHECK_TITLE` | `PUSH_READY_CHECK_BODY` / `PUSH_READY_CHECK_BODY_AUTO` | `[]` | `READY_CHECK` (actions `ACCEPT`, `DECLINE`) |
+| `ban_turn` | `PUSH_BAN_TURN_TITLE` | `PUSH_BAN_TURN_BODY` / `PUSH_BAN_TURN_BODY_AUTO` | `["<seconds left>"]` / `[]` | `TURN` |
+| `pick_turn` | `PUSH_PICK_TURN_TITLE` | `PUSH_PICK_TURN_BODY` / `PUSH_PICK_TURN_BODY_AUTO` | `["<seconds left>"]` / `[]` | `TURN` |
+| `push_test` | `PUSH_TEST_TITLE` | `PUSH_TEST_BODY` | `[]` | none (`interruption-level: active`) |
 
-Yerelleştirme anahtarlarının tam listesi (iOS uygulamasının `Localizable.strings`'inde, 22 dilde):
+Full list of localization keys (in the iOS app's `Localizable.strings`, in 22 languages):
 `PUSH_READY_CHECK_TITLE`, `PUSH_READY_CHECK_BODY`, `PUSH_READY_CHECK_BODY_AUTO`, `PUSH_BAN_TURN_TITLE`,
 `PUSH_BAN_TURN_BODY`, `PUSH_BAN_TURN_BODY_AUTO`, `PUSH_PICK_TURN_TITLE`, `PUSH_PICK_TURN_BODY`,
 `PUSH_PICK_TURN_BODY_AUTO`, `PUSH_TEST_TITLE`, `PUSH_TEST_BODY`.
 
-## Dil desteği
+## Language support
 
-Sunucunun ürettiği metinler (hatalar, mod grupları, analiz etiketleri, otomatik mod
-kayıtları…) Türkçedir ve geriye dönük uyumluluk için **aynen kalır**. Her birinin yanında
-dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu kendi diline
-çevirir, tanımadığı kodda Türkçe metne düşer. İstemciden (LCU) gelen adlar (sıra adları,
-şampiyon, büyü, rün, kostüm adları) zaten istemcinin dilindedir, kod taşımaz.
-`/api/state` → `locale` istemcinin dilini verir (ör. `"tr_TR"`). Kod tablosu: [Kodlar](#kodlar).
+Texts generated by the server (errors, mode groups, analysis tags, autopilot
+logs…) are in Turkish and **stay as they are** for backward compatibility. Each one comes with
+a language-independent **code** (and `params` where needed); the client translates the code into
+its own language and falls back to the Turkish text for codes it doesn't recognize. Names that come from the
+client (LCU) (queue names, champion, spell, rune and skin names) are already in the client's language and carry no code.
+`/api/state` → `locale` gives the client's language (e.g. `"tr_TR"`). Code tables: [Codes](#codes).
 
-## Okuma uçları (GET)
+## Read endpoints (GET)
 
-| Uç | Dönen |
+| Endpoint | Returns |
 |---|---|
-| `/api/state` | Uygulamanın tüm ekranını belirleyen anlık durum (aşağıda). Saniyede bir sorgulanır. |
-| `/api/queues` | Oynanabilir modlar: `[{id?, custom?, name, nameCode?, group, groupCode}]`. `custom` varsa (`sr`, `aram`, `practice`) `create_custom` ile kurulur; bunlarda `nameCode` var (sunucu adı). `groupCode`: `ranked normal aram arena bots custom`. |
-| `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (isme göre sıralı). |
-| `/api/spells` | Şu anki modda seçilebilir büyüler: `[{id, name, icon}]` (`icon` → `/asset`). |
-| `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (şampiyon seçiminde). |
-| `/api/rune-tree` | Rün düzenleyici için ağaçlar: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
-| `/api/skins` | Kilitli şampiyonun açık kostümleri: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profil simgesi; botlarda ve bilinmiyorsa `0`). `loading` iken de `data` gelir: biten oyuncular dolu, analizi sürenler yalnız temel bilgiyle ve `pending: true` (takım `avgRank` yalnız `ready` iken). |
-| `/api/friends` | Arkadaşlar (çevrimiçiler önce). |
-| `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` sadece grup sohbetlerinde. `icon`: birebir sohbette karşıdakinin profil simgesi (grup sohbetlerinde ve bilinmiyorsa `0`). |
-| `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: başkasının sohbet mesajında gönderenin profil simgesi (kendi mesajlarında, bildirimlerde ve bulunamazsa `0`). `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
-| `/api/recent-players` | Son oynanan oyuncular (davet için): `[{summonerId, name, tag, championId, icon, time}]`. `icon` profil simgesi (bulunamazsa `0`). |
-| `/api/bots` | Özel oyunda eklenebilir botlar `[{id, difficulties}]`. |
+| `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
+| `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name). `groupCode`: `ranked normal aram arena bots custom`. |
+| `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
+| `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). |
+| `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). |
+| `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
+| `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
+| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
+| `/api/friends` | Friends (online first). |
+| `/api/conversations` | Chats (group chats first): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` only in group chats. `icon`: the other person's profile icon in one-on-one chats (`0` in group chats and when unknown). |
+| `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
+| `/api/recent-players` | Recently played with (for invites): `[{summonerId, name, tag, championId, icon, time}]`. `icon` is the profile icon (`0` if not found). |
+| `/api/bots` | Bots that can be added in a custom game `[{id, difficulties}]`. |
 | `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
-| `/icon/<championId>` | Şampiyon simgesi (PNG). |
-| `/asset?p=/lol-game-data/assets/...` | İstemcinin oyun görselleri (büyü, rün, profil simgesi, kostüm). Sadece bu önek kabul edilir. |
+| `/icon/<championId>` | Champion icon (PNG). |
+| `/asset?p=/lol-game-data/assets/...` | The client's game images (spells, runes, profile icons, skins). Only this prefix is accepted. |
 
-**Profil simgeleri.** `icon` / `fromIcon` alanları profil simgesi kimliğidir; resim
-`/asset?p=/lol-game-data/assets/v1/profile-icons/<id>.jpg` adresindedir. `0` (veya
-arkadaş listesindeki gibi negatif değer) "bilinmiyor" demektir: istemci baş harf
-göstermelidir. Bu alanlar sonradan eklendi; eski sunucular göndermez, istemciler
-eksikse `0` saymalıdır. Sunucu ad/simge bilgisini istemciden puuid veya summonerId ile
-önbellekli sorar (15 dk; bulunamayanlar 1 dk tekrar sorulmaz), son oynananlarda tek
-toplu istek kullanır.
-| `/api/pair-info` | Eşleştirme bilgisi: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. İstemci kapalıyken de çalışır. Uygulama bağlandıktan sonra adres listesini tazelemek için kullanır (bkz. [QR ile eşleştirme](#qr-ile-eşleştirme)). |
+**Profile icons.** The `icon` / `fromIcon` fields are profile icon IDs; the image is at
+`/asset?p=/lol-game-data/assets/v1/profile-icons/<id>.jpg`. `0` (or a negative value,
+as in the friend list) means "unknown": the client should show initials.
+These fields were added later; older servers don't send them, and clients should treat
+them as `0` if missing. The server looks up name/icon info from the client by puuid or summonerId
+with caching (15 min; not-found entries aren't asked again for 1 min), and uses a single
+batch request for recent players.
+| `/api/pair-info` | Pairing info: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. Works even while the client is closed. The app uses it after connecting to refresh the address list (see [Pairing via QR code](#pairing-via-qr-code)). |
 
 ### `/api/state`
 
 ```jsonc
 {
-  "connected": true,                 // false ise sadece webVersion ve serverName var
-  "serverName": "DUHAN-PC",          // bilgisayarın adı (uygulamada "Bağlı: DUHAN-PC"); her zaman var
+  "connected": true,                 // if false, only webVersion and serverName are present
+  "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
-  "webVersion": "…",                 // web arayüzü dosya sürümü (web/ ve alt klasörleri; web istemcisi kendini yeniler)
-  "locale": "tr_TR",                 // istemcinin dili (/riotclient/region-locale), bilinmiyorsa null
-  "summoner": {"name": "…", "tag": "EUW", "icon": 3501},   // icon: profil simgesi (bilinmiyorsa 0)
+  "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
+  "locale": "tr_TR",                 // the client's language (/riotclient/region-locale), null if unknown
+  "summoner": {"name": "…", "tag": "EUW", "icon": 3501},   // icon: profile icon (0 if unknown)
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
-                                       "fromIcon",                         // davet edenin profil simgesi (bilinmiyorsa 0)
+                                       "fromIcon",                         // inviter's profile icon (0 if unknown)
                                        "queue", "queueNameCode", "queueNameParams"}]},
   "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
 
-  "lobby": {                         // Lobby/Matchmaking/ReadyCheck'te
+  "lobby": {                         // in Lobby/Matchmaking/ReadyCheck
     "queueId": 420, "queueName": "Ranked Solo/Duo", "isCustom": false,
-    "queueNameCode": null,           // ad sunucuda üretildiyse kod (ör. "custom_sr"), istemci adıysa null
-    "queueNameParams": null,         // queue_unknown için {"id": 1234}
+    "queueNameCode": null,           // code if the name was generated by the server (e.g. "custom_sr"), null if it's the client's name
+    "queueNameParams": null,         // {"id": 1234} for queue_unknown
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
-    "chatId": "…",                   // lobi sohbet odası (sohbet id'si bununla başlar)
+    "chatId": "…",                   // lobby chat room (the chat id starts with this)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
-                                     // + Kumanda'nın kendi "PlayersNotReady" kodu: Lobby aşamasında lobiye henüz
-                                     //   dönmemiş (ready: false) oyuncular; sıraya girmek INVALID_PLAYER verirdi
+                                     // + Kumanda's own "PlayersNotReady" code: in the Lobby phase, players who haven't
+                                     //   returned to the lobby yet (ready: false); queueing would give INVALID_PLAYER
     "members": [{
       "name", "icon", "puuid", "isMe", "isLeader", "pos1", "pos2",
-      "team": 100 | 200 | null,      // özel oyunda takım
+      "team": 100 | 200 | null,      // team in a custom game
       "bot": false, "champion": 0, "botUuid", "internalName", "difficulty", "botPosition"
     }]
   },
   "search": {"timeInQueue": 83, "estimate": 140},          // Matchmaking
-  "penalty": {                       // None/Lobby/Matchmaking; yalnız ceza varken
-    "queueLockout": {"seconds": 272, "reason": "QUEUE_DODGER", "mine": false, "name": "Arkadaş"},  // sıra yasağı
+  "penalty": {                       // None/Lobby/Matchmaking; only when there is a penalty
+    "queueLockout": {"seconds": 272, "reason": "QUEUE_DODGER", "mine": false, "name": "Arkadaş"},  // queue lockout
     "lowPriority": {"seconds": 241, "total": 300, "reason": "LEAVER_BUSTED", "mine": true, "names": []},
-    "rankedRestriction": {"games": 2},           // dereceliden önce oynanacak normal oyun
-    "warnings": [{"type": "PunishmentIncurred", "games": 5}],  // bilgisayarda onay bekleyen uyarılar
+    "rankedRestriction": {"games": 2},           // normal games to play before ranked
+    "warnings": [{"type": "PunishmentIncurred", "games": 5}],  // warnings awaiting acknowledgement on the computer
     "ban": {"permanent": false, "seconds": 86400, "reason": "…"}
   },
-  "readyCheck": {"response": "None"|"Accepted"|"Declined", "timer": 3},  // ReadyCheck (12 sn)
+  "readyCheck": {"response": "None"|"Accepted"|"Declined", "timer": 3},  // ReadyCheck (12 s)
 
   "champSelect": {                   // ChampSelect
     "myAction": {"id", "type": "pick"|"ban", "championId", "intent": bool} | null,
-    "allowed": [championId],         // seçilebilir/yasaklanabilir; myAction yoksa null
+    "allowed": [championId],         // pickable/bannable; null if there is no myAction
     "myTeam": [{"cellId", "championId", "locked", "acting": "pick"|"ban"|null,
                 "position": "MIDDLE", "isMe", "name", "bot": bool, "spells": [4, 14],
                 "swaps": {"position"|"order"|"trade": {"id", "state"}}}],
     "theirTeam": [{"championId", "locked", "acting", "position",
-                   "name": "…"|"",     // ad sadece istemci gösteriyorsa; gizli (HIDDEN) adlar hep ""
-                   "bot": bool}],      // istemci botu açıkça bildiriyorsa (isHumanoid / hesapsız görünür oyuncu)
-                                     // Ad yoksa uygulama "Bot" ya da theirTeam sırasına göre "Rakip 1", "Rakip 2"… yazar
+                   "name": "…"|"",     // name only if the client shows it; hidden (HIDDEN) names are always ""
+                   "bot": bool}],      // if the client explicitly reports a bot (isHumanoid / visible player without an account)
+                                     // Without a name the app shows "Bot" or, by theirTeam order, "Enemy 1", "Enemy 2"…
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
     "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24, "timeTotal": 30,
-    "currentActionType": "ban"|"pick"|null,  // şu an süren (tamamlanmamış) eylemlerin türü; planlamada null
-    "canQuit": bool,                 // istemci "Çık" düğmesini gösteriyor mu (özel oyun: true, eşleşmeli: false)
+    "currentActionType": "ban"|"pick"|null,  // type of the actions currently in progress (not completed); null during planning
+    "canQuit": bool,                 // whether the client shows the "Quit" button (custom game: true, matchmade: false)
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
-    "hasBans": true, "hasRunes": true, "hasSpells": true, // modda yasak / rün / büyü seçimi var mı
-                                     // (kör seçim, ARAM, özel oyun: yasak yok; Arena, Swarm: rün ve büyü yok)
+    "hasBans": true, "hasRunes": true, "hasSpells": true, // whether the mode has ban / rune / spell selection
+                                     // (blind pick, ARAM, custom game: no bans; Arena, Swarm: no runes or spells)
     "bench": [{"championId", "isPriority": bool}] | null,
-                                     // ARAM "Kullanılabilir şampiyonlar": kimsenin seçmediği şampiyonlar
-                                     // (oturumda benchEnabled → benchChampions); bank yoksa null
-    "subset": [championId] | null,   // yeni ARAM: seçim başında sunulan 2–3 şampiyon; sadece seçim
-                                     // eylemim sürerken ve allowSubsetChampionPicks açıksa
+                                     // ARAM "Available champions": champions nobody has picked
+                                     // (session benchEnabled → benchChampions); null if there is no bench
+    "subset": [championId] | null,   // new ARAM: the 2–3 champions offered at the start of selection; only while
+                                     // my pick action is in progress and allowSubsetChampionPicks is on
                                      // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
-    "rerollsRemaining": 0            // kalan yeniden zar atma hakkı (allowRerolling kapalıysa 0)
+    "rerollsRemaining": 0            // rerolls left (0 if allowRerolling is off)
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
-                                     // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
-                                     // "loaded" = oyun içi "GameStart" olayı geldi (yükleme bitti); yükleme yüzdesi
-                                     // hiçbir yerel API'de yok
+                                     // on the loading screen: {"loaded": false, "loadingSeconds": 37}
+                                     // "loaded" = the in-game "GameStart" event arrived (loading finished); loading
+                                     // percentage isn't available from any local API
 }
 ```
 
-Rol değerleri her zaman büyük harf: `TOP JUNGLE MIDDLE BOTTOM UTILITY FILL UNSELECTED`.
+Role values are always uppercase: `TOP JUNGLE MIDDLE BOTTOM UTILITY FILL UNSELECTED`.
 Swap `state`: `AVAILABLE | SENT | RECEIVED | INVALID | BUSY`.
 
-## Komutlar (POST `/api/action`)
+## Commands (POST `/api/action`)
 
-Gövde: `{"type": "<komut>", ...}`. Yanıt her zaman 200:
+Body: `{"type": "<command>", ...}`. The response is always 200:
 
 ```jsonc
-{"ok": bool, "status": <istemci kodu>, "message": <mesaj | null>, "spells": <not | null>,
- "code": <sunucu hata kodu | null>,   // sadece mesajı sunucu ürettiyse; LCU mesajlarında null
- "params": {...},                     // varsa (ör. UNKNOWN_COMMAND → {"type"})
- "spellsCode": <büyü notu kodu | null>, "spellsParams": {...}}  // apply_runes + withSpells
+{"ok": bool, "status": <client status code>, "message": <message | null>, "spells": <note | null>,
+ "code": <server error code | null>,   // only if the message was generated by the server; null for LCU messages
+ "params": {...},                     // if any (e.g. UNKNOWN_COMMAND → {"type"})
+ "spellsCode": <spell note code | null>, "spellsParams": {...}}  // apply_runes + withSpells
 ```
 
-İstek çözülemezse `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`,
-istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
+If the request can't be parsed: `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
+if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
 
-| type | Alanlar | Açıklama |
+| type | Fields | Description |
 |---|---|---|
-| `create_lobby` | `queueId` | Lobi kur / modu değiştir |
-| `quit_champselect` | — | Özel oyunda şampiyon seçimini iptal eder, herkes lobiye döner (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `canQuit` false ise `409 QUIT_NOT_ALLOWED` |
-| `create_custom` | `preset`: `sr`/`aram`/`practice` | Özel oyun / antrenman |
-| `start_custom` | — | Özel oyunu başlat |
+| `create_lobby` | `queueId` | Create a lobby / change mode |
+| `quit_champselect` | — | Cancels champion select in a custom game; everyone returns to the lobby (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `409 QUIT_NOT_ALLOWED` if `canQuit` is false |
+| `create_custom` | `preset`: `sr`/`aram`/`practice` | Custom game / practice tool |
+| `start_custom` | — | Start the custom game |
 | `leave_lobby` | — | |
-| `positions` | `first`, `second` | Rol tercihi |
-| `search_start` / `search_cancel` | — | Sıra |
-| `accept` / `decline` | — | Maç bulundu |
-| `hover` | `actionId`, `championId` | Üzerine gel / göster |
-| `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok). ARAM'da `subset` kartından seçmek de budur |
+| `positions` | `first`, `second` | Role preference |
+| `search_start` / `search_cancel` | — | Queue |
+| `accept` / `decline` | — | Match found |
+| `hover` | `actionId`, `championId` | Hover / show |
+| `lock` | `actionId`, `championId` | Lock in/ban (`-1` = no ban). In ARAM, picking from a `subset` card is also this |
 | `spells` | `spell1`, `spell2` | |
-| `rune_page` | `pageId` | Aktif sayfa |
-| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Önerilen rün; boş sayfa yoksa `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
-| `save_page` | `pageId` (`"new"` olabilir), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rün düzenleyici |
-| `skin` | `skinId` | Kostüm/renk |
-| `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Değişim |
-| `bench_swap` | `championId` | ARAM: şampiyonumu banktaki şampiyonla değiştir (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). Şampiyon bankta değilse `409 BENCH_CHAMPION_UNAVAILABLE` |
-| `reroll` | — | ARAM: yeniden zar at (`POST /lol-champ-select/v1/session/my-selection/reroll`). `rerollsRemaining` 0 ise `409 REROLL_NOT_ALLOWED` |
+| `rune_page` | `pageId` | Active page |
+| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Recommended runes; if there is no free page, `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
+| `save_page` | `pageId` (can be `"new"`), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rune editor |
+| `skin` | `skinId` | Skin/chroma |
+| `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Swap |
+| `bench_swap` | `championId` | ARAM: swap my champion with a champion on the bench (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). `409 BENCH_CHAMPION_UNAVAILABLE` if the champion isn't on the bench |
+| `reroll` | — | ARAM: reroll (`POST /lol-champ-select/v1/session/my-selection/reroll`). `409 REROLL_NOT_ALLOWED` if `rerollsRemaining` is 0 |
 | `send_message` | `conversationId`, `body`, `group` | |
-| `invite` | `summonerId` | Lobiye davet |
+| `invite` | `summonerId` | Invite to lobby |
 | `invite_answer` | `invitationId`, `op`: accept/decline | |
-| `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Özel oyun |
+| `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Custom game |
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
 | `autopilot_save` | `settings`: `{enabled, autoAccept, picks[≤3], bans[≤3], spells[0|2], runes}` | |
 | `play_again` | — | |
 
-Bot zorlukları: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
-Sık hata kodları: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
+Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
+Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
 
-## Kodlar
+## Codes
 
-### Hata kodları (`code`)
+The tables below give the English meaning of each code. The texts the server actually sends (`message`, `text`, names)
+are the Turkish equivalents (see [Language support](#language-support)).
 
-Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
+### Error codes (`code`)
 
-| Kod | Türkçe mesaj | params |
+In error bodies (`{"message", "code", "params"?}`) and command responses.
+
+| Code | Message | params |
 |---|---|---|
-| `BAD_KEY` | Erişim kodu hatalı | |
-| `CLIENT_NOT_FOUND` | League istemcisi bulunamadı | |
-| `BAD_REQUEST` | Hatalı istek | |
-| `NOT_FOUND` | Bulunamadı | |
-| `NO_CONVERSATION` | Sohbet seçilmedi | |
-| `LOCAL_ONLY` | Sadece bu bilgisayardan kullanılabilir (`403`, masaüstü uçları) | |
-| `INVALID_PATH` | Geçersiz yol | |
-| `ASSET_NOT_FOUND` | Görsel yok | |
-| `ICON_NOT_FOUND` | Simge yok | |
-| `UNKNOWN_COMMAND` | Bilinmeyen komut: … | `type` |
-| `UNKNOWN_CUSTOM_MODE` | Bilinmeyen özel mod | |
-| `INVALID_POSITION` | Geçersiz rol | |
-| `SPELLS_NOT_ALLOWED` | Bu büyüler bu modda seçilemez | |
-| `INVALID_OP` | Geçersiz işlem | |
-| `INVALID_SWAP` | Geçersiz değişim isteği | |
-| `BENCH_CHAMPION_UNAVAILABLE` | Bu şampiyon bankta değil | `championId` |
-| `REROLL_NOT_ALLOWED` | Yeniden zar atma hakkın yok | |
-| `RUNES_INVALID` | Rün seçimi eksik veya kurallara aykırı | |
-| `CANNOT_ADD_PAGE` | Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet | |
-| `PAGE_NOT_EDITABLE` | Bu sayfa düzenlenemiyor | |
-| `PICK_CHAMPION_FIRST` | Önce bir şampiyon seç | |
-| `RECOMMENDATION_NOT_FOUND` | Öneri bulunamadı | |
-| `NEED_OVERWRITE` | `need_overwrite` (409; uygulama sayfa sormalı) | |
-| `SKIN_NOT_SELECTABLE` | Bu kostüm seçilemiyor | |
-| `EMPTY_MESSAGE` | Boş mesaj gönderilemez | |
-| `MESSAGE_TOO_LONG` | Mesaj çok uzun | `max` |
-| `AUTOPILOT_INVALID_RUNES` | Geçersiz rün seçimi | |
-| `AUTOPILOT_NEED_TWO_SPELLS` | İki büyü seçmelisin | |
-| `PUSH_INVALID_REGISTRATION` | Geçersiz bildirim kaydı | `field` |
-| `PUSH_BAD_IDS` | Key ID ve Team ID 10 karakter olmalı (büyük harf ve rakam) (masaüstü) | |
-| `PUSH_BAD_KEY_FILE` | Anahtar dosyası geçersiz (.p8 bekleniyor) (masaüstü) | |
-| `PUSH_NEED_KEY_FILE` | Önce .p8 anahtar dosyasını seç (masaüstü) | |
-| `PUSH_DEPS_MISSING` | Bildirim bileşenleri eksik (masaüstü) | |
-| `PUSH_NOT_CONFIGURED` | Bildirim anahtarı yok (masaüstü) | |
-| `PUSH_NO_DEVICES` | Kayıtlı cihaz yok (masaüstü) | |
+| `BAD_KEY` | Wrong access key | |
+| `CLIENT_NOT_FOUND` | League client not found | |
+| `BAD_REQUEST` | Bad request | |
+| `NOT_FOUND` | Not found | |
+| `NO_CONVERSATION` | No chat selected | |
+| `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |
+| `INVALID_PATH` | Invalid path | |
+| `ASSET_NOT_FOUND` | Image not found | |
+| `ICON_NOT_FOUND` | Icon not found | |
+| `UNKNOWN_COMMAND` | Unknown command: … | `type` |
+| `UNKNOWN_CUSTOM_MODE` | Unknown custom mode | |
+| `INVALID_POSITION` | Invalid role | |
+| `SPELLS_NOT_ALLOWED` | These spells can't be selected in this mode | |
+| `INVALID_OP` | Invalid operation | |
+| `INVALID_SWAP` | Invalid swap request | |
+| `BENCH_CHAMPION_UNAVAILABLE` | This champion isn't on the bench | `championId` |
+| `REROLL_NOT_ALLOWED` | You have no rerolls | |
+| `RUNES_INVALID` | Rune selection is incomplete or breaks the rules | |
+| `CANNOT_ADD_PAGE` | Can't create a new page; save to an existing page | |
+| `PAGE_NOT_EDITABLE` | This page can't be edited | |
+| `PICK_CHAMPION_FIRST` | Pick a champion first | |
+| `RECOMMENDATION_NOT_FOUND` | Recommendation not found | |
+| `NEED_OVERWRITE` | `need_overwrite` (409; the app should ask for a page) | |
+| `SKIN_NOT_SELECTABLE` | This skin can't be selected | |
+| `EMPTY_MESSAGE` | Can't send an empty message | |
+| `MESSAGE_TOO_LONG` | Message is too long | `max` |
+| `AUTOPILOT_INVALID_RUNES` | Invalid rune selection | |
+| `AUTOPILOT_NEED_TWO_SPELLS` | You must pick two spells | |
+| `PUSH_INVALID_REGISTRATION` | Invalid notification registration | `field` |
+| `PUSH_BAD_IDS` | Key ID and Team ID must be 10 characters (uppercase letters and digits) (desktop) | |
+| `PUSH_BAD_KEY_FILE` | Invalid key file (.p8 expected) (desktop) | |
+| `PUSH_NEED_KEY_FILE` | Choose the .p8 key file first (desktop) | |
+| `PUSH_DEPS_MISSING` | Notification components are missing (desktop) | |
+| `PUSH_NOT_CONFIGURED` | No notification key (desktop) | |
+| `PUSH_NO_DEVICES` | No registered devices (desktop) | |
 
-`code` null ise `message` istemcinin (LCU) kendi mesajıdır; sık görülenler:
+If `code` is null, `message` is the client's (LCU's) own message; common ones:
 `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`, `LOBBY_NOT_FOUND`,
 `INVALID_PARTY_SIZE`, `QUEUE_NOT_ENABLED`, `SUMMONER_NOT_FOUND`, `INVITE_FAILED`.
 
-### Büyü notu (`spellsCode`)
+### Spell note (`spellsCode`)
 
-| Kod | Anlamı | params |
+| Code | Meaning | params |
 |---|---|---|
-| `SPELLS_NO_DATA` | Öneride büyü bilgisi yok | |
-| `SPELLS_NOT_IN_MODE` | Önerilen büyüler bu modda seçilemiyor | `spell1`, `spell2` |
-| `SPELLS_REJECTED` | İstemci kabul etmedi | `detail` |
+| `SPELLS_NO_DATA` | The recommendation has no spell info | |
+| `SPELLS_NOT_IN_MODE` | The recommended spells can't be selected in this mode | `spell1`, `spell2` |
+| `SPELLS_REJECTED` | The client didn't accept them | `detail` |
 
-### Mod grupları (`groupCode`)
+### Mode groups (`groupCode`)
 
-`ranked` Dereceli · `normal` Normal · `aram` ARAM · `arena` Arena ve etkinlik ·
-`bots` Yapay zekaya karşı · `custom` Özel oyun ve antrenman
+`ranked` Ranked · `normal` Normal · `aram` ARAM · `arena` Arena and events ·
+`bots` Versus AI · `custom` Custom games and practice
 
-### Sunucu mod adları (`nameCode` / `queueNameCode`)
+### Server mode names (`nameCode` / `queueNameCode`)
 
-| Kod | Türkçe ad | İstemci sıra no. |
+| Code | Name | Client queue ID |
 |---|---|---|
-| `custom_sr` | Sihirdar Vadisi — özel oyun | 3100 |
-| `custom_draft` | Sihirdar Vadisi — özel oyun (seçmeli) | 3110 |
-| `custom_all_random` | Sihirdar Vadisi — özel oyun (tamamen rastgele) | 3120 |
-| `custom_tournament` | Sihirdar Vadisi — özel oyun (turnuva seçmeli) | 3130 |
-| `practice` | Antrenman aracı | 3140 |
-| `custom_aram` | ARAM — özel oyun | 3200 |
-| `custom_aram_draft` | ARAM — özel oyun (seçmeli) | 3210 |
-| `custom_aram_all_random` | ARAM — özel oyun (tamamen rastgele) | 3220 |
-| `custom_aram_tournament` | ARAM — özel oyun (turnuva seçmeli) | 3230 |
-| `custom_aram_mayhem` | ARAM: Mayhem — özel oyun | 3270 |
-| `custom` | Özel oyun (bilinmeyen özel oyun) | |
-| `queue_unknown` | Mod {id} (`params: {"id"}`) | |
+| `custom_sr` | Summoner's Rift — custom game | 3100 |
+| `custom_draft` | Summoner's Rift — custom game (draft) | 3110 |
+| `custom_all_random` | Summoner's Rift — custom game (all random) | 3120 |
+| `custom_tournament` | Summoner's Rift — custom game (tournament draft) | 3130 |
+| `practice` | Practice Tool | 3140 |
+| `custom_aram` | ARAM — custom game | 3200 |
+| `custom_aram_draft` | ARAM — custom game (draft) | 3210 |
+| `custom_aram_all_random` | ARAM — custom game (all random) | 3220 |
+| `custom_aram_tournament` | ARAM — custom game (tournament draft) | 3230 |
+| `custom_aram_mayhem` | ARAM: Mayhem — custom game | 3270 |
+| `custom` | Custom game (unknown custom game) | |
+| `queue_unknown` | Mode {id} (`params: {"id"}`) | |
 
-Tabloda olmayan sıra numaraları için önce istemcinin kendi (yerelleştirilmiş) adı kullanılır.
+For queue IDs not in the table, the client's own (localized) name is used first.
 
-### Lig sırası (`rank.queueCode`)
+### Ranked queue (`rank.queueCode`)
 
-`solo` (Tek/Çift) · `flex` (Esnek)
+`solo` (Solo/Duo) · `flex` (Flex)
 
-### Analiz etiketleri (`tags[].code`)
+### Analysis tags (`tags[].code`)
 
-| Kod | Türkçe | kind | params |
+| Code | Meaning | kind | params |
 |---|---|---|---|
-| `new_on_champ` | Bu şampiyonda yeni | bad | |
-| `main_champ` | Ana şampiyonu | good | |
-| `champ_expert` | Şampiyon uzmanı | good | |
-| `champ_long_break` | Bu şampiyonu uzun süredir oynamıyor | info | |
-| `win_streak` | {n} galibiyet serisi | good | `n` |
-| `loss_streak` | {n} mağlubiyet serisi | bad | `n` |
-| `in_form` | Formda | good | |
-| `out_of_form` | Formsuz | bad | |
-| `good_on_champ` | Bu şampiyonda başarılı | good | |
-| `no_recent_games` | Son maç bilgisi yok | info | |
+| `new_on_champ` | New on this champion | bad | |
+| `main_champ` | Main champion | good | |
+| `champ_expert` | Champion expert | good | |
+| `champ_long_break` | Hasn't played this champion in a long time | info | |
+| `win_streak` | {n} win streak | good | `n` |
+| `loss_streak` | {n} loss streak | bad | `n` |
+| `in_form` | In form | good | |
+| `out_of_form` | Out of form | bad | |
+| `good_on_champ` | Good on this champion | good | |
+| `no_recent_games` | No recent match data | info | |
 
-### Sohbet
+### Chat
 
-Grup sohbeti `nameCode`: `champ_select` · `lobby` · `post_game` · `club` · `group`.
+Group chat `nameCode`: `champ_select` · `lobby` · `post_game` · `club` · `group`.
 
-Bildirim `notice.code` (`name` = ilgili oyuncu, yoksa boş):
+Notice `notice.code` (`name` = the player involved, empty if none):
 
-| Kod | Türkçe |
+| Code | Meaning |
 |---|---|
-| `you_party_owner` | Artık lobi liderisin. |
-| `party_owner` | {name} artık lobi lideri. |
-| `joined_lobby` | {name} lobiye katıldı. |
-| `left_lobby` | {name} lobiden ayrıldı. |
-| `kicked_lobby` | {name} lobiden atıldı. |
-| `joined_room` / `you_joined_room` | {name} katıldı / Sen katıldın |
-| `left_room` / `you_left_room` | {name} ayrıldı / Sen ayrıldın |
+| `you_party_owner` | You're now the lobby leader. |
+| `party_owner` | {name} is now the lobby leader. |
+| `joined_lobby` | {name} joined the lobby. |
+| `left_lobby` | {name} left the lobby. |
+| `kicked_lobby` | {name} was kicked from the lobby. |
+| `joined_room` / `you_joined_room` | {name} joined / You joined |
+| `left_room` / `you_left_room` | {name} left / You left |
 
-Davet: `fromCode: "unknown_friend"` → ad bulunamadı ("Bir arkadaşın").
+Invitation: `fromCode: "unknown_friend"` → name not found ("A friend").
 
-### Otomatik mod kayıtları (`events[].code`, `autopilot.last.code`)
+### Autopilot logs (`events[].code`, `autopilot.last.code`)
 
-| Kod | Türkçe | params |
+| Code | Meaning | params |
 |---|---|---|
-| `autopilot_enabled` | Otomatik mod açıldı | |
-| `settings_saved` | Ayarlar kaydedildi | |
-| `match_accepted` | Maç kabul edildi | |
-| `match_accept_failed` | Maç kabul edilemedi ({status}) | `status` |
-| `spells_set` | Büyüler ayarlandı | |
-| `spells_failed` | Büyüler ayarlanamadı: … | `reason` (büyü notu kodu) + o kodun params'ı |
-| `champ_hovered` | {champion} gösterildi | `championId`, `champion` |
-| `champ_banned` / `champ_ban_failed` | {champion} yasaklandı / yasaklanamadı ({status}) | `championId`, `champion`, `status`? |
-| `champ_locked` / `champ_lock_failed` | {champion} kilitlendi / kilitlenemedi ({status}) | `championId`, `champion`, `status`? |
-| `no_champion_left` | Uygun şampiyon kalmadı, yasak/seçim sana kaldı | `kind`: `ban`/`pick` |
-| `runes_applied` | Önerilen rünler uygulandı | |
-| `runes_failed` | Rünler uygulanamadı ({status}) | `status` |
-| `runes_need_page` | Önerilen rünler için boş sayfa yok; … | |
-| `rune_page_set` | Rün sayfası seçildi | |
-| `rune_page_failed` | Rün sayfası seçilemedi ({status}) | `status` |
-| `error` | Hata: … | `error` |
+| `autopilot_enabled` | Autopilot turned on | |
+| `settings_saved` | Settings saved | |
+| `match_accepted` | Match accepted | |
+| `match_accept_failed` | Couldn't accept the match ({status}) | `status` |
+| `spells_set` | Spells set | |
+| `spells_failed` | Couldn't set spells: … | `reason` (spell note code) + that code's params |
+| `champ_hovered` | {champion} hovered | `championId`, `champion` |
+| `champ_banned` / `champ_ban_failed` | {champion} banned / couldn't be banned ({status}) | `championId`, `champion`, `status`? |
+| `champ_locked` / `champ_lock_failed` | {champion} locked in / couldn't be locked in ({status}) | `championId`, `champion`, `status`? |
+| `no_champion_left` | No suitable champion left; the ban/pick is up to you | `kind`: `ban`/`pick` |
+| `runes_applied` | Recommended runes applied | |
+| `runes_failed` | Couldn't apply runes ({status}) | `status` |
+| `runes_need_page` | No free page for the recommended runes; … | |
+| `rune_page_set` | Rune page selected | |
+| `rune_page_failed` | Couldn't select the rune page ({status}) | `status` |
+| `error` | Error: … | `error` |
 
-`champion` istemci dilindeki addır; çeviride `championId` ile kendi şampiyon listenizden ad alın.
+`champion` is the name in the client's language; when translating, take the name from your own champion list using `championId`.
 
 
-## Yerel ağda bulunma ve onaylı eşleşme
+## Local network discovery and approved pairing
 
-Sunucu kendini Bonjour/mDNS ile `_kumanda._tcp.local.` olarak duyurur (TXT: `v=1`, `name`, `ver`; erişim kodu duyurulmaz).
-Aşağıdaki uçlar **kod istemez**:
+The server announces itself via Bonjour/mDNS as `_kumanda._tcp.local.` (TXT: `v=1`, `name`, `ver`; the access key is not announced).
+The endpoints below **don't require a key**:
 
 - `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "summoner": {"name", "tag", "icon"} | null}`:
-  adresin Kumanda olduğunu ve istemcide kimin oturum açtığını (eşleşmeden önce göstermek için) öğrenir; istemci kapalıysa `summoner: null`.
-- `GET /api/hello/icon` → oturumdaki oyuncunun profil simgesi (JPEG); yoksa 404. Başka görsele kodsuz erişim yok.
-- `POST /api/pair-request` `{"device": "Duhan'ın iPhone'u"}` → `201 {"id", "code", "name", "ttl"}`. Bilgisayar penceresinde cihaz adı ve
-  4 haneli `code` ile "İzin ver / Reddet" sorulur. Aynı anda en fazla 4 bekleyen istek (`429 PAIR_BUSY`); aynı IP'nin eski isteği düşer.
-- `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; `approved` iken bir kez `"key"` döner
-  (yalnız isteği açan IP'ye). İstekler 120 sn sonra düşer.
-- Masaüstü (yalnız bu bilgisayar): `/api/desktop/info` → `pairRequests: [{id, device, code, ip}]`; `POST /api/desktop/pair-decide {id, allow}`.
+  tells whether the address is Kumanda and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
+- `GET /api/hello/icon` → the signed-in player's profile icon (JPEG); 404 if none. No other images are accessible without a key.
+- `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code", "name", "ttl"}`. The computer window shows the device name and
+  the 4-digit `code` and asks "Allow / Deny". At most 4 pending requests at a time (`429 PAIR_BUSY`); an older request from the same IP is dropped.
+- `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; when `approved`, `"key"` is returned once
+  (only to the IP that made the request). Requests expire after 120 s.
+- Desktop (this computer only): `/api/desktop/info` → `pairRequests: [{id, device, code, ip}]`; `POST /api/desktop/pair-decide {id, allow}`.
 
-## Tek telefon
+## One phone
 
-Aynı anda yalnız bir telefon bağlanabilir. Son 10 sn içinde kodlu bir `/api/*` isteği (GET uçları ve `POST /api/action`) gönderen uzak cihaz "bağlı telefon"dur; o sürede başka bir IP'den gelen istekler `409 {code: "PHONE_BUSY", params: {device}}` alır (`device`: bağlı telefonun adı). Bağlı telefon 10 sn istek göndermezse yer boşalır. Bu bilgisayardaki tarayıcı (127.0.0.1) sayılmaz; görseller (`/icon`, `/asset`) ve bildirim kaydı (`/api/push/*`) bu kurala girmez. Bilgisayarda onaylanan QR'sız eşleşme (`GET /api/pair-request` → `approved`) eski telefonun yerini alır.
+Only one phone can be connected at a time. A remote device that sent a keyed `/api/*` request (GET endpoints and `POST /api/action`) in the last 10 s is the "connected phone"; during that time requests from any other IP get `409 {code: "PHONE_BUSY", params: {device}}` (`device`: the connected phone's name). If the connected phone sends no request for 10 s, the slot frees up. A browser on this computer (127.0.0.1) doesn't count; images (`/icon`, `/asset`) and notification registration (`/api/push/*`) are exempt from this rule. A QR-less pairing approved on the computer (`GET /api/pair-request` → `approved`) replaces the old phone.
 
-Cihaz adı: uygulama her istekte `X-Kumanda-Device: iPhone 11` başlığını gönderir (ASCII, en çok 40 karakter). Başlık yoksa ad User-Agent'tan tahmin edilir (`iPhone`, `Android`…) ve `web: true` olur.
+Device name: the app sends the `X-Kumanda-Device: iPhone 11` header with every request (ASCII, at most 40 characters). Without the header, the name is guessed from the User-Agent (`iPhone`, `Android`…) and `web: true` is set.
 
-Bağlantıyı kesme ve yer değiştirme:
-- `POST /api/desktop/phone-disconnect` (yalnız bu bilgisayar): bağlı telefon düşer; o IP `409 {code: "PHONE_KICKED"}` alır, bilgisayarda izin verilene ya da Kumanda yeniden açılana (veya yeni kod oluşturulana) kadar.
-- Telefon `POST /api/pair-request {device}` gönderir. Doğru `X-Key` ile gelirse istek "yer değiştirme"dir: `code: ""`, `takeover: true`, bilgisayarda kodsuz onay. Kodsuz gelirse normal QR'sız eşleşme (4 haneli kod). `/api/desktop/info` → `pairRequests[]` her istekte `takeover` ve `replaces` (izin verilirse bağlantısı kesilecek telefonun adı ya da `null`) taşır.
-- İzin verilince (`GET /api/pair-request` → `approved`) istek sahibi bağlı telefon olur, eski telefon `PHONE_KICKED` alır.
+Disconnecting and takeover:
+- `POST /api/desktop/phone-disconnect` (this computer only): the connected phone drops; that IP gets `409 {code: "PHONE_KICKED"}` until it is allowed on the computer or Kumanda is restarted (or a new code is generated).
+- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, the request is a "takeover": `code: ""`, `takeover: true`, approval on the computer without a code. Without a key it's a normal QR-less pairing (4-digit code). In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
+- Once allowed (`GET /api/pair-request` → `approved`), the requester becomes the connected phone and the old phone gets `PHONE_KICKED`.

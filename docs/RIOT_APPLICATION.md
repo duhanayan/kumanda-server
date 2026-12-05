@@ -1,19 +1,18 @@
-# Riot Developer Portal — ürün başvurusu metinleri
+# Riot Developer Portal — product application texts
 
-Bu dosya, [Riot Developer Portal](https://developer.riotgames.com/)'da Kumanda'yı ürün olarak kaydetmek
-(ve ileride Production API anahtarı istemek) için hazır metinleri içerir. Form İngilizce olduğu için
-metinler İngilizcedir.
+This file contains ready-made texts for registering Kumanda as a product on the
+[Riot Developer Portal](https://developer.riotgames.com/) (and for requesting a Production API key later).
 
-**Nasıl kullanılır:**
+**How to use:**
 
-1. Riot hesabınla portala gir → **Register Product** → ürün türü olarak önce **Personal API Key**
-   (şu an Riot Web API kullanılmadığı için yeterli); Riot Sign-On ve spectator özellikleri hazır
-   olunca **Production API Key** başvurusu yap.
-2. Aşağıdaki her başlığın altındaki kutuyu (```` ``` ```` içindeki metni) formdaki aynı adlı alana
-   olduğu gibi yapıştır. Köşeli parantezli yerleri (`[...]`) gönderilmeden önce doldur.
-3. "Ekran görüntüleri" listesindeki görselleri hazırlayıp başvuruya ekle.
-4. Başvurudan önce: README'deki yasal not, web arayüzündeki Profil → yasal not ve
-   [`PRIVACY.md`](PRIVACY.md) yayında olmalı (bu dal bunları ekliyor).
+1. Sign in to the portal with your Riot account → **Register Product** → as the product type, start with a
+   **Personal API Key** (enough for now, since the Riot Web API isn't used yet); once Riot Sign-On and the spectator
+   features are ready, apply for a **Production API Key**.
+2. Paste the box under each heading below (the text inside ```` ``` ````) as is into the form field with the same
+   name. Fill in any bracketed placeholders (`[...]`) before submitting.
+3. Prepare the images in the "Screenshots" list and attach them to the application.
+4. Before applying: the legal notice in the README, the legal notice under Profile in the web interface and
+   [`PRIVACY.md`](PRIVACY.md) must be published (this branch adds them).
 
 ---
 
@@ -155,15 +154,15 @@ Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions o
 
 ## Screenshots to attach (placeholders)
 
-Hazırlanacak görseller (telefon ekranı + masaüstü penceresi):
+Images to prepare (phone screens + desktop window):
 
-- [ ] `01-desktop-pairing.png` — masaüstü penceresi: eşleştirme QR'ı, istemci ve bağlı telefon durumu
-- [ ] `02-phone-modes.png` — telefonda oyun modu seçimi
-- [ ] `03-phone-lobby.png` — lobi: takım, rol tercihi, lobi sohbeti, "Sıraya gir"
-- [ ] `04-phone-ready-check.png` — "Maç bulundu" kabul/reddet ekranı
-- [ ] `05-phone-champ-select.png` — şampiyon seçimi (gizli adların gizli kaldığı bir örnekle)
-- [ ] `06-phone-runes.png` — rün sayfası / büyü seçimi
-- [ ] `07-phone-analysis.png` — maç öncesi analiz (yalnız kendi maçındaki oyuncular)
-- [ ] `08-phone-friends-chat.png` — arkadaşlar ve sohbet
-- [ ] `09-phone-autopilot.png` — otomatik mod ayarları (yalnız istemci menüleri)
-- [ ] `10-phone-profile-legal.png` — Profil ekranı: yasal not görünür
+- [ ] `01-desktop-pairing.png` — desktop window: pairing QR code, client and connected phone status
+- [ ] `02-phone-modes.png` — game mode selection on the phone
+- [ ] `03-phone-lobby.png` — lobby: team, role preferences, lobby chat, "Find Match"
+- [ ] `04-phone-ready-check.png` — "Match found" accept/decline screen
+- [ ] `05-phone-champ-select.png` — champion select (with an example where hidden names stay hidden)
+- [ ] `06-phone-runes.png` — rune page / spell selection
+- [ ] `07-phone-analysis.png` — pre-game analysis (only players in the user's own match)
+- [ ] `08-phone-friends-chat.png` — friends and chat
+- [ ] `09-phone-autopilot.png` — autopilot settings (client menus only)
+- [ ] `10-phone-profile-legal.png` — Profile screen: legal notice visible
