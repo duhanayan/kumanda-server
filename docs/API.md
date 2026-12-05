@@ -457,3 +457,8 @@ Aşağıdaki uçlar **kod istemez**:
 Aynı anda yalnız bir telefon bağlanabilir. Son 10 sn içinde kodlu bir `/api/*` isteği (GET uçları ve `POST /api/action`) gönderen uzak cihaz "bağlı telefon"dur; o sürede başka bir IP'den gelen istekler `409 {code: "PHONE_BUSY", params: {device}}` alır (`device`: bağlı telefonun adı). Bağlı telefon 10 sn istek göndermezse yer boşalır. Bu bilgisayardaki tarayıcı (127.0.0.1) sayılmaz; görseller (`/icon`, `/asset`) ve bildirim kaydı (`/api/push/*`) bu kurala girmez. Bilgisayarda onaylanan QR'sız eşleşme (`GET /api/pair-request` → `approved`) eski telefonun yerini alır.
 
 Cihaz adı: uygulama her istekte `X-Kumanda-Device: iPhone 11` başlığını gönderir (ASCII, en çok 40 karakter). Başlık yoksa ad User-Agent'tan tahmin edilir (`iPhone`, `Android`…) ve `web: true` olur.
+
+Bağlantıyı kesme ve yer değiştirme:
+- `POST /api/desktop/phone-disconnect` (yalnız bu bilgisayar): bağlı telefon düşer; o IP `409 {code: "PHONE_KICKED"}` alır, bilgisayarda izin verilene ya da Kumanda yeniden açılana (veya yeni kod oluşturulana) kadar.
+- Telefon `POST /api/pair-request {device}` gönderir. Doğru `X-Key` ile gelirse istek "yer değiştirme"dir: `code: ""`, `takeover: true`, bilgisayarda kodsuz onay. Kodsuz gelirse normal QR'sız eşleşme (4 haneli kod). `/api/desktop/info` → `pairRequests[]` her istekte `takeover` ve `replaces` (izin verilirse bağlantısı kesilecek telefonun adı ya da `null`) taşır.
+- İzin verilince (`GET /api/pair-request` → `approved`) istek sahibi bağlı telefon olur, eski telefon `PHONE_KICKED` alır.
