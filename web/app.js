@@ -129,6 +129,23 @@ function drawReadyClock() {
 }
 function drawCsClock() {
   $("#cs-timer").textContent = String(clockValue("cs", -1));
+  drawCsTimebar();
+}
+// Başlığın alt çizgisi: aşamanın kalan süresiyle ortaya doğru kısalır (CSS geçişi saniyeler arasını doldurur).
+// Toplam süre sunucudan (`timeTotal`); eski sunucuda süre yukarı sıçradığında yeni toplam sayılır.
+let csTotal = 0;
+function syncCsTimebar(cs) {
+  const left = Math.max(0, cs.timeLeft || 0);
+  const prev = clocks.cs ? clockValue("cs", -1) : 0;
+  if (cs.timeTotal > 0) csTotal = cs.timeTotal;
+  else if (left > prev + 1 || !csTotal) csTotal = left;
+}
+function drawCsTimebar() {
+  const c = clocks.cs;
+  const remain = c ? Math.max(0, c.value - (Date.now() - c.at) / 1000) : 0;
+  // Bir saniye sonraki boya doğru aksın; bir sonraki çizimde yeniden hedeflenir.
+  const f = csTotal > 0 ? Math.min(1, Math.max(0, remain - 1) / csTotal) : 0;
+  $("#cs-timebar").style.transform = `scaleX(${f})`;
 }
 function drawGameClock() {
   const g = clocks.gameMode;
@@ -721,6 +738,7 @@ function renderChampSelect(cs) {
   // Yasak sırası bende: vurgular altından kırmızıya döner (başlık çizgisi, süre, seçim, Yasakla düğmesi)
   const a0 = cs.myAction;
   $("#v-champ").classList.toggle("ban-turn", !!(a0 && a0.type === "ban" && !a0.intent));
+  syncCsTimebar(cs);
   syncClock("cs", Math.max(0, cs.timeLeft || 0));
   drawCsClock();
 
@@ -2443,7 +2461,7 @@ function demoState(kind) {
       theirTeam: [
         { championId: 86 }, { championId: 0, acting: "pick" }, { championId: 134, bot: true }, { championId: 0 }, { championId: 0 },
       ],
-      bans: [157, 238, 555], timerPhase: "BAN_PICK", currentActionType: "pick", timeLeft: 24,
+      bans: [157, 238, 555], timerPhase: "BAN_PICK", currentActionType: "pick", timeLeft: 24, timeTotal: 30,
       myChampionId: 103, myPosition: "MIDDLE", spells: [4, 14], skinSelectable: true, skinId: 103101,
     },
   };
@@ -2459,7 +2477,7 @@ function demoState(kind) {
         { championId: 0, position: "BOTTOM", bot: true, spells: [4, 7] },
       ],
       theirTeam: [{ championId: 0, name: "Oyuncu7" }, { championId: 0, bot: true }, { championId: 0, acting: "ban" }],
-      bans: [], bansMine: [64], bansTheirs: [], timerPhase: "BAN_PICK", currentActionType: "ban", timeLeft: 27,
+      bans: [], bansMine: [64], bansTheirs: [], timerPhase: "BAN_PICK", currentActionType: "ban", timeLeft: 27, timeTotal: 30,
       myChampionId: 0, myPosition: "MIDDLE", spells: [4, 14],
     },
   };

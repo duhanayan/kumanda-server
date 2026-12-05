@@ -218,7 +218,7 @@ toplu istek kullanır.
                                      // Ad yoksa uygulama "Bot" ya da theirTeam sırasına göre "Rakip 1", "Rakip 2"… yazar
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
-    "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24,
+    "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24, "timeTotal": 30,
     "currentActionType": "ban"|"pick"|null,  // şu an süren (tamamlanmamış) eylemlerin türü; planlamada null
     "canQuit": bool,                 // istemci "Çık" düğmesini gösteriyor mu (özel oyun: true, eşleşmeli: false)
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,

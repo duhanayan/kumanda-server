@@ -1613,6 +1613,13 @@ def time_left(timer):
     return max(0, int(left / 1000))
 
 
+def time_total(timer):
+    """Aşamanın toplam saniyesi (süre çubuğunun tam boyu); süresizse 0."""
+    if timer.get("isInfinite"):
+        return 0
+    return max(0, int((timer.get("totalTimeInPhase") or 0) / 1000))
+
+
 DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 _last_snapshot = None
 
@@ -1895,6 +1902,8 @@ def champ_select_state():
         # İstemci "Çık" düğmesini gösteriyor mu (özel oyunlarda evet, eşleşmeli maçlarda hayır)
         "canQuit": bool(s.get("showQuitButton")),
         "timeLeft": time_left(timer),
+        # Aşamanın toplam süresi (telefondaki azalan çizgi için)
+        "timeTotal": time_total(timer),
         # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
         "side": "red" if mine.get("team") == 2 else "blue",
         **mode_features(s),
