@@ -23,11 +23,6 @@
     return r.json();
   }
 
-  function phaseName(phase) {
-    const key = `gamePhase.${phase}`;
-    return I18N.has(key) ? t(key) : phase;
-  }
-
   let lastWebUrl;
 
   async function copyWebUrl() {
@@ -85,16 +80,32 @@
       lastWebUrl = d.webUrl;
     }
 
-    $("#manual-addr").textContent = d.hosts && d.hosts.length ? d.hosts.map((h) => `${h}:${d.port}`).join("  ·  ") : "—";
-    $("#manual-key").textContent = d.key || "—";
-
-    $("#st-client").textContent = t(d.connected ? "desktop.clientConnected" : "desktop.clientClosed");
+    const s = d.connected ? d.summoner : null;
+    statusLine($("#st-client"), d.connected ? (s ? "desktop.clientConnectedAs" : "desktop.clientConnected") : "desktop.clientClosed",
+      s && s.name, s && s.tag ? `#${s.tag}` : "");
     $("#st-client-dot").className = "dot " + (d.connected ? "on" : "off");
-    $("#st-phones").textContent = d.phones > 0 ? t("desktop.phones", { n: d.phones }) : t("desktop.noPhones");
-    $("#st-phones-dot").className = "dot " + (d.phones > 0 ? "on" : "dim");
-    $("#st-phase").textContent = d.connected ? phaseName(d.phase || "None") : "—";
+    const ph = d.phone;
+    statusLine($("#st-phones"), ph ? "desktop.phoneConnected" : "desktop.noPhones",
+      ph && ph.name, ph && ph.web ? `(${t("desktop.browser")})` : "");
+    $("#st-phones-dot").className = "dot " + (ph ? "on" : "dim");
     renderPairRequest(d.pairRequests || []);
     $("#push").hidden = !d.pushUi;
+  }
+
+  // "Etiket: <b>ad</b> ek" (ad yoksa yalnız etiket); metinler textContent ile, HTML olarak değil.
+  function statusLine(el, key, name, extra) {
+    el.textContent = t(key);
+    if (!name) return;
+    el.append(": ");
+    const b = document.createElement("b");
+    b.textContent = name;
+    el.append(b);
+    if (extra) {
+      const m = document.createElement("span");
+      m.className = "muted-2";
+      m.textContent = ` ${extra}`;
+      el.append(m);
+    }
   }
 
   // Telefondan eşleşme isteği: en eski bekleyen istek gösterilir; karar verilince sıradaki gelir.
@@ -173,7 +184,8 @@
 
   function buildLangPicker() {
     const sel = $("#lang-select");
-    const opts = [new Option(t("desktop.languageAuto"), "")];
+    // "Otomatik (Türkçe)": sistem dilinin kendi adıyla
+    const opts = [new Option(t("desktop.languageAuto", { lang: I18N.LOCALES[I18N.auto] || I18N.auto }), "")];
     for (const [code, name] of Object.entries(I18N.LOCALES)) {
       const o = new Option(name, code);
       o.lang = code.replace("_", "-");

@@ -2596,7 +2596,6 @@ PHONE_WINDOW = 10  # sn: bu süre içinde /api/state soran her uzak IP bir "bağ
 
 _hosts_cache = {"at": 0.0, "hosts": []}
 _qr_cache = {"url": None, "svg": None}
-_phones = {}
 _phones_lock = threading.Lock()
 
 
@@ -2612,20 +2611,56 @@ def pair_url():
     return pairing.pair_url(lan_hosts(), PORT, ACCESS_KEY, SERVER_NAME)
 
 
-def note_phone(ip, now=None):
+# Aynı anda tek telefon: son PHONE_WINDOW sn içinde istek gönderen uzak cihaz "bağlı telefon"dur; başka bir
+# cihaz o sürede gelirse PHONE_BUSY (409) alır. Bu bilgisayardaki tarayıcı sayılmaz. Bilgisayarda onaylanan
+# yeni eşleşme eski telefonun yerini alır.
+_phone = {"ip": None, "seen": 0.0, "name": None, "web": False}
+
+
+def device_from_headers(headers):
+    """(ad, web mi): uygulama `X-Kumanda-Device` gönderir; tarayıcıda ad User-Agent'tan tahmin edilir."""
+    name = (headers.get("X-Kumanda-Device") or "").strip()
+    if name:
+        return discovery.PairRequests.clean_name(name), False
+    ua = headers.get("User-Agent") or ""
+    for needle, label in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                          ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux")):
+        if needle in ua:
+            return label, True
+    return None, True
+
+
+def claim_phone(ip, name=None, web=False, now=None, force=False):
+    """[ip]'yi bağlı telefon yapar; başka bir telefon bağlıysa onun adını döner (istek reddedilir)."""
     if ip in LOCAL_IPS:
-        return
+        return None
+    now = now or time.time()
     with _phones_lock:
-        _phones[ip] = now or time.time()
+        cur = _phone["ip"]
+        if cur and cur != ip and not force and now - _phone["seen"] <= PHONE_WINDOW:
+            return _phone["name"] or "?"
+        if cur != ip or name:
+            _phone.update(name=name or (_phone["name"] if cur == ip else None), web=web)
+        _phone.update(ip=ip, seen=now)
+    return None
+
+
+def connected_phone(now=None):
+    """Bağlı telefon {name, web} ya da None."""
+    now = now or time.time()
+    with _phones_lock:
+        if not _phone["ip"] or now - _phone["seen"] > PHONE_WINDOW:
+            return None
+        return {"name": _phone["name"], "web": _phone["web"]}
+
+
+def note_phone(ip, now=None):
+    """Geriye uyumluluk (testler): adsız telefon olarak kaydeder."""
+    claim_phone(ip, now=now)
 
 
 def phone_count(now=None):
-    now = now or time.time()
-    with _phones_lock:
-        for ip, seen in list(_phones.items()):
-            if now - seen > PHONE_WINDOW:
-                del _phones[ip]
-        return len(_phones)
+    return 1 if connected_phone(now) else 0
 
 
 def push_host():
@@ -2710,7 +2745,8 @@ def desktop_info():
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
         "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
-        "connected": connected, "phase": phase, "phones": phone_count(),
+        "connected": connected, "phase": phase, "phones": phone_count(), "phone": connected_phone(),
+        "summoner": hello_summoner() if connected else None,
         "pairRequests": PAIR_REQUESTS.pending(),
         "pushUi": push_ui_visible(),
     }
@@ -2816,6 +2852,15 @@ class Handler(BaseHTTPRequestHandler):
         key = self.headers.get("X-Key") or qs.get("k", [""])[0]
         return bool(key) and secrets.compare_digest(key, ACCESS_KEY)
 
+    def _phone_ok(self):
+        """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
+        name, web = device_from_headers(self.headers)
+        busy = claim_phone(self.client_address[0], name, web)
+        if busy is None:
+            return True
+        self._send(409, err("PHONE_BUSY", f"Başka bir telefon bağlı: {busy}", device=busy))
+        return False
+
     def _from_local(self):
         return self.client_address[0] in LOCAL_IPS
 
@@ -2898,14 +2943,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, data, "image/jpeg", "max-age=300")
         if u.path == "/api/pair-request":
             rid = qs.get("id", [""])[0]
-            return self._send(200, PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY))
+            res = PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY)
+            if res.get("status") == "approved":
+                # Bilgisayarda onaylandı: bu telefon eski bağlı telefonun yerini alır.
+                claim_phone(self.client_address[0], *device_from_headers(self.headers), force=True)
+            return self._send(200, res)
 
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
                 return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+            if u.path.startswith("/api/") and not self._phone_ok():
+                return
             try:
                 if u.path == "/api/state":
-                    note_phone(self.client_address[0])
                     note_api_use()
                     st = build_state()
                     st["serverName"] = SERVER_NAME
@@ -2991,6 +3041,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+        if u.path == "/api/action" and not self._phone_ok():
+            return
         if u.path.startswith("/api/push/"):
             try:
                 body = self._json_body()

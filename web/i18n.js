@@ -66,7 +66,8 @@
   }
 
   const saved = store.get();
-  const locale = saved && LOCALES[saved] ? saved : phoneLocale();
+  const auto = phoneLocale(); // "Otomatik" seçilince kullanılacak dil
+  const locale = saved && LOCALES[saved] ? saved : auto;
   const lang = locale.replace("_", "-"); // BCP 47 (tarih/sayı biçimi, sıralama)
   const rtl = RTL.has(locale);
   const strings = {};
@@ -148,6 +149,6 @@
     location.reload();
   }
 
-  window.I18N = { LOCALES, locale, lang, rtl, saved: saved && LOCALES[saved] ? saved : null, t, has, nodes, apply, register, ready, setLocale };
+  window.I18N = { LOCALES, locale, auto, lang, rtl, saved: saved && LOCALES[saved] ? saved : null, t, has, nodes, apply, register, ready, setLocale };
   window.t = t;
 })();
