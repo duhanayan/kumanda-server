@@ -607,4 +607,13 @@ I18N.register("id_ID", {
   "gamePhase.PreEndOfGame": "Akhir game",
   "gamePhase.EndOfGame": "Game selesai",
   "profile.legal": "Kumanda tidak didukung oleh Riot Games dan tidak mencerminkan pandangan atau pendapat Riot Games maupun siapa pun yang secara resmi terlibat dalam memproduksi atau mengelola properti Riot Games. Riot Games dan semua properti terkait adalah merek dagang atau merek dagang terdaftar milik Riot Games, Inc.",
+  "penalty.daysHours": "{days} h {hours} j",
+  "penalty.banPermanent": "Akunmu ditangguhkan permanen.",
+  "penalty.ban": "Akunmu ditangguhkan: sisa {time}.",
+  "penalty.lockoutMine": "Kamu terkena penalti antrean: bisa antre lagi dalam {time}.",
+  "penalty.lockoutOther": "{name} terkena penalti antrean: bisa antre lagi dalam {time}.",
+  "penalty.lowPriorityMine": "Antrean prioritas rendah: pencarian dimulai dalam {time}.",
+  "penalty.lowPriorityOther": "Ada pemain prioritas rendah di lobi ({names}): pencarian dimulai dalam {time}.",
+  "penalty.ranked": {"one": "Pembatasan ranked: mainkan {n} game normal dulu.", "other": "Pembatasan ranked: mainkan {n} game normal dulu."},
+  "penalty.warning": "Ada peringatan penalti yang harus dikonfirmasi di komputer.",
 });

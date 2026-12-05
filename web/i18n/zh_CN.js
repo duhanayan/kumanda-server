@@ -607,4 +607,13 @@ I18N.register("zh_CN", {
   "gamePhase.PreEndOfGame": "对局结束中",
   "gamePhase.EndOfGame": "对局已结束",
   "profile.legal": "Kumanda 未获得 Riot Games 的认可，也不代表 Riot Games 或任何官方参与制作或管理 Riot Games 资产的人员的观点或意见。Riot Games 及所有相关资产均为 Riot Games, Inc. 的商标或注册商标。",
+  "penalty.daysHours": "{days}天{hours}小时",
+  "penalty.banPermanent": "你的账号已被永久封禁。",
+  "penalty.ban": "你的账号已被封禁：剩余 {time}。",
+  "penalty.lockoutMine": "你有排队惩罚：{time} 后可再次排队。",
+  "penalty.lockoutOther": "{name} 有排队惩罚：{time} 后可再次排队。",
+  "penalty.lowPriorityMine": "低优先级队列：{time} 后开始匹配。",
+  "penalty.lowPriorityOther": "房间中有低优先级玩家（{names}）：{time} 后开始匹配。",
+  "penalty.ranked": {"one": "排位限制：需先进行 {n} 场匹配模式对局。", "other": "排位限制：需先进行 {n} 场匹配模式对局。"},
+  "penalty.warning": "电脑上有一条需要确认的惩罚警告。",
 });

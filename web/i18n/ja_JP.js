@@ -607,4 +607,13 @@ I18N.register("ja_JP", {
   "gamePhase.PreEndOfGame": "ゲーム終了処理",
   "gamePhase.EndOfGame": "ゲーム終了",
   "profile.legal": "Kumanda は Riot Games の承認を受けたものではなく、Riot Games または Riot Games の資産の制作・運営に公式に関わるいかなる人物の見解や意見も反映するものではありません。Riot Games および関連するすべての資産は、Riot Games, Inc. の商標または登録商標です。",
+  "penalty.daysHours": "{days}日{hours}時間",
+  "penalty.banPermanent": "アカウントは永久停止されています。",
+  "penalty.ban": "アカウントは停止中です：残り {time}。",
+  "penalty.lockoutMine": "キューペナルティ中です：{time} 後にキューに入れます。",
+  "penalty.lockoutOther": "{name} にキューペナルティがあります：{time} 後にキューに入れます。",
+  "penalty.lowPriorityMine": "低優先度キュー：検索は {time} 後に始まります。",
+  "penalty.lowPriorityOther": "ロビーに低優先度キューのプレイヤーがいます（{names}）：検索は {time} 後に始まります。",
+  "penalty.ranked": {"one": "ランク制限：先にノーマルを {n} 戦プレイしてください。", "other": "ランク制限：先にノーマルを {n} 戦プレイしてください。"},
+  "penalty.warning": "コンピューターで確認が必要なペナルティ警告があります。",
 });

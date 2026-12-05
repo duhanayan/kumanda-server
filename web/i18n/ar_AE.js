@@ -628,4 +628,13 @@ I18N.register("ar_AE", {
   "gamePhase.PreEndOfGame": "نهاية المباراة",
   "gamePhase.EndOfGame": "انتهت المباراة",
   "profile.legal": "لا تحظى Kumanda بتأييد Riot Games ولا تعكس آراء أو وجهات نظر Riot Games أو أي شخص مشارك رسميًا في إنتاج ممتلكات Riot Games أو إدارتها. Riot Games وجميع الممتلكات المرتبطة بها علامات تجارية أو علامات تجارية مسجلة لشركة Riot Games, Inc.",
+  "penalty.daysHours": "{days} ي {hours} س",
+  "penalty.banPermanent": "تم إيقاف حسابك نهائيًا.",
+  "penalty.ban": "تم إيقاف حسابك: متبقٍّ {time}.",
+  "penalty.lockoutMine": "لديك عقوبة طابور: يمكنك الدخول مجددًا بعد {time}.",
+  "penalty.lockoutOther": "لدى {name} عقوبة طابور: يمكنكم الدخول بعد {time}.",
+  "penalty.lowPriorityMine": "طابور منخفض الأولوية: يبدأ البحث بعد {time}.",
+  "penalty.lowPriorityOther": "في الردهة لاعب منخفض الأولوية ({names}): يبدأ البحث بعد {time}.",
+  "penalty.ranked": {"one": "قيود التصنيف: العب أولًا {n} مباراة عادية.", "other": "قيود التصنيف: العب أولًا {n} مباريات عادية."},
+  "penalty.warning": "هناك تحذير عقوبة بانتظار تأكيدك على الكمبيوتر.",
 });

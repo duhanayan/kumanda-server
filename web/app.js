@@ -167,6 +167,47 @@ function toast(msg) {
   toastTimer = setTimeout(() => (t.hidden = true), 3000);
 }
 
+// Ceza süresi: saatten kısaysa m:ss, uzunsa s:dd:ss, günden uzunsa "1 g 3 sa"
+function penaltyTime(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  if (sec >= 86400) return t("penalty.daysHours", { days: Math.floor(sec / 86400), hours: Math.floor((sec % 86400) / 3600) });
+  if (sec >= 3600) return `${Math.floor(sec / 3600)}:${mmss(sec % 3600).padStart(5, "0")}`;
+  return mmss(sec);
+}
+
+// Sıra cezaları (sunucunun penalty alanı) → satırlar, en önemlisi önce
+function penaltyLines(p) {
+  if (!p) return [];
+  const out = [];
+  if (p.ban) out.push(p.ban.permanent ? t("penalty.banPermanent") : t("penalty.ban", { time: penaltyTime(p.ban.seconds) }));
+  const lo = p.queueLockout;
+  if (lo && lo.seconds > 0) {
+    out.push(lo.mine || !lo.name ? t("penalty.lockoutMine", { time: penaltyTime(lo.seconds) })
+      : t("penalty.lockoutOther", { name: lo.name, time: penaltyTime(lo.seconds) }));
+  }
+  const lp = p.lowPriority;
+  if (lp && lp.seconds > 0) {
+    out.push(lp.mine || !(lp.names || []).length ? t("penalty.lowPriorityMine", { time: penaltyTime(lp.seconds) })
+      : t("penalty.lowPriorityOther", { names: lp.names.join(", "), time: penaltyTime(lp.seconds) }));
+  }
+  const games = (p.rankedRestriction || {}).games || 0;
+  if (games > 0) out.push(t("penalty.ranked", { n: games }));
+  if ((p.warnings || []).length) out.push(t("penalty.warning"));
+  return out;
+}
+
+function renderPenalty(p) {
+  const lines = penaltyLines(p);
+  for (const id of ["#home-penalty", "#lobby-penalty"]) {
+    const box = $(id);
+    box.hidden = !lines.length;
+    box.replaceChildren(...lines.map((line) => el("span", {}, line)));
+  }
+}
+
+// Sıra yasağı veya hesap yasağı varken sıraya girilemez
+const penaltyBlocksQueue = (p) => !!p && (!!p.ban || ((p.queueLockout || {}).seconds || 0) > 0);
+
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec) % 60).padStart(2, "0")}`;
 
 function el(tag, attrs = {}, ...children) {
@@ -347,6 +388,7 @@ function render(st) {
 
   renderSocialSummary(st.social);
   renderAutoIndicator(st);
+  renderPenalty(st.penalty);
   const s = st.summoner || {};
   $("#who").textContent = s.name ? `${s.name}${s.tag ? " #" + s.tag : ""}` : "";
   drawProfileAvatar(s);
@@ -532,7 +574,8 @@ function renderLobby(lb, search) {
     (lobbyPos.p1 === "UNSELECTED" || (lobbyPos.p1 !== "FILL" && lobbyPos.p2 === "UNSELECTED"));
   // İstemcinin kısıtlamaları (aynı birincil rol, ceza, takım boyutu…): varsa sıraya girilemez
   const restrictions = lb.restrictions || [];
-  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0;
+  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0 ||
+    penaltyBlocksQueue((lastState || {}).penalty);
   // Sıra aranırken alt not gizli (uygulamadaki gibi)
   $("#lobby-note").textContent = search ? "" :
     restrictions.length ? restrictions.map(restrictionText).join(" ") :
@@ -2428,6 +2471,9 @@ function demoState(kind) {
     return { ...base, phase: "None" };
   }
   if (kind === "lobby") return { ...base, phase: "Lobby", lobby };
+  if (kind === "penalty") return { ...base, phase: "Lobby", lobby, penalty: {
+    queueLockout: { seconds: 272, reason: "QUEUE_DODGER", mine: false, name: lobby.members[1] ? lobby.members[1].name : "" },
+    rankedRestriction: { games: 2 }, warnings: [{ type: "PunishmentIncurred", games: 0 }] } };
   if (kind === "queue") return { ...base, phase: "Matchmaking", lobby, search: { timeInQueue: 83, estimate: 140 } };
   if (kind === "ready") return { ...base, phase: "ReadyCheck", lobby, readyCheck: { response: "None", timer: 3 } };
   if (kind === "skin") return {

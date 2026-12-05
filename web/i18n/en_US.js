@@ -607,4 +607,13 @@ I18N.register("en_US", {
   "gamePhase.PreEndOfGame": "End of game",
   "gamePhase.EndOfGame": "Game over",
   "profile.legal": "Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+  "penalty.daysHours": "{days}d {hours}h",
+  "penalty.banPermanent": "Your account is permanently suspended.",
+  "penalty.ban": "Your account is suspended: {time} left.",
+  "penalty.lockoutMine": "You have a queue penalty: you can queue again in {time}.",
+  "penalty.lockoutOther": "{name} has a queue penalty: you can queue again in {time}.",
+  "penalty.lowPriorityMine": "Low priority queue: the search starts in {time}.",
+  "penalty.lowPriorityOther": "A player in your lobby is in low priority queue ({names}): the search starts in {time}.",
+  "penalty.ranked": {"one": "Ranked restriction: play {n} normal game first.", "other": "Ranked restriction: play {n} normal games first."},
+  "penalty.warning": "There's a penalty warning to acknowledge on your computer.",
 });

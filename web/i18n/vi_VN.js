@@ -607,4 +607,13 @@ I18N.register("vi_VN", {
   "gamePhase.PreEndOfGame": "Kết thúc trận",
   "gamePhase.EndOfGame": "Trận đã kết thúc",
   "profile.legal": "Kumanda không được Riot Games chứng thực và không phản ánh quan điểm hay ý kiến của Riot Games hoặc bất kỳ ai tham gia chính thức vào việc sản xuất hay quản lý các tài sản của Riot Games. Riot Games và mọi tài sản liên quan là nhãn hiệu hoặc nhãn hiệu đã đăng ký của Riot Games, Inc.",
+  "penalty.daysHours": "{days} ngày {hours} giờ",
+  "penalty.banPermanent": "Tài khoản của bạn bị khóa vĩnh viễn.",
+  "penalty.ban": "Tài khoản của bạn bị khóa: còn {time}.",
+  "penalty.lockoutMine": "Bạn đang bị phạt hàng chờ: có thể vào lại sau {time}.",
+  "penalty.lockoutOther": "{name} đang bị phạt hàng chờ: có thể vào lại sau {time}.",
+  "penalty.lowPriorityMine": "Hàng chờ ưu tiên thấp: tìm trận sẽ bắt đầu sau {time}.",
+  "penalty.lowPriorityOther": "Trong sảnh có người chơi ưu tiên thấp ({names}): tìm trận bắt đầu sau {time}.",
+  "penalty.ranked": {"one": "Hạn chế xếp hạng: hãy chơi {n} trận thường trước.", "other": "Hạn chế xếp hạng: hãy chơi {n} trận thường trước."},
+  "penalty.warning": "Có cảnh báo hình phạt cần xác nhận trên máy tính.",
 });

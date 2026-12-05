@@ -607,4 +607,13 @@ I18N.register("fr_FR", {
   "gamePhase.PreEndOfGame": "Fin de partie",
   "gamePhase.EndOfGame": "Partie terminée",
   "profile.legal": "Kumanda n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de quiconque officiellement impliqué dans la production ou la gestion des propriétés de Riot Games. Riot Games et toutes les propriétés associées sont des marques commerciales ou des marques déposées de Riot Games, Inc.",
+  "penalty.daysHours": "{days} j {hours} h",
+  "penalty.banPermanent": "Ton compte est suspendu définitivement.",
+  "penalty.ban": "Ton compte est suspendu : encore {time}.",
+  "penalty.lockoutMine": "Tu as une pénalité de file : tu pourras rejouer dans {time}.",
+  "penalty.lockoutOther": "{name} a une pénalité de file : vous pourrez rejouer dans {time}.",
+  "penalty.lowPriorityMine": "File à faible priorité : la recherche démarre dans {time}.",
+  "penalty.lowPriorityOther": "Un joueur du salon est en faible priorité ({names}) : la recherche démarre dans {time}.",
+  "penalty.ranked": {"one": "Restriction classée : joue d'abord {n} partie normale.", "other": "Restriction classée : joue d'abord {n} parties normales."},
+  "penalty.warning": "Un avertissement de pénalité attend ta confirmation sur l'ordinateur.",
 });

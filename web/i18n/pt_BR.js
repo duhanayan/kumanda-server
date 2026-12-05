@@ -607,4 +607,13 @@ I18N.register("pt_BR", {
   "gamePhase.PreEndOfGame": "Fim de jogo",
   "gamePhase.EndOfGame": "Partida encerrada",
   "profile.legal": "O Kumanda não é endossado pela Riot Games e não reflete as visões ou opiniões da Riot Games nem de ninguém oficialmente envolvido na produção ou gestão das propriedades da Riot Games. Riot Games e todas as propriedades associadas são marcas comerciais ou marcas registradas da Riot Games, Inc.",
+  "penalty.daysHours": "{days} d {hours} h",
+  "penalty.banPermanent": "Sua conta está suspensa permanentemente.",
+  "penalty.ban": "Sua conta está suspensa: faltam {time}.",
+  "penalty.lockoutMine": "Você tem uma penalidade de fila: poderá entrar em {time}.",
+  "penalty.lockoutOther": "{name} tem uma penalidade de fila: vocês poderão entrar em {time}.",
+  "penalty.lowPriorityMine": "Fila de baixa prioridade: a busca começa em {time}.",
+  "penalty.lowPriorityOther": "Há um jogador em baixa prioridade no lobby ({names}): a busca começa em {time}.",
+  "penalty.ranked": {"one": "Restrição ranqueada: jogue antes {n} partida normal.", "other": "Restrição ranqueada: jogue antes {n} partidas normais."},
+  "penalty.warning": "Há um aviso de penalidade para confirmar no computador.",
 });

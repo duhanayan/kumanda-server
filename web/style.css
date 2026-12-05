@@ -690,3 +690,10 @@ html.i18n-loading body { visibility: hidden; }
 .searching-btn .s-text small { font-size: 11px; color: var(--muted); }
 .searching-btn .s-time { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; }
 .searching-btn .s-x { color: var(--copper-hi); padding-inline-start: 10px; border-inline-start: 1px solid var(--edge); height: 28px; display: flex; align-items: center; }
+
+/* ---------- Sıra cezaları ---------- */
+.penalty-banner {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; margin-bottom: 12px;
+  background: var(--copper-bg, #24141A); border: 1px solid var(--copper-edge, #6A3A30); color: var(--copper-hi); font-size: 13px; line-height: 1.3;
+}
+.penalty-banner[hidden] { display: none; }

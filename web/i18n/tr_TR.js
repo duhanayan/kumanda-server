@@ -609,4 +609,13 @@ I18N.register("tr_TR", {
   "gamePhase.PreEndOfGame": "Maç sonu",
   "gamePhase.EndOfGame": "Maç bitti",
   "profile.legal": "Kumanda, Riot Games tarafından onaylanmamıştır ve Riot Games'in ya da Riot Games mülklerinin üretimi veya yönetiminde resmî olarak yer alan herhangi birinin görüşlerini yansıtmaz. Riot Games ve ilişkili tüm mülkler, Riot Games, Inc.'in ticari markaları veya tescilli ticari markalarıdır.",
+  "penalty.daysHours": "{days} g {hours} sa",
+  "penalty.banPermanent": "Hesabın kalıcı olarak askıya alındı.",
+  "penalty.ban": "Hesabın askıya alındı: {time} kaldı.",
+  "penalty.lockoutMine": "Sıra cezan var: {time} sonra sıraya girebilirsin.",
+  "penalty.lockoutOther": "{name} sıra cezalı: {time} sonra sıraya girebilirsiniz.",
+  "penalty.lowPriorityMine": "Düşük öncelikli sıra: arama {time} sonra başlar.",
+  "penalty.lowPriorityOther": "Lobide düşük öncelikli oyuncu var ({names}): arama {time} sonra başlar.",
+  "penalty.ranked": {"one": "Dereceli kısıtlaması: önce {n} normal oyun oynamalısın.", "other": "Dereceli kısıtlaması: önce {n} normal oyun oynamalısın."},
+  "penalty.warning": "Bilgisayarda onaylaman gereken bir ceza uyarısı var.",
 });

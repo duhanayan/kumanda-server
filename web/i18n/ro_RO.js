@@ -607,4 +607,13 @@ I18N.register("ro_RO", {
   "gamePhase.PreEndOfGame": "Sfârșitul meciului",
   "gamePhase.EndOfGame": "Meci încheiat",
   "profile.legal": "Kumanda nu este susținut de Riot Games și nu reflectă opiniile Riot Games sau ale oricărei persoane implicate oficial în producerea ori administrarea proprietăților Riot Games. Riot Games și toate proprietățile asociate sunt mărci comerciale sau mărci înregistrate ale Riot Games, Inc.",
+  "penalty.daysHours": "{days} z {hours} h",
+  "penalty.banPermanent": "Contul tău este suspendat permanent.",
+  "penalty.ban": "Contul tău este suspendat: mai sunt {time}.",
+  "penalty.lockoutMine": "Ai o penalizare de coadă: poți intra din nou în {time}.",
+  "penalty.lockoutOther": "{name} are o penalizare de coadă: puteți intra în {time}.",
+  "penalty.lowPriorityMine": "Coadă cu prioritate scăzută: căutarea începe în {time}.",
+  "penalty.lowPriorityOther": "În lobby e un jucător cu prioritate scăzută ({names}): căutarea începe în {time}.",
+  "penalty.ranked": {"one": "Restricție clasament: joacă mai întâi {n} meci normal.", "other": "Restricție clasament: joacă mai întâi {n} meciuri normale."},
+  "penalty.warning": "Pe computer te așteaptă un avertisment de penalizare de confirmat.",
 });
