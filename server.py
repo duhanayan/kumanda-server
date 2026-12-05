@@ -1016,9 +1016,47 @@ def live_game_players():
                 "isMe": p.get("puuid") == me,
             })
         teams.append(players)
+    _add_missing_players(teams, sel, me)
     if teams and teams[1] and any(p["isMe"] for p in teams[1]):
         teams.reverse()  # kendi takımımız hep önce
     return gd.get("gameId"), teams
+
+
+def _add_missing_players(teams, sel, me):
+    """İstemci bazen bir oyuncuyu takım listesinden atlıyor (ör. 5'e 4) ama şampiyon seçimleri listesinde
+    o oyuncu var: eksikleri oradan tamamlar. Takımı oyun içi veriden (şampiyon adıyla) bulunur; o veri
+    henüz yoksa (yükleme ekranı) eksik kalan tek takıma eklenir."""
+    if len(teams) != 2:
+        return
+    known = {p["puuid"] for t in teams for p in t if p.get("puuid")}
+    missing = [s for key, s in sel.items() if s.get("puuid") and s["puuid"] not in known]
+    if not missing:
+        return
+    live = live_client_players() or []
+    names = {c["id"]: c["name"] for c in champions()} if live else {}
+    my_team_no = next((i for i, t in enumerate(teams) if any(p["puuid"] == me for p in t)), None)
+    my_side = None
+    for lp in live:
+        if my_team_no is not None and any(names.get(p["championId"]) == lp.get("championName") for p in teams[my_team_no]):
+            my_side = lp.get("team")
+            break
+    for s in missing:
+        cid = s.get("championId") or 0
+        target = None
+        lp = next((x for x in live if names.get(cid) and x.get("championName") == names.get(cid)), None)
+        if lp and my_side and my_team_no is not None:
+            target = my_team_no if lp.get("team") == my_side else 1 - my_team_no
+        else:
+            short = [i for i, t in enumerate(teams) if len(t) < 5]
+            if len(short) == 1:
+                target = short[0]
+        if target is None:
+            continue
+        teams[target].append({
+            "puuid": s["puuid"], "bot": False, "name": "", "tag": "", "icon": 0,
+            "championId": cid, "position": "",
+            "spells": [s.get("spell1Id") or 0, s.get("spell2Id") or 0], "isMe": s["puuid"] == me,
+        })
 
 
 def match_players(game_id):
