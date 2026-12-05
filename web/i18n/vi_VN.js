@@ -205,6 +205,7 @@ I18N.register("vi_VN", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Lựa chọn ngọc không hợp lệ",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Hãy chọn hai phép",
   "serverError.AUTOPILOT_OLD_APP": "Cài đặt này đến từ ứng dụng cũ; hãy cập nhật ứng dụng",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Đi rừng cần Trừng Phạt",
 
   "difficulty.RSINTRO": "Nhập Môn",
   "difficulty.RSBEGINNER": "Sơ Cấp",
@@ -370,6 +371,7 @@ I18N.register("vi_VN", {
   "auto.serverOutdated": "Kumanda trên máy tính chưa hỗ trợ cài đặt theo vị trí; hãy cập nhật.",
   "auto.runesNoneShort": "Không đổi",
   "auto.runesRecommendedShort": "Đề xuất",
+  "auto.jungleSmiteNote": "Đi rừng luôn giữ Trừng Phạt.",
 
   "autoEvent.autopilot_enabled": "Đã bật chế độ tự động",
   "autoEvent.settings_saved": "Đã lưu cài đặt",

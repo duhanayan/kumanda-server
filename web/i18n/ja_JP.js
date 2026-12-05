@@ -205,6 +205,7 @@ I18N.register("ja_JP", {
   "serverError.AUTOPILOT_INVALID_RUNES": "無効なルーン選択",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "スペルを2つ選んでください",
   "serverError.AUTOPILOT_OLD_APP": "古いアプリからの設定です。アプリを更新してください。",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "ジャングルにはスマイトが必要です。",
 
   "difficulty.RSINTRO": "入門",
   "difficulty.RSBEGINNER": "初級",
@@ -370,6 +371,7 @@ I18N.register("ja_JP", {
   "auto.serverOutdated": "PCのKumandaはロール別設定に対応していません。更新してください。",
   "auto.runesNoneShort": "変更しない",
   "auto.runesRecommendedShort": "おすすめ",
+  "auto.jungleSmiteNote": "ジャングルではスマイトが常に選択されます。",
 
   "autoEvent.autopilot_enabled": "オートモードをオンにしました",
   "autoEvent.settings_saved": "設定を保存しました",

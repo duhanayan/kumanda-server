@@ -8,18 +8,20 @@ Settings (saved to autopilot.json, sent to / received from the phone):
                "JUNGLE": {...}, "MIDDLE": {...}, "BOTTOM": {...}, "UTILITY": {...}}}
 
 * At most 3 picks and 3 bans per role, in priority order.
-* `spells`: [] (leave the client's spells alone) or two spell ids.
+* `spells`: [] (leave the client's spells alone) or two spell ids. Jungle picks with spells must
+  include Smite (11).
 * `runes`: "none" (leave alone), "recommended" or a rune page id as a string.
 * In champion select the server uses the list of the role it was assigned; modes without assigned
   roles (ARAM, blind pick, Arena…) only get auto-accept.
 
-Older settings (version 1: one `picks`/`bans` list plus one `spells`/`runes` for everything) are
-migrated by copying them into every role, so the behaviour stays the same until the user edits them.
+Older settings (version 1: one `picks`/`bans` list plus one `spells`/`runes` for everything) keep
+only `enabled` and `autoAccept`; every role starts empty, so nothing is picked until the user sets it.
 """
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 MAX_PICKS = 3
 MAX_BANS = 3
+SMITE = 11
 
 
 class InvalidSettings(ValueError):
@@ -54,7 +56,7 @@ def _runes(v):
     return v if v in ("none", "recommended") or v.isdigit() else None
 
 
-def _pick(p, strict):
+def _pick(p, strict, role=None):
     """{"id", "spells", "runes"} or None. [strict]: raise on bad spells/runes instead of dropping them."""
     if isinstance(p, (int, str)):
         p = {"id": p}
@@ -71,6 +73,10 @@ def _pick(p, strict):
         if strict:
             raise InvalidSettings("AUTOPILOT_NEED_TWO_SPELLS", "İki büyü seçmelisin")
         spells = []
+    if role == "JUNGLE" and spells and SMITE not in spells:
+        if strict:
+            raise InvalidSettings("AUTOPILOT_JUNGLE_NEEDS_SMITE", "Ormanda Çarp seçili olmalı")
+        spells = []
     runes = _runes(p.get("runes"))
     if runes is None:
         if strict:
@@ -86,7 +92,7 @@ def _roles(raw, strict):
         cur = raw.get(r) if isinstance(raw.get(r), dict) else {}
         picks = []
         for p in cur.get("picks") or []:
-            p = _pick(p, strict)
+            p = _pick(p, strict, r)
             if p and all(q["id"] != p["id"] for q in picks):
                 picks.append(p)
         out[r] = {"picks": picks[:MAX_PICKS], "bans": _ids(cur.get("bans"), MAX_BANS)}
@@ -94,14 +100,9 @@ def _roles(raw, strict):
 
 
 def migrate(old):
-    """Version 1 → 2: the single lists and loadout go into every role."""
-    spells = _ids(old.get("spells"), 2)
-    runes = _runes(old.get("runes")) or "none"
-    picks = [{"id": cid, "spells": spells if len(spells) == 2 else [], "runes": runes}
-             for cid in _ids(old.get("picks"), MAX_PICKS)]
-    bans = _ids(old.get("bans"), MAX_BANS)
+    """Version 1 → 2: only the switches carry over; roles start empty."""
     return {"version": 2, "enabled": bool(old.get("enabled")), "autoAccept": bool(old.get("autoAccept", True)),
-            "roles": {r: {"picks": [dict(p) for p in picks], "bans": list(bans)} for r in ROLES}}
+            "roles": empty_roles()}
 
 
 def load(raw):

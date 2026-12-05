@@ -205,6 +205,7 @@ I18N.register("ru_RU", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Недопустимый набор рун",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Выберите два заклинания",
   "serverError.AUTOPILOT_OLD_APP": "Эти настройки пришли из старой версии приложения; обновите приложение",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Для леса нужна Кара",
 
   "difficulty.RSINTRO": "Вводный",
   "difficulty.RSBEGINNER": "Начинающий",
@@ -370,6 +371,7 @@ I18N.register("ru_RU", {
   "auto.serverOutdated": "Kumanda на компьютере не поддерживает настройки по ролям; обновите его.",
   "auto.runesNoneShort": "Не трогать",
   "auto.runesRecommendedShort": "Рекомендуемые",
+  "auto.jungleSmiteNote": "В лесу Кара всегда остаётся выбранной.",
 
   "autoEvent.autopilot_enabled": "Автоматический режим включён",
   "autoEvent.settings_saved": "Настройки сохранены",

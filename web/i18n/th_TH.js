@@ -205,6 +205,7 @@ I18N.register("th_TH", {
   "serverError.AUTOPILOT_INVALID_RUNES": "การเลือกรูนไม่ถูกต้อง",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "เลือกสเปลล์สองอัน",
   "serverError.AUTOPILOT_OLD_APP": "การตั้งค่านี้มาจากแอปเวอร์ชันเก่า โปรดอัปเดตแอป",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "ป่าต้องใช้ Smite",
 
   "difficulty.RSINTRO": "เริ่มต้น",
   "difficulty.RSBEGINNER": "มือใหม่",
@@ -370,6 +371,7 @@ I18N.register("th_TH", {
   "auto.serverOutdated": "Kumanda บนคอมพิวเตอร์ไม่รองรับการตั้งค่าตามตำแหน่ง โปรดอัปเดต",
   "auto.runesNoneShort": "ไม่เปลี่ยน",
   "auto.runesRecommendedShort": "แนะนำ",
+  "auto.jungleSmiteNote": "ในป่าจะเลือก Smite ไว้เสมอ",
 
   "autoEvent.autopilot_enabled": "เปิดโหมดอัตโนมัติแล้ว",
   "autoEvent.settings_saved": "บันทึกการตั้งค่าแล้ว",

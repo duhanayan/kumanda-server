@@ -205,6 +205,7 @@ I18N.register("pl_PL", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Nieprawidłowy wybór run",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Wybierz dwa czary",
   "serverError.AUTOPILOT_OLD_APP": "Te ustawienia pochodzą ze starszej wersji aplikacji; zaktualizuj ją",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Dżungla wymaga Porażenia",
 
   "difficulty.RSINTRO": "Wprowadzenie",
   "difficulty.RSBEGINNER": "Początkujący",
@@ -370,6 +371,7 @@ I18N.register("pl_PL", {
   "auto.serverOutdated": "Kumanda na komputerze nie obsługuje ustawień dla ról; zaktualizuj ją.",
   "auto.runesNoneShort": "Nie zmieniaj",
   "auto.runesRecommendedShort": "Zalecane",
+  "auto.jungleSmiteNote": "W dżungli Porażenie zawsze zostaje wybrane.",
 
   "autoEvent.autopilot_enabled": "Włączono tryb automatyczny",
   "autoEvent.settings_saved": "Zapisano ustawienia",

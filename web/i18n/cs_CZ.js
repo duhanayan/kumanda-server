@@ -205,6 +205,7 @@ I18N.register("cs_CZ", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Neplatný výběr run",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Vyber dvě kouzla",
   "serverError.AUTOPILOT_OLD_APP": "Tato nastavení pocházejí ze starší aplikace; aktualizuj ji",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Džungle potřebuje Trest",
 
   "difficulty.RSINTRO": "Úvod",
   "difficulty.RSBEGINNER": "Začátečník",
@@ -370,6 +371,7 @@ I18N.register("cs_CZ", {
   "auto.serverOutdated": "Kumanda v počítači nepodporuje nastavení podle rolí; aktualizuj ji.",
   "auto.runesNoneShort": "Neměnit",
   "auto.runesRecommendedShort": "Doporučené",
+  "auto.jungleSmiteNote": "V džungli zůstává Trest vždy vybraný.",
 
   "autoEvent.autopilot_enabled": "Automatický režim zapnut",
   "autoEvent.settings_saved": "Nastavení uloženo",

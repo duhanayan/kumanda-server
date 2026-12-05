@@ -1264,7 +1264,7 @@ async function openAuto(role) {
   $("#auto").hidden = false;
   $("#auto-body").replaceChildren(spinner());
   try {
-    const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells")]);
+    const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells?mode=CLASSIC")]);
     auto.data = data;
     auto.s = JSON.parse(JSON.stringify(data.settings));
     auto.spells = spells;
@@ -1298,6 +1298,7 @@ async function changeAuto(fn) {
 
 // Ayarlar 2. sürüm: her rolün kendi seçim/yasak listesi, her seçimin büyü ve rünleri.
 // Eski sunucu tek liste gönderir (roles yok); o zaman düzenleme kapalı, güncelleme notu gösterilir.
+const SMITE = 11;
 const autoRole = (r) => auto.s.roles[r] || (auto.s.roles[r] = { picks: [], bans: [] });
 
 // Şampiyon seçici: kind "picks" | "bans"; index verilirse o sıradakini değiştirir ve "Listeden çıkar" gösterir
@@ -1359,14 +1360,18 @@ function openAutoSpellPicker(r, i, slot) {
   const pick = autoRole(r).picks[i];
   if (!pick) return;
   const set = (fn) => { closeSheet(); changeAuto((s) => { const p = s.roles[r].picks.find((x) => x.id === pick.id); if (p) fn(p); }); };
+  const jungle = r === "JUNGLE";
   openSheet("autospell", t(`cs.spell${slot + 1}`), [
+    jungle ? el("p", { class: "muted small" }, t("auto.jungleSmiteNote")) : "",
     el("div", { class: "spell-grid" }, ...auto.spells.map((s) =>
       el("button", { class: "spell-opt" + (s.id === pick.spells[slot] ? " sel" : ""), onclick: () => set((p) => {
-        // İlk seçimde Flash + Ignite'tan başlar; aynı büyü iki yuvaya gelirse yer değiştirir
-        const next = p.spells.length === 2 ? [...p.spells] : [4, 14];
+        // İlk seçimde Flash + Ignite'tan (ormanda Flash + Çarp'tan) başlar; aynı büyü iki yuvaya
+        // gelirse yer değiştirir; ormanda Çarp hep yuvalardan birinde kalır
+        const next = p.spells.length === 2 ? [...p.spells] : [4, jungle ? SMITE : 14];
         const other = 1 - slot;
         if (next[other] === s.id) next[other] = next[slot];
         next[slot] = s.id;
+        if (jungle && !next.includes(SMITE)) next[other] = SMITE;
         p.spells = next;
       }) }, img(s.icon, s.name), el("span", {}, s.name)))),
     el("button", { class: "ghost", onclick: () => set((p) => { p.spells = []; }) }, t("auto.dontTouchSpells")),

@@ -205,6 +205,7 @@ I18N.register("es_MX", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Selección de runas no válida",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Elige dos hechizos",
   "serverError.AUTOPILOT_OLD_APP": "Estos ajustes vienen de una versión antigua de la app; actualízala",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "La jungla necesita Aplastar",
 
   "difficulty.RSINTRO": "Introducción",
   "difficulty.RSBEGINNER": "Principiante",
@@ -370,6 +371,7 @@ I18N.register("es_MX", {
   "auto.serverOutdated": "Kumanda en tu computadora no admite ajustes por rol; actualízalo.",
   "auto.runesNoneShort": "No tocar",
   "auto.runesRecommendedShort": "Recomendadas",
+  "auto.jungleSmiteNote": "En la jungla, Aplastar siempre queda seleccionado.",
 
   "autoEvent.autopilot_enabled": "Modo automático activado",
   "autoEvent.settings_saved": "Configuración guardada",

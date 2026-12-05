@@ -152,7 +152,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
 | `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name). `groupCode`: `ranked normal aram arena bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
-| `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). |
+| `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). |
 | `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
@@ -294,7 +294,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Custom game |
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
-| `autopilot_save` | `settings`: `{enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. In champion select the assigned role's lists are used; modes without roles only auto-accept. Spells and runes are applied for the locked champion's entry. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP` | |
+| `autopilot_save` | `settings`: `{enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. In champion select the assigned role's lists are used; modes without roles only auto-accept. Spells and runes are applied for the locked champion's entry. Jungle picks with spells must include Smite (11) → otherwise `400 AUTOPILOT_JUNGLE_NEEDS_SMITE`. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP`; old saved settings keep only `enabled`/`autoAccept` (roles start empty) | |
 | `play_again` | — | |
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
@@ -340,6 +340,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `AUTOPILOT_INVALID_RUNES` | Invalid rune selection | |
 | `AUTOPILOT_NEED_TWO_SPELLS` | You must pick two spells | |
 | `AUTOPILOT_OLD_APP` | Settings came from an older app; update the app | |
+| `AUTOPILOT_JUNGLE_NEEDS_SMITE` | A jungle pick has two spells without Smite | |
 | `PUSH_INVALID_REGISTRATION` | Invalid notification registration | `field` |
 | `PUSH_BAD_IDS` | Key ID and Team ID must be 10 characters (uppercase letters and digits) (desktop) | |
 | `PUSH_BAD_KEY_FILE` | Invalid key file (.p8 expected) (desktop) | |

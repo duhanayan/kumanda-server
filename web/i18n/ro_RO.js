@@ -205,6 +205,7 @@ I18N.register("ro_RO", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Selecție de rune invalidă",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Alege două vrăji",
   "serverError.AUTOPILOT_OLD_APP": "Aceste setări vin dintr-o aplicație mai veche; actualizează aplicația",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Jungla are nevoie de Lovitură",
 
   "difficulty.RSINTRO": "Introducere",
   "difficulty.RSBEGINNER": "Începător",
@@ -370,6 +371,7 @@ I18N.register("ro_RO", {
   "auto.serverOutdated": "Kumanda de pe calculator nu acceptă setări pe rol; actualizează-l.",
   "auto.runesNoneShort": "Nu modifica",
   "auto.runesRecommendedShort": "Recomandate",
+  "auto.jungleSmiteNote": "În junglă, Lovitura rămâne mereu selectată.",
 
   "autoEvent.autopilot_enabled": "Modul automat a fost pornit",
   "autoEvent.settings_saved": "Setări salvate",

@@ -205,6 +205,7 @@ I18N.register("el_GR", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Μη έγκυρη επιλογή ρούνων",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Διάλεξε δύο ξόρκια",
   "serverError.AUTOPILOT_OLD_APP": "Αυτές οι ρυθμίσεις ήρθαν από παλαιότερη εφαρμογή· ενημέρωσε την εφαρμογή",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Η ζούγκλα χρειάζεται Smite",
 
   "difficulty.RSINTRO": "Εισαγωγικό",
   "difficulty.RSBEGINNER": "Αρχάριο",
@@ -370,6 +371,7 @@ I18N.register("el_GR", {
   "auto.serverOutdated": "Το Kumanda στον υπολογιστή δεν υποστηρίζει ρυθμίσεις ανά ρόλο· ενημέρωσέ το.",
   "auto.runesNoneShort": "Χωρίς αλλαγή",
   "auto.runesRecommendedShort": "Προτεινόμενοι",
+  "auto.jungleSmiteNote": "Στη ζούγκλα το Smite μένει πάντα επιλεγμένο.",
 
   "autoEvent.autopilot_enabled": "Η αυτόματη λειτουργία ενεργοποιήθηκε",
   "autoEvent.settings_saved": "Οι ρυθμίσεις αποθηκεύτηκαν",

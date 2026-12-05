@@ -205,6 +205,7 @@ I18N.register("fr_FR", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Sélection de runes invalide",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Choisissez deux sorts",
   "serverError.AUTOPILOT_OLD_APP": "Ces réglages viennent d'une ancienne version de l'app ; mettez l'app à jour",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "La jungle nécessite Châtiment",
 
   "difficulty.RSINTRO": "Intro",
   "difficulty.RSBEGINNER": "Débutant",
@@ -370,6 +371,7 @@ I18N.register("fr_FR", {
   "auto.serverOutdated": "Kumanda sur votre ordinateur ne gère pas les réglages par rôle ; mettez-le à jour.",
   "auto.runesNoneShort": "Ne pas toucher",
   "auto.runesRecommendedShort": "Recommandées",
+  "auto.jungleSmiteNote": "Châtiment reste toujours sélectionné dans la jungle.",
 
   "autoEvent.autopilot_enabled": "Mode auto activé",
   "autoEvent.settings_saved": "Paramètres enregistrés",

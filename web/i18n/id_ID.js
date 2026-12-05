@@ -205,6 +205,7 @@ I18N.register("id_ID", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Pilihan rune tidak valid",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "Pilih dua spell",
   "serverError.AUTOPILOT_OLD_APP": "Pengaturan ini dari aplikasi lama; perbarui aplikasi",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Jungle butuh Smite",
 
   "difficulty.RSINTRO": "Intro",
   "difficulty.RSBEGINNER": "Beginner",
@@ -370,6 +371,7 @@ I18N.register("id_ID", {
   "auto.serverOutdated": "Kumanda di komputer belum mendukung pengaturan per role; perbarui.",
   "auto.runesNoneShort": "Jangan ubah",
   "auto.runesRecommendedShort": "Rekomendasi",
+  "auto.jungleSmiteNote": "Di jungle, Smite selalu tetap terpilih.",
 
   "autoEvent.autopilot_enabled": "Mode otomatis diaktifkan",
   "autoEvent.settings_saved": "Pengaturan disimpan",

@@ -206,6 +206,7 @@ I18N.register("tr_TR", {
   "serverError.AUTOPILOT_INVALID_RUNES": "Geçersiz rün seçimi",
   "serverError.AUTOPILOT_NEED_TWO_SPELLS": "İki büyü seçmelisin",
   "serverError.AUTOPILOT_OLD_APP": "Bu ayarlar eski bir uygulamadan geldi; uygulamayı güncelle",
+  "serverError.AUTOPILOT_JUNGLE_NEEDS_SMITE": "Ormanda Çarp seçili olmalı",
 
   "difficulty.RSINTRO": "Giriş",
   "difficulty.RSBEGINNER": "Başlangıç",
@@ -371,6 +372,7 @@ I18N.register("tr_TR", {
   "auto.serverOutdated": "Bilgisayardaki Kumanda rol bazlı ayarları desteklemiyor; güncelle.",
   "auto.runesNoneShort": "Dokunma",
   "auto.runesRecommendedShort": "Önerilen",
+  "auto.jungleSmiteNote": "Ormanda Çarp hep seçili kalır.",
 
   "autoEvent.autopilot_enabled": "Otomatik mod açıldı",
   "autoEvent.settings_saved": "Ayarlar kaydedildi",
