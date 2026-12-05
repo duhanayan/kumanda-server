@@ -64,7 +64,6 @@ I18N.register("tr_TR", {
   "profile.licenses": "Lisanslar",
 
   "home.eyebrow": "Oyna",
-  "home.title": "Oyun modu seç",
   "home.backToLobby": "Lobiye dön",
   "home.loadingModes": "Modlar yükleniyor…",
   "home.modesLoadFailed": "Modlar yüklenemedi.",

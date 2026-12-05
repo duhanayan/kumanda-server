@@ -63,7 +63,6 @@ I18N.register("hu_HU", {
   "profile.licenses": "Licencek",
 
   "home.eyebrow": "Játék",
-  "home.title": "Válassz játékmódot",
   "home.backToLobby": "Vissza a lobbiba",
   "home.loadingModes": "Módok betöltése…",
   "home.modesLoadFailed": "Nem sikerült betölteni a módokat.",

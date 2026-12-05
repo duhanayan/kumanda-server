@@ -63,7 +63,6 @@ I18N.register("es_MX", {
   "profile.licenses": "Licencias",
 
   "home.eyebrow": "Jugar",
-  "home.title": "Elige un modo de juego",
   "home.backToLobby": "Volver a la sala",
   "home.loadingModes": "Cargando modos…",
   "home.modesLoadFailed": "No se pudieron cargar los modos de juego.",

@@ -63,7 +63,6 @@ I18N.register("ro_RO", {
   "profile.licenses": "Licențe",
 
   "home.eyebrow": "Joacă",
-  "home.title": "Alege un mod de joc",
   "home.backToLobby": "Înapoi la lobby",
   "home.loadingModes": "Se încarcă modurile…",
   "home.modesLoadFailed": "Modurile nu au putut fi încărcate.",

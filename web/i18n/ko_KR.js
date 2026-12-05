@@ -63,7 +63,6 @@ I18N.register("ko_KR", {
   "profile.licenses": "라이선스",
 
   "home.eyebrow": "플레이",
-  "home.title": "게임 모드 선택",
   "home.backToLobby": "대기실로 돌아가기",
   "home.loadingModes": "모드 불러오는 중…",
   "home.modesLoadFailed": "게임 모드를 불러오지 못했습니다.",

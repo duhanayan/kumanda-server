@@ -63,7 +63,6 @@ I18N.register("ar_AE", {
   "profile.licenses": "التراخيص",
 
   "home.eyebrow": "اللعب",
-  "home.title": "اختر نمط اللعب",
   "home.backToLobby": "العودة إلى الردهة",
   "home.loadingModes": "جارٍ تحميل الأنماط…",
   "home.modesLoadFailed": "تعذّر تحميل الأنماط.",
