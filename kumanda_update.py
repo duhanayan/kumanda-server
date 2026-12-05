@@ -1,0 +1,390 @@
+"""Kumanda — automatic updates for the packaged desktop app.
+
+Checks the latest GitHub release, downloads this platform's zip in the background, verifies it
+against the SHA-256 digest GitHub publishes for the asset, unpacks it next to the data folder and,
+when it is safe (see `can_install`), swaps the installed app and starts it again.
+
+Trust model: the zip comes over HTTPS from GitHub and must match the asset's `digest` from the
+GitHub API. There is no separate signature, so a compromised GitHub release would still be trusted.
+
+Only packaged (frozen) builds update; `KUMANDA_NO_UPDATE=1` turns it off.
+"""
+
+import hashlib
+import json
+import ntpath
+import os
+import posixpath
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import zipfile
+
+REPO = "duhanayan/kumanda-server"
+LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+USER_AGENT = "Kumanda-Updater"  # generic; never personal data
+
+FIRST_CHECK_DELAY = 60          # s after start
+CHECK_INTERVAL = 2 * 3600       # s between checks
+GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
+MAX_DOWNLOAD = 300 * 1024 * 1024
+
+# Phases where the phone is actively used: no restart while a phone is connected.
+# "Unknown": the phase couldn't be read (client busy/unreachable) — wait rather than guess.
+BLOCKING_PHASES = frozenset({"Lobby", "Matchmaking", "ReadyCheck", "ChampSelect", "Unknown"})
+
+ASSETS = {"darwin": "Kumanda-macos.zip", "win32": "Kumanda-windows.zip"}
+
+
+# ---------------------------------------------------------------------------
+# Pure helpers (tested on every platform)
+# ---------------------------------------------------------------------------
+def parse_version(text):
+    """'v1.4.1' / '1.4.1' -> (1, 4, 1); anything else -> None."""
+    text = str(text or "").strip()
+    if text[:1] in ("v", "V"):
+        text = text[1:]
+    parts = text.split(".")
+    if not 1 <= len(parts) <= 3 or not all(p.isdigit() for p in parts):
+        return None
+    nums = [int(p) for p in parts]
+    return tuple(nums + [0] * (3 - len(nums)))
+
+
+def asset_name(platform=None):
+    platform = platform or sys.platform
+    if platform.startswith("win"):
+        return ASSETS["win32"]
+    return ASSETS.get(platform)
+
+
+def pick_update(release, current, platform=None):
+    """The update to install from a GitHub `release` JSON, or None.
+
+    Returns {"version", "url", "sha256", "size"}. Skips drafts, prereleases, versions that are not
+    newer than [current], and assets without a SHA-256 digest (we refuse to install unverified files).
+    """
+    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+        return None
+    new, cur = parse_version(release.get("tag_name")), parse_version(current)
+    if new is None or cur is None or new <= cur:
+        return None
+    want = asset_name(platform)
+    asset = next((a for a in release.get("assets") or [] if isinstance(a, dict) and a.get("name") == want), None)
+    if asset is None:
+        return None
+    digest = str(asset.get("digest") or "")
+    if not digest.startswith("sha256:") or len(digest) != len("sha256:") + 64:
+        return None
+    url = asset.get("browser_download_url") or ""
+    if not url.startswith("https://"):
+        return None
+    return {"version": ".".join(map(str, new)), "url": url, "sha256": digest.split(":", 1)[1].lower(),
+            "size": int(asset.get("size") or 0)}
+
+
+def can_install(phase, phone_connected):
+    """Install now? Not while a phone is connected and the client is in lobby/queue/champ select.
+    In game, at the end screen or with the client closed it's fine (the game doesn't depend on Kumanda)."""
+    return not (phone_connected and phase in BLOCKING_PHASES)
+
+
+def mac_bundle_path(executable):
+    """…/Kumanda.app/Contents/MacOS/Kumanda -> real path of …/Kumanda.app (symlinks resolved), or None."""
+    # realpath only where paths are POSIX (macOS); elsewhere (tests on Windows) keep the text as is
+    path = os.path.realpath(executable) if os.sep == "/" else posixpath.normpath(executable)
+    while path and path != posixpath.dirname(path):
+        if path.endswith(".app"):
+            return path
+        path = posixpath.dirname(path)
+    return None
+
+
+def windows_install_dir(executable):
+    """Folder of Kumanda.exe if it looks like our onedir build (Kumanda.exe + _internal)."""
+    folder = ntpath.dirname(executable)
+    return folder or None
+
+
+def sh_quote(text):
+    return "'" + str(text).replace("'", "'\"'\"'") + "'"
+
+
+def relaunch_args(argv, background):
+    """Arguments for the restarted app: the same as now, with --background only if the window was hidden."""
+    # -psn_…: process serial number macOS adds when started from Finder; not ours to pass on
+    args = [a for a in argv if a != "--background" and not a.startswith("-psn_")]
+    return args + (["--background"] if background else [])
+
+
+# Kept for the restarted app (macOS `open` doesn't pass the environment on by itself).
+RELAUNCH_ENV = ("KUMANDA_DATA_DIR", "PORT", "KUMANDA_DEV")
+
+
+def mac_script(pid, target, staged, args=(), env=None):
+    """Shell script: wait for Kumanda to quit, swap the bundle, start it again."""
+    tmp = target + ".new-update"
+    old = target + ".old-update"
+    env_part = "".join(f" --env {sh_quote(f'{k}={v}')}" for k, v in sorted((env or {}).items()))
+    args_part = (" --args " + " ".join(sh_quote(a) for a in args)) if args else ""
+    return "\n".join([
+        "#!/bin/sh",
+        f"while kill -0 {int(pid)} 2>/dev/null; do sleep 0.5; done",
+        f"rm -rf {sh_quote(tmp)} {sh_quote(old)}",
+        # Copy next to the target first (same volume), so the swap itself is two quick renames.
+        f"if ditto {sh_quote(staged)} {sh_quote(tmp)} && mv {sh_quote(target)} {sh_quote(old)}; then",
+        f"  if mv {sh_quote(tmp)} {sh_quote(target)}; then rm -rf {sh_quote(old)};"
+        f" else mv {sh_quote(old)} {sh_quote(target)}; fi",
+        "fi",
+        f"rm -rf {sh_quote(tmp)}",
+        f"xattr -dr com.apple.quarantine {sh_quote(target)} 2>/dev/null",
+        # -n: always this bundle, never activate another running Kumanda with the same bundle id
+        f"open -n {sh_quote(target)}{env_part}{args_part}",
+        'rm -f "$0"',
+        "",
+    ])
+
+
+def win_quote(arg):
+    return '"' + str(arg).replace('"', '') + '"' if any(c in str(arg) for c in ' \t"') else str(arg)
+
+
+def win_script(pid, target, staged, args=()):
+    """Batch script: wait for Kumanda to quit, copy the new files over, start it again.
+    The environment (e.g. KUMANDA_DATA_DIR) is inherited from Kumanda."""
+    exe = ntpath.join(target, "Kumanda.exe")
+    args_part = "".join(" " + win_quote(a) for a in args)
+    return "\r\n".join([
+        "@echo off",
+        ":wait",
+        f'tasklist /FI "PID eq {int(pid)}" 2>NUL | find "{int(pid)}" >NUL && (timeout /t 1 /nobreak >NUL & goto wait)',
+        f'robocopy "{staged}" "{target}" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL',
+        f'start "" "{exe}"{args_part}',
+        'del "%~f0"',
+        "",
+    ])
+
+
+# ---------------------------------------------------------------------------
+# Updater
+# ---------------------------------------------------------------------------
+def _ssl_context():
+    """Packaged builds may not see the system CA store; use certifi's bundle when it's there."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
+def _http_get(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())  # noqa: S310 - https only
+
+
+class Updater:
+    """State machine: idle -> checking -> downloading -> ready -> installing (or error).
+
+    [phase_and_phone]() -> (phase, phone_connected); [quit_app](): closes Kumanda so the script can
+    swap the files; [window_hidden]() -> True to restart in the background (tray) like before.
+    """
+
+    def __init__(self, current, data_dir, *, platform=None, executable=None, phase_and_phone=None,
+                 quit_app=None, window_hidden=None, argv=None, opener=_http_get, log=print):
+        self.current = current
+        self.dir = os.path.join(data_dir, "update")
+        self.platform = platform or sys.platform
+        self.executable = executable or sys.executable
+        self.phase_and_phone = phase_and_phone or (lambda: (None, False))
+        self.quit_app = quit_app
+        self.window_hidden = window_hidden or (lambda: False)
+        self.argv = list(sys.argv[1:] if argv is None else argv)
+        self.opener = opener
+        self.log = log
+        self.state = "idle"
+        self.version = None    # version being downloaded / ready / installing
+        self.error = None
+        self.staged = None     # unpacked app (Kumanda.app or the Kumanda folder)
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+
+    def status(self):
+        return {"state": self.state, "version": self.version}
+
+    # --- where we install ---
+    def target(self):
+        """Installed app to replace, or None if it can't be updated in place (from source, read-only…)."""
+        if self.platform == "darwin":
+            bundle = mac_bundle_path(self.executable)
+            if bundle and os.access(os.path.dirname(bundle), os.W_OK) and os.access(bundle, os.W_OK):
+                return bundle
+            return None
+        if self.platform.startswith("win"):
+            folder = windows_install_dir(self.executable)
+            if (folder and os.path.isfile(os.path.join(folder, "Kumanda.exe"))
+                    and os.path.isdir(os.path.join(folder, "_internal")) and _writable(folder)):
+                return folder
+        return None
+
+    # --- check + download ---
+    def check(self):
+        """One check; downloads and unpacks a newer release. Returns the state."""
+        with self._lock:
+            if self.state in ("downloading", "ready", "installing"):
+                return self.state
+            self.state, self.error = "checking", None
+        try:
+            with self.opener(LATEST_URL) as r:
+                release = json.loads(r.read(2 * 1024 * 1024))
+            info = pick_update(release, self.current, self.platform)
+            if info is None:
+                self.state = "idle"
+                return self.state
+            if self.target() is None:
+                # Newer version exists but this copy can't replace itself: just report it.
+                self.state, self.version = "available", info["version"]
+                return self.state
+            self.state, self.version = "downloading", info["version"]
+            self.staged = self._download_and_unpack(info)
+            self.state = "ready"
+            self.log(f"  güncelleme: {info['version']} indirildi, uygun anda kurulacak")
+        except Exception as e:  # noqa: BLE001 - network, disk, bad zip: try again next time
+            self.state, self.error = "error", f"{type(e).__name__}: {e}"
+            self.log(f"  güncelleme denetlenemedi: {self.error}")
+        return self.state
+
+    def _download_and_unpack(self, info):
+        os.makedirs(self.dir, exist_ok=True)
+        zpath = os.path.join(self.dir, f"Kumanda-{info['version']}.zip")
+        part = zpath + ".part"
+        digest = hashlib.sha256()
+        total = 0
+        with self.opener(info["url"]) as r, open(part, "wb") as f:
+            while True:
+                chunk = r.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_DOWNLOAD:
+                    raise ValueError("download too large")
+                digest.update(chunk)
+                f.write(chunk)
+        if digest.hexdigest() != info["sha256"]:
+            os.remove(part)
+            raise ValueError("SHA-256 mismatch")
+        os.replace(part, zpath)
+
+        out = os.path.join(self.dir, info["version"])
+        shutil.rmtree(out, ignore_errors=True)
+        os.makedirs(out)
+        if self.platform == "darwin":
+            # ditto keeps the bundle's symlinks and permissions (zipfile doesn't)
+            subprocess.run(["ditto", "-x", "-k", zpath, out], check=True, timeout=300,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            staged = os.path.join(out, "Kumanda.app")
+            if not os.path.isfile(os.path.join(staged, "Contents", "MacOS", "Kumanda")):
+                raise ValueError("unexpected archive layout")
+        else:
+            with zipfile.ZipFile(zpath) as z:
+                for name in z.namelist():
+                    if name.startswith(("/", "\\")) or ".." in name.replace("\\", "/").split("/"):
+                        raise ValueError("unsafe path in archive")
+                z.extractall(out)
+            staged = os.path.join(out, "Kumanda")
+            if not os.path.isfile(os.path.join(staged, "Kumanda.exe")):
+                raise ValueError("unexpected archive layout")
+        os.remove(zpath)
+        self._cleanup(keep=info["version"])
+        return staged
+
+    def _cleanup(self, keep):
+        for name in os.listdir(self.dir):
+            if name != keep and not name.startswith(f"Kumanda-{keep}"):
+                path = os.path.join(self.dir, name)
+                shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else _remove(path)
+
+    # --- install ---
+    def try_install(self):
+        """Ready and allowed now -> start the swap script and quit Kumanda. Returns True if started."""
+        if self.state != "ready" or self.staged is None:
+            return False
+        phase, phone = self.phase_and_phone()
+        if not can_install(phase, phone):
+            return False
+        target = self.target()
+        if target is None:
+            return False
+        self.state = "installing"
+        args = relaunch_args(self.argv, bool(self.window_hidden()))
+        os.makedirs(self.dir, exist_ok=True)
+        if self.platform == "darwin":
+            script = os.path.join(self.dir, "apply.sh")
+            with open(script, "w", encoding="utf-8") as f:
+                env = {k: os.environ[k] for k in RELAUNCH_ENV if os.environ.get(k)}
+                f.write(mac_script(os.getpid(), target, self.staged, args, env))
+            subprocess.Popen(["/bin/sh", script], start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        else:
+            script = os.path.join(self.dir, "apply.cmd")
+            with open(script, "w", encoding="utf-8", newline="") as f:
+                f.write(win_script(os.getpid(), target, self.staged, args))
+            flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
+            subprocess.Popen(["cmd.exe", "/c", script], creationflags=flags, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.log(f"  güncelleme: {self.version} kuruluyor, Kumanda yeniden başlayacak")
+        if self.quit_app is not None:
+            self.quit_app()
+        return True
+
+    # --- background loop ---
+    def start(self, first_delay=FIRST_CHECK_DELAY):
+        # Leftovers of an earlier update (the unpacked app that is now installed, a half download)
+        shutil.rmtree(self.dir, ignore_errors=True)
+        threading.Thread(target=self._run, args=(first_delay,), name="kumanda-update", daemon=True).start()
+
+    def stop(self):
+        self._stop.set()
+
+    def _run(self, first_delay):
+        if self._stop.wait(first_delay):
+            return
+        next_check = 0.0
+        while not self._stop.is_set():
+            now = time.monotonic()
+            if now >= next_check and self.state not in ("ready", "installing"):
+                self.check()
+                next_check = now + CHECK_INTERVAL
+            if self.state == "ready":
+                try:
+                    if self.try_install():
+                        return
+                except Exception as e:  # noqa: BLE001
+                    self.state, self.error = "error", f"{type(e).__name__}: {e}"
+            self._stop.wait(GATE_INTERVAL)
+
+
+def enabled(frozen, env=None):
+    env = os.environ if env is None else env
+    return bool(frozen) and env.get("KUMANDA_NO_UPDATE") != "1"
+
+
+def _writable(folder):
+    probe = os.path.join(folder, ".kumanda-write-test")
+    try:
+        with open(probe, "w") as f:
+            f.write("")
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass

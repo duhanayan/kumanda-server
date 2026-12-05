@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Desktop: automatic updates. Kumanda checks GitHub releases at start and every 2 hours, downloads a newer version in the background, verifies its SHA-256 digest and installs it, then restarts. It waits while a phone is connected and the client is in the lobby, queue, ready check or champ select. The window shows the version and a short update note (`/api/desktop/info` → `version`, `update`). Off when running from source or with `KUMANDA_NO_UPDATE=1`
 - Play page: game modes are shown as a two-column card grid with an icon per mode (same as the app); single "Play" title
 - **Fix (Windows):** an action could succeed but the phone still showed "Couldn't reach the server". Request bodies are now always read before replying (Windows reset the connection when a reply was sent first), and an unexpected error in an endpoint returns `500 INTERNAL` instead of dropping the connection. Details go to `error.log` in the data folder (no access key in it)
 - Web: when the computer disconnects this phone (for example another phone was approved), the page goes back to the start screen with a "Disconnected from the computer" notice instead of staying on the old screen

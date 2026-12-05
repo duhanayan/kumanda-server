@@ -46,6 +46,21 @@ Prebuilt binaries: GitHub Releases (built by
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS `~/Library/LaunchAgents/com.kumanda.server.plist`.
   The choice is saved in `desktop.json` in the data folder. This option is disabled when running from source.
 
+### Automatic updates
+
+- The packaged app checks the latest [GitHub release](https://github.com/duhanayan/kumanda-server/releases)
+  a minute after it starts and then every 2 hours. A newer version is downloaded in the background and
+  verified against the SHA-256 digest GitHub publishes for the release asset; anything without a digest
+  or with a mismatch is discarded.
+- It installs on its own and Kumanda restarts (same flags; hidden again if it was in the tray), **except**
+  while a phone is connected and the League client is in the lobby, queue, ready check or champ select —
+  then it waits. In game, at the end screen or with the client closed is fine.
+- The version is shown at the bottom of the window, with a short note when an update is downloaded or installing.
+- If the install folder isn't writable (e.g. `Program Files`), Kumanda only shows that a new version exists.
+- Trust model: HTTPS from GitHub plus the asset digest from the GitHub API. There is no separate signature,
+  so a compromised release on GitHub would still be trusted.
+- Not when running from source. `KUMANDA_NO_UPDATE=1` turns it off.
+
 ### Pairing with a phone
 
 1. Open Kumanda on the computer (the phone and computer must be on the same Wi-Fi).

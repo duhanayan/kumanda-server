@@ -2783,6 +2783,8 @@ def desktop_info():
         "summoner": hello_summoner() if connected else None,
         "pairRequests": pending_pair_requests(),
         "pushUi": push_ui_visible(),
+        "version": server_version(),
+        "update": updater.status() if updater is not None else None,
     }
 
 
@@ -2837,6 +2839,21 @@ def hello_icon():
     """Oturumdaki oyuncunun profil simgesi (yalnız o; başka görsele kodsuz erişim yok)."""
     s = hello_summoner()
     return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+
+
+# Masaüstü uygulaması bağlar (kumanda_update.Updater); kaynaktan çalışırken None.
+updater = None
+
+
+def update_gate():
+    """Güncelleme kurulabilir mi kararı için (oyun aşaması, telefon bağlı mı)."""
+    try:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
+    except LCUOffline:
+        phase = None  # istemci kapalı: kurmak güvenli
+    except Exception:  # noqa: BLE001 - aşama bilinmiyor: telefon bağlıysa bekle
+        phase = "Unknown"
+    return phase, connected_phone() is not None
 
 
 # Masaüstü uygulaması bağlar: yeni eşleşme isteğinde pencereyi (tepsideyse) açıp öne getirir.

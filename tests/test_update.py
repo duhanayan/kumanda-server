@@ -1,0 +1,188 @@
+"""Automatic updates: release selection, verification, install gate and swap scripts."""
+
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+
+import kumanda_update as ku
+
+DIGEST = "sha256:" + "ab" * 32
+
+
+def release(tag="v1.4.1", **extra):
+    assets = [
+        {"name": "Kumanda-macos.zip", "digest": DIGEST, "size": 10,
+         "browser_download_url": "https://github.com/x/releases/download/v1.4.1/Kumanda-macos.zip"},
+        {"name": "Kumanda-windows.zip", "digest": DIGEST, "size": 20,
+         "browser_download_url": "https://github.com/x/releases/download/v1.4.1/Kumanda-windows.zip"},
+    ]
+    return {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets, **extra}
+
+
+class VersionTest(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(ku.parse_version("v1.4.1"), (1, 4, 1))
+        self.assertEqual(ku.parse_version("1.4"), (1, 4, 0))
+        self.assertIsNone(ku.parse_version("v1.4.1-beta"))
+        self.assertIsNone(ku.parse_version(""))
+        self.assertGreater(ku.parse_version("1.10.0"), ku.parse_version("1.9.9"))
+
+
+class PickUpdateTest(unittest.TestCase):
+    def test_newer_release_for_each_platform(self):
+        mac = ku.pick_update(release(), "1.4.0", "darwin")
+        self.assertEqual(mac["version"], "1.4.1")
+        self.assertTrue(mac["url"].endswith("Kumanda-macos.zip"))
+        self.assertEqual(mac["sha256"], "ab" * 32)
+        win = ku.pick_update(release(), "1.4.0", "win32")
+        self.assertTrue(win["url"].endswith("Kumanda-windows.zip"))
+
+    def test_same_or_older_is_ignored(self):
+        self.assertIsNone(ku.pick_update(release("v1.4.0"), "1.4.0", "darwin"))
+        self.assertIsNone(ku.pick_update(release("v1.3.9"), "1.4.0", "darwin"))
+
+    def test_drafts_prereleases_and_unknown_platforms_are_ignored(self):
+        self.assertIsNone(ku.pick_update(release(draft=True), "1.4.0", "darwin"))
+        self.assertIsNone(ku.pick_update(release(prerelease=True), "1.4.0", "darwin"))
+        self.assertIsNone(ku.pick_update(release(), "1.4.0", "linux"))
+
+    def test_asset_without_sha256_digest_is_refused(self):
+        r = release()
+        for a in r["assets"]:
+            a.pop("digest")
+        self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
+        r = release()
+        r["assets"][0]["digest"] = "md5:abc"
+        self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
+
+    def test_non_https_url_is_refused(self):
+        r = release()
+        r["assets"][0]["browser_download_url"] = "http://example.com/Kumanda-macos.zip"
+        self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
+
+
+class GateTest(unittest.TestCase):
+    def test_blocked_only_with_phone_in_pre_game_phases(self):
+        for phase in ("Lobby", "Matchmaking", "ReadyCheck", "ChampSelect", "Unknown"):
+            self.assertFalse(ku.can_install(phase, True), phase)
+            self.assertTrue(ku.can_install(phase, False), phase)
+        for phase in ("None", "InProgress", "EndOfGame", None):
+            self.assertTrue(ku.can_install(phase, True), phase)
+
+    def test_enabled_only_when_frozen(self):
+        self.assertFalse(ku.enabled(False, {}))
+        self.assertTrue(ku.enabled(True, {}))
+        self.assertFalse(ku.enabled(True, {"KUMANDA_NO_UPDATE": "1"}))
+
+
+class ScriptTest(unittest.TestCase):
+    def test_mac_script_waits_swaps_and_reopens(self):
+        s = ku.mac_script(123, "/Apps/Kumanda's.app", "/data/update/1.4.1/Kumanda.app",
+                          ["--port", "8772", "--background"], {"KUMANDA_DATA_DIR": "/tmp/d"})
+        self.assertIn("kill -0 123", s)
+        self.assertIn("ditto '/data/update/1.4.1/Kumanda.app' '/Apps/Kumanda'\"'\"'s.app.new-update'", s)
+        self.assertIn("open -n '/Apps/Kumanda'\"'\"'s.app' --env 'KUMANDA_DATA_DIR=/tmp/d' --args '--port' '8772' '--background'", s)
+        self.assertTrue(ku.mac_script(1, "/A.app", "/B.app").rstrip().endswith('rm -f "$0"'))
+        self.assertIn("open -n '/A.app'\n", ku.mac_script(1, "/A.app", "/B.app"))
+
+    def test_relaunch_args_keep_flags_and_follow_window(self):
+        self.assertEqual(ku.relaunch_args(["--port", "9000", "--background"], False), ["--port", "9000"])
+        self.assertEqual(ku.relaunch_args(["--port", "9000"], True), ["--port", "9000", "--background"])
+
+    def test_windows_script_waits_copies_and_restarts(self):
+        s = ku.win_script(456, r"C:\Kumanda", r"C:\Data\update\1.4.1\Kumanda", ["--background"])
+        self.assertIn('"PID eq 456"', s)
+        self.assertIn(r'robocopy "C:\Data\update\1.4.1\Kumanda" "C:\Kumanda" /E', s)
+        self.assertIn(r'start "" "C:\Kumanda\Kumanda.exe" --background', s)
+        self.assertNotIn("/MIR", s)  # never delete files in the install folder
+        self.assertIn("\r\n", s)
+
+    def test_mac_bundle_path(self):
+        self.assertEqual(ku.mac_bundle_path("/X/Kumanda.app/Contents/MacOS/Kumanda").rsplit("/", 1)[-1], "Kumanda.app")
+        self.assertIsNone(ku.mac_bundle_path("/usr/bin/python3"))
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def windows_zip():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("Kumanda/Kumanda.exe", b"exe")
+        z.writestr("Kumanda/_internal/x.pyd", b"x")
+    return buf.getvalue()
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.install = os.path.join(self.tmp.name, "Kumanda")
+        os.makedirs(os.path.join(self.install, "_internal"))
+        open(os.path.join(self.install, "Kumanda.exe"), "wb").close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def updater(self, payload, digest=None, **kw):
+        rel = release()
+        rel["assets"][1]["digest"] = "sha256:" + (digest or hashlib.sha256(payload).hexdigest())
+
+        def opener(url):
+            return FakeResponse(json.dumps(rel).encode() if url == ku.LATEST_URL else payload)
+
+        data = os.path.join(self.tmp.name, "data")
+        return ku.Updater("1.4.0", data, platform="win32", executable=os.path.join(self.install, "Kumanda.exe"),
+                          opener=opener, log=lambda *_: None, **kw)
+
+    def test_verified_download_is_unpacked_and_ready(self):
+        u = self.updater(windows_zip())
+        self.assertEqual(u.check(), "ready")
+        self.assertEqual(u.status(), {"state": "ready", "version": "1.4.1"})
+        self.assertTrue(os.path.isfile(os.path.join(u.staged, "Kumanda.exe")))
+
+    def test_digest_mismatch_is_rejected(self):
+        u = self.updater(windows_zip(), digest="00" * 32)
+        self.assertEqual(u.check(), "error")
+        self.assertIn("SHA-256", u.error)
+        self.assertIsNone(u.staged)
+
+    def test_unsafe_zip_paths_are_rejected(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("../evil.exe", b"x")
+        self.assertEqual(self.updater(buf.getvalue()).check(), "error")
+
+    def test_install_waits_for_the_gate(self):
+        quits = []
+        u = self.updater(windows_zip(), phase_and_phone=lambda: ("ChampSelect", True), quit_app=lambda: quits.append(1))
+        u.check()
+        self.assertFalse(u.try_install())
+        self.assertEqual(u.state, "ready")
+        self.assertEqual(quits, [])
+
+    def test_start_clears_leftovers_of_an_earlier_update(self):
+        u = self.updater(windows_zip())
+        u.check()
+        self.assertTrue(os.path.isdir(u.dir))
+        u.start(first_delay=3600)
+        u.stop()
+        self.assertFalse(os.path.exists(u.dir))
+
+    def test_not_writable_install_only_reports_available(self):
+        u = self.updater(windows_zip())
+        u.target = lambda: None
+        self.assertEqual(u.check(), "available")
+        self.assertEqual(u.status(), {"state": "available", "version": "1.4.1"})
+
+
+if __name__ == "__main__":
+    unittest.main()
