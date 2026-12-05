@@ -254,7 +254,6 @@ I18N.register("en_US", {
   "cs.spell1": "Spell 1",
   "cs.spell2": "Spell 2",
   "cs.runePage": "RUNE PAGE",
-  "cs.locked": "{champion} locked in",
   "cs.finalizing": "Picks are done. The game will start shortly.",
   "cs.pickToShow": "Choose a champion to show your team",
   "cs.pickToBan": "Choose a champion to ban",

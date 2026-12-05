@@ -254,7 +254,6 @@ I18N.register("fr_FR", {
   "cs.spell1": "Sort 1",
   "cs.spell2": "Sort 2",
   "cs.runePage": "PAGE DE RUNES",
-  "cs.locked": "{champion} verrouillé",
   "cs.finalizing": "Les choix sont terminés. La partie va bientôt commencer.",
   "cs.pickToShow": "Choisissez un champion à montrer à votre équipe",
   "cs.pickToBan": "Choisissez un champion à bannir",

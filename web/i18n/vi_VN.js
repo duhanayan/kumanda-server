@@ -254,7 +254,6 @@ I18N.register("vi_VN", {
   "cs.spell1": "Phép 1",
   "cs.spell2": "Phép 2",
   "cs.runePage": "BẢNG NGỌC",
-  "cs.locked": "Đã khóa {champion}",
   "cs.finalizing": "Đã chọn xong. Trận đấu sắp bắt đầu.",
   "cs.pickToShow": "Chọn tướng để cho đồng đội thấy",
   "cs.pickToBan": "Chọn tướng để cấm",

@@ -404,8 +404,8 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .champ.sel { color: var(--text); }
 #cs-wait { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg-2); border-top: 1px solid var(--line-2); }
 .lock-area { flex: none; padding: 8px 12px; background: var(--bg-2); display: flex; flex-direction: column; gap: 6px; }
-.locked-state { height: 50px; border: 1px solid var(--edge); background: #15140F; color: var(--gold-soft); font-family: var(--serif); font-size: 17px; letter-spacing: 0.14em; text-transform: uppercase; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .loadout { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 10px; background: var(--bg-2); }
+.rune-btn[hidden] + .spell-slot { margin-inline-start: auto; }
 .spell-slot { width: 42px; height: 42px; flex: none; padding: 0; border: 1px solid var(--edge-2); background: #13203A; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .spell-slot img { width: 100%; height: 100%; display: block; }
 .spell-slot:empty::after { content: "+"; font-size: 20px; }

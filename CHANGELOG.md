@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Web champion select: rune page on the left, summoner spells on the right; the "X locked in" bar after locking was removed
 - Desktop: automatic updates. Kumanda checks GitHub releases at start and every 2 hours, downloads a newer version in the background, verifies its SHA-256 digest and installs it, then restarts. It waits while a phone is connected and the client is in the lobby, queue, ready check or champ select. The window shows the version and a short update note (`/api/desktop/info` → `version`, `update`). Off when running from source or with `KUMANDA_NO_UPDATE=1`
 - Game mode names follow the phone's language (official Riot translations from CommunityDragon, cached per language), so an English League client no longer gives English mode names on a Turkish phone. Phones send `X-Kumanda-Lang`; without it, or if the names can't be fetched, the client's own names are used
 - Play page: game modes are shown as a two-column card grid with an icon per mode (same as the app); single "Play" title

@@ -254,7 +254,6 @@ I18N.register("ja_JP", {
   "cs.spell1": "スペル1",
   "cs.spell2": "スペル2",
   "cs.runePage": "ルーンページ",
-  "cs.locked": "{champion}をロックイン",
   "cs.finalizing": "ピックが完了しました。まもなくゲームが始まります。",
   "cs.pickToShow": "味方に表示するチャンピオンを選択",
   "cs.pickToBan": "バンするチャンピオンを選択",

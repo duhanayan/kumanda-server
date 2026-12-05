@@ -254,7 +254,6 @@ I18N.register("id_ID", {
   "cs.spell1": "Spell 1",
   "cs.spell2": "Spell 2",
   "cs.runePage": "RUNE PAGE",
-  "cs.locked": "{champion} di-lock in",
   "cs.finalizing": "Pemilihan selesai. Game akan segera dimulai.",
   "cs.pickToShow": "Pilih champion untuk ditunjukkan ke tim",
   "cs.pickToBan": "Pilih champion untuk di-ban",

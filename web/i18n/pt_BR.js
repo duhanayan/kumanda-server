@@ -254,7 +254,6 @@ I18N.register("pt_BR", {
   "cs.spell1": "Feitiço 1",
   "cs.spell2": "Feitiço 2",
   "cs.runePage": "PÁGINA DE RUNAS",
-  "cs.locked": "{champion} confirmado",
   "cs.finalizing": "As escolhas terminaram. A partida vai começar em breve.",
   "cs.pickToShow": "Escolha um campeão para mostrar à sua equipe",
   "cs.pickToBan": "Escolha um campeão para banir",

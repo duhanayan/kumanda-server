@@ -254,7 +254,6 @@ I18N.register("hu_HU", {
   "cs.spell1": "1. varázslat",
   "cs.spell2": "2. varázslat",
   "cs.runePage": "RÚNAOLDAL",
-  "cs.locked": "{champion} rögzítve",
   "cs.finalizing": "A választások lezárultak. A játék hamarosan kezdődik.",
   "cs.pickToShow": "Válaszd ki, melyik hőst mutasd a csapatodnak",
   "cs.pickToBan": "Válaszd ki a kitiltandó hőst",

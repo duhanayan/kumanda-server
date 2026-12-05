@@ -254,7 +254,6 @@ I18N.register("th_TH", {
   "cs.spell1": "สเปลล์ 1",
   "cs.spell2": "สเปลล์ 2",
   "cs.runePage": "หน้ารูน",
-  "cs.locked": "ล็อก {champion} แล้ว",
   "cs.finalizing": "เลือกครบแล้ว เกมจะเริ่มในไม่ช้า",
   "cs.pickToShow": "เลือกแชมเปี้ยนเพื่อแสดงให้ทีมเห็น",
   "cs.pickToBan": "เลือกแชมเปี้ยนที่จะแบน",

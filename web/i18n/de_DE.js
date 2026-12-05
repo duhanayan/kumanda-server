@@ -254,7 +254,6 @@ I18N.register("de_DE", {
   "cs.spell1": "Zauber 1",
   "cs.spell2": "Zauber 2",
   "cs.runePage": "RUNENSEITE",
-  "cs.locked": "{champion} festgelegt",
   "cs.finalizing": "Die Auswahl ist abgeschlossen. Das Spiel startet gleich.",
   "cs.pickToShow": "Wähle einen Champion, den du deinem Team zeigen willst",
   "cs.pickToBan": "Wähle einen Champion zum Bannen",

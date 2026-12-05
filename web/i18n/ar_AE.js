@@ -254,7 +254,6 @@ I18N.register("ar_AE", {
   "cs.spell1": "التعويذة 1",
   "cs.spell2": "التعويذة 2",
   "cs.runePage": "صفحة الرونيات",
-  "cs.locked": "تم تثبيت {champion}",
   "cs.finalizing": "انتهى الاختيار. ستبدأ المباراة قريبًا.",
   "cs.pickToShow": "اختر بطلًا لإظهاره لفريقك",
   "cs.pickToBan": "اختر بطلًا لحظره",
