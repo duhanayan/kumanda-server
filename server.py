@@ -1624,7 +1624,7 @@ from collections import deque
 
 AUTO_FILE = os.path.join(DATA_DIR, paths.AUTO_NAME)
 _auto_events = deque(maxlen=30)
-_auto_done = {"session": None, "actions": set(), "intent": False, "loadout": None, "ready": None}
+_auto_done = {"session": None, "actions": set(), "tries": {}, "intent": False, "loadout": None, "ready": None}
 
 
 def load_autopilot():
@@ -1677,12 +1677,19 @@ def autopilot_state():
     return {"settings": dict(_auto), "events": list(_auto_events), "pages": pages}
 
 
+MAX_LOCK_TRIES = 3
+
+
+def _auto_reset(sid=None):
+    _auto_done.update(session=sid, actions=set(), tries={}, intent=False, loadout=None)
+
+
 def _auto_champ_select(s):
     if not s:
         return
     sid = s.get("gameId") or s.get("id")
     if _auto_done["session"] != sid:
-        _auto_done.update(session=sid, actions=set(), intent=False, loadout=None)
+        _auto_reset(sid)
     me = s.get("localPlayerCellId")
     mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
     planning = (s.get("timer") or {}).get("phase") == "PLANNING"
@@ -1691,36 +1698,50 @@ def _auto_champ_select(s):
     picks, bans = autopilot.lists_for(_auto, position)
     pick_ids = [p["id"] for p in picks]
 
-    # Kimin neyi aldığı/yasakladığı
-    taken, team_intents = set(), set()
-    for p in s.get("myTeam", []) + s.get("theirTeam", []):
+    # Alınmış/yasaklanmış şampiyonlar: tamamlanmış eylemler ve rakiplerin kilitledikleri.
+    # Takım arkadaşlarının gösterdikleri ya da sırası gelip seçmekte oldukları ayrı tutulur
+    # (onları kapmayız, yasaklamayız). Kendi gösterdiğim şampiyon engel değildir.
+    taken, team_claims = set(), set()
+    for p in s.get("theirTeam", []):
         if p.get("championId"):
             taken.add(p["championId"])
     for p in s.get("myTeam", []):
-        if p.get("cellId") != me and p.get("championPickIntent"):
-            team_intents.add(p["championPickIntent"])
-    my_pick = None
+        if p.get("cellId") == me:
+            continue
+        for key in ("championPickIntent", "championId"):
+            if p.get(key):
+                team_claims.add(p[key])
+    my_pick, my_pick_done, my_pick_any = None, 0, False
     for group in s.get("actions", []):
         for a in group:
-            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
-                taken.add(a["championId"])
-            if a.get("actorCellId") == me and a.get("type") == "pick" and not a.get("completed") and my_pick is None:
-                my_pick = a
+            cid = a.get("championId") or 0
+            if a.get("completed") and cid > 0 and (a.get("type") == "ban" or a.get("actorCellId") != me):
+                taken.add(cid)
+            if a.get("actorCellId") == me and a.get("type") == "pick":
+                my_pick_any = True
+                if a.get("completed"):
+                    my_pick_done = cid or my_pick_done
+                elif my_pick is None:
+                    my_pick = a
+    team_claims -= taken
+    my_intent = mine.get("championPickIntent") or 0
 
     def first_available(prefs, kind):
         listed = [i for i in (lcu.get(f"/lol-champ-select/v1/{kind}-champion-ids") or []) if isinstance(i, int) and i > 0]
         for cid in prefs:
-            if cid in taken or (kind == "bannable" and cid in team_intents):
+            if cid in taken or cid in team_claims:
+                continue
+            if kind == "bannable" and cid == my_intent:
                 continue
             if listed and cid not in listed:
                 continue
             return cid
         return None
 
-    # 1) Gösterme aşaması: rolün ilk uygun şampiyonunu göster
+    # 1) Gösterme aşaması: rolün ilk uygun şampiyonunu göster (kullanıcı kendisi göstermediyse)
     if planning and my_pick and pick_ids and not _auto_done["intent"]:
-        cid = first_available(pick_ids, "pickable")
         _auto_done["intent"] = True
+        cid = None if my_intent else first_available(pick_ids, "pickable")
         if cid:
             lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
             auto_log(f"{champ_name_of(cid)} gösterildi", "champ_hovered", championId=cid, champion=champ_name_of(cid))
@@ -1737,9 +1758,9 @@ def _auto_champ_select(s):
                 prefs = bans if kind == "ban" else pick_ids if kind == "pick" else []
                 if not prefs:
                     continue
-                _auto_done["actions"].add(a["id"])
                 cid = first_available(prefs, "bannable" if kind == "ban" else "pickable")
                 if not cid:
+                    _auto_done["actions"].add(a["id"])
                     auto_log(f"Uygun şampiyon kalmadı, {'yasak' if kind == 'ban' else 'seçim'} sana kaldı",
                              "no_champion_left", kind=kind)
                     continue
@@ -1749,13 +1770,19 @@ def _auto_champ_select(s):
                 ok_text, fail_text = ("yasaklandı", "yasaklanamadı") if kind == "ban" else ("kilitlendi", "kilitlenemedi")
                 ok_code, fail_code = ("champ_banned", "champ_ban_failed") if kind == "ban" else ("champ_locked", "champ_lock_failed")
                 if 200 <= st < 300:
+                    _auto_done["actions"].add(a["id"])
                     auto_log(f"{champ_name_of(cid)} {ok_text}", ok_code, championId=cid, champion=champ_name_of(cid))
                 else:
+                    # Arada biri almış olabilir: sonraki döngüde listeyi yeniden değerlendirip dener
+                    tries = _auto_done["tries"][a["id"]] = _auto_done["tries"].get(a["id"], 0) + 1
+                    if tries >= MAX_LOCK_TRIES:
+                        _auto_done["actions"].add(a["id"])
                     auto_log(f"{champ_name_of(cid)} {fail_text} ({st})", fail_code,
                              championId=cid, champion=champ_name_of(cid), status=st)
 
-    # 3) Şampiyon kilitlenince: o şampiyonun bu roldeki büyüleri ve rünleri (listede yoksa dokunulmaz)
-    locked = mine.get("championId") or 0
+    # 3) Şampiyon kilitlenince: o şampiyonun bu roldeki büyüleri ve rünleri (listede yoksa dokunulmaz).
+    # Seçim eylemi olan modlarda yalnız tamamlanmış seçim sayılır (gösterilen şampiyona uygulanmaz).
+    locked = my_pick_done if my_pick_any else (mine.get("championId") or 0)
     if locked and _auto_done["loadout"] != locked:
         _auto_done["loadout"] = locked
         entry = autopilot.pick_entry(_auto, position, locked)
@@ -1828,6 +1855,8 @@ def autopilot_tick():
                 auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
     elif phase == "ChampSelect":
         _auto_champ_select(session)
+    if phase != "ChampSelect":
+        _auto_reset()  # kaçış / yeni sıra: sonraki seçim temiz başlar (oturum kimliği aynı ya da boş gelse bile)
 
 
 def autopilot_loop():
