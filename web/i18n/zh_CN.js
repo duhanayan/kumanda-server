@@ -230,8 +230,6 @@ I18N.register("zh_CN", {
 
   "side.blue": "蓝方",
   "side.red": "红方",
-  "side.blueHint": "从左下角出发",
-  "side.redHint": "从右上角出发",
   "side.blueTitle": "蓝色方从地图左下角出发",
   "side.redTitle": "红色方从地图右上角出发",
 

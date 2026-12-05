@@ -230,8 +230,6 @@ I18N.register("cs_CZ", {
 
   "side.blue": "MODRÁ",
   "side.red": "ČERVENÁ",
-  "side.blueHint": "začínáš vlevo dole",
-  "side.redHint": "začínáš vpravo nahoře",
   "side.blueTitle": "Modrá strana začíná v levém dolním rohu mapy",
   "side.redTitle": "Červená strana začíná v pravém horním rohu mapy",
 

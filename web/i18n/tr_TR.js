@@ -231,8 +231,6 @@ I18N.register("tr_TR", {
 
   "side.blue": "MAVİ",
   "side.red": "KIRMIZI",
-  "side.blueHint": "sol alttan başlarsın",
-  "side.redHint": "sağ üstten başlarsın",
   "side.blueTitle": "Mavi taraf haritanın sol alt köşesinden başlar",
   "side.redTitle": "Kırmızı taraf haritanın sağ üst köşesinden başlar",
 

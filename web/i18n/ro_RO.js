@@ -230,8 +230,6 @@ I18N.register("ro_RO", {
 
   "side.blue": "ALBASTRU",
   "side.red": "ROȘU",
-  "side.blueHint": "începi din stânga jos",
-  "side.redHint": "începi din dreapta sus",
   "side.blueTitle": "Partea albastră începe din colțul din stânga jos al hărții",
   "side.redTitle": "Partea roșie începe din colțul din dreapta sus al hărții",
 

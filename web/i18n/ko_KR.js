@@ -230,8 +230,6 @@ I18N.register("ko_KR", {
 
   "side.blue": "블루",
   "side.red": "레드",
-  "side.blueHint": "왼쪽 아래에서 시작",
-  "side.redHint": "오른쪽 위에서 시작",
   "side.blueTitle": "블루 진영은 맵 왼쪽 아래에서 시작합니다",
   "side.redTitle": "레드 진영은 맵 오른쪽 위에서 시작합니다",
 

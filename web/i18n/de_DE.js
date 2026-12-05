@@ -230,8 +230,6 @@ I18N.register("de_DE", {
 
   "side.blue": "BLAU",
   "side.red": "ROT",
-  "side.blueHint": "du startest unten links",
-  "side.redHint": "du startest oben rechts",
   "side.blueTitle": "Die blaue Seite startet in der unteren linken Ecke der Karte",
   "side.redTitle": "Die rote Seite startet in der oberen rechten Ecke der Karte",
 
