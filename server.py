@@ -800,16 +800,28 @@ def apply_spells(ids, mode):
 # ---------------------------------------------------------------------------
 # Maç öncesi analiz: oyun başlayınca 10 oyuncuyu arka planda inceler.
 # ---------------------------------------------------------------------------
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 
 TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]
 DIVISIONS = {"IV": 0, "III": 1, "II": 2, "I": 3}
-_analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0}
+_analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0, "teams": None, "slots": None}
 _analysis_lock = threading.Lock()
+
+# Her istek için üst sınır: istemci bazen Riot sunucusunu beklerken takılıyor; tek bir yavaş istek
+# bütün analizi kilitlemesin, o oyuncunun eksik bilgisi "yok" olarak kalsın.
+ANALYSIS_TIMEOUT = 8
+# Oyuncunun ham verisi (lig, son maçlar, ustalık) bu süre hatırlanır: kendin, premade arkadaşın ve
+# şampiyon seçiminde önceden çekilen takım arkadaşların oyun başında beklemez.
+PLAYER_TTL = 10 * 60
+_player_raw = {}       # puuid -> (zaman, ham veri)
+_player_inflight = {}  # puuid -> Future (aynı oyuncu iki kez çekilmesin)
+_raw_lock = threading.Lock()
+# 10 aynı anda istemciyi zorluyor; ön analiz ve maç analizi aynı havuzu paylaşır.
+_analysis_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="analysis")
 
 
 def rank_info(puuid):
-    rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=25) or {}
+    rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=ANALYSIS_TIMEOUT) or {}
     queues = {q.get("queueType"): q for q in rs.get("queues", [])}
     for qt, label, code in (("RANKED_SOLO_5x5", "Tek/Çift", "solo"), ("RANKED_FLEX_SR", "Esnek", "flex")):
         q = queues.get(qt) or {}
@@ -834,15 +846,17 @@ def score_to_rank(score):
 
 
 def recent_games(puuid, count=20):
-    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç)."""
+    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç); alınamazsa None."""
     # İstemci aynı anda çok sorguda bazen cevap vermiyor: bir kez daha dene
     mh = None
     for attempt in range(2):
-        mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}", timeout=25)
+        mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}",
+                     timeout=ANALYSIS_TIMEOUT)
         if mh:
             break
         time.sleep(1)
-    mh = mh or {}
+    if not mh:
+        return None
     out = []
     for gm in (mh.get("games") or {}).get("games") or []:
         if gm.get("gameType") != "MATCHED_GAME" or gm.get("gameMode") in ("PRACTICETOOL", "TUTORIAL"):
@@ -858,49 +872,88 @@ def recent_games(puuid, count=20):
     return out[:count]
 
 
-def analyze_player(p):
-    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+def _fetch_raw(puuid):
+    """Oyuncunun şampiyondan bağımsız ham verisi. `complete`: her parça alındı (yalnız o zaman önbelleğe girer)."""
+    summ = summoner_by_puuid(puuid, timeout=ANALYSIS_TIMEOUT) or {}
+    rank = rank_info(puuid)
+    games = recent_games(puuid)
+    mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
+    return {"summoner": summ, "rank": rank, "games": games or [], "mastery": mastery or [],
+            "complete": games is not None and mastery is not None}
+
+
+def _load_raw(puuid):
+    try:
+        raw = _fetch_raw(puuid)
+    except LCUOffline:
+        raw = None
+    with _raw_lock:
+        _player_inflight.pop(puuid, None)
+        if raw and raw["complete"]:
+            _player_raw[puuid] = (time.time(), raw)
+    return raw
+
+
+def player_raw(puuid):
+    """Oyuncunun ham verisi için Future: önbellekteyse hazır, çekiliyorsa aynısı, yoksa havuza atılır."""
+    with _raw_lock:
+        hit = _player_raw.get(puuid)
+        if hit and time.time() - hit[0] < PLAYER_TTL:
+            f = Future()
+            f.set_result(hit[1])
+            return f
+        f = _player_inflight.get(puuid)
+        if f is None:
+            f = _analysis_pool.submit(_load_raw, puuid)
+            _player_inflight[puuid] = f
+        return f
+
+
+def build_player(p, raw):
+    """Ham veriden bu maçtaki şampiyona göre lig, form, şampiyon performansı, ustalık ve etiketler."""
     res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
     res.setdefault("icon", 0)
-    puuid = p.get("puuid")
-    if not puuid or p.get("bot"):
+    if not raw or not p.get("puuid") or p.get("bot"):
         return res
-    try:
-        if not res.get("name") or not res.get("icon"):
-            # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
-            s = summoner_by_puuid(puuid, timeout=10) or {}
-            if not res.get("name"):
-                res["name"] = s.get("name", "")
-                res["tag"] = s.get("tag") or res.get("tag", "")
-            res["icon"] = res.get("icon") or s.get("icon") or 0
-        res["rank"] = rank_info(puuid)
-        games = recent_games(puuid)
-        if games:
-            wins = sum(g["win"] for g in games)
-            streak = 0
-            for g in games:
-                if g["win"] == games[0]["win"]:
-                    streak += 1
-                else:
-                    break
-            res["form"] = {"games": len(games), "wins": wins, "streak": streak if games[0]["win"] else -streak,
-                           "last": [g["win"] for g in games[:10]]}
-        cg = [g for g in games if g["championId"] == p.get("championId")]
-        if cg:
-            k, d, a = (sum(g[x] for g in cg) for x in "kda")
-            res["champ"] = {"games": len(cg), "wins": sum(g["win"] for g in cg),
-                            "kda": round((k + a) / max(d, 1), 2), "avg": [round(k / len(cg), 1), round(d / len(cg), 1), round(a / len(cg), 1)]}
-        mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=25) or []
-        top = sorted(mastery, key=lambda m: m.get("championPoints", 0), reverse=True)
-        m = next((x for x in mastery if x.get("championId") == p.get("championId")), None)
-        if m:
-            res["mastery"] = {"level": m.get("championLevel", 0), "points": m.get("championPoints", 0),
-                              "lastPlay": m.get("lastPlayTime", 0),
-                              "rank": next((i + 1 for i, x in enumerate(top) if x.get("championId") == p.get("championId")), None)}
-        res["tags"] = player_tags(res, games)
-    except LCUOffline:
-        pass
+    s = raw["summoner"]
+    if not res.get("name"):
+        # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
+        res["name"] = s.get("name", "")
+        res["tag"] = s.get("tag") or res.get("tag", "")
+    res["icon"] = res.get("icon") or s.get("icon") or 0
+    res["rank"] = raw["rank"]
+    games = raw["games"]
+    if games:
+        wins = sum(g["win"] for g in games)
+        streak = 0
+        for g in games:
+            if g["win"] == games[0]["win"]:
+                streak += 1
+            else:
+                break
+        res["form"] = {"games": len(games), "wins": wins, "streak": streak if games[0]["win"] else -streak,
+                       "last": [g["win"] for g in games[:10]]}
+    cg = [g for g in games if g["championId"] == p.get("championId")]
+    if cg:
+        k, d, a = (sum(g[x] for g in cg) for x in "kda")
+        res["champ"] = {"games": len(cg), "wins": sum(g["win"] for g in cg),
+                        "kda": round((k + a) / max(d, 1), 2), "avg": [round(k / len(cg), 1), round(d / len(cg), 1), round(a / len(cg), 1)]}
+    mastery = raw["mastery"]
+    top = sorted(mastery, key=lambda m: m.get("championPoints", 0), reverse=True)
+    m = next((x for x in mastery if x.get("championId") == p.get("championId")), None)
+    if m:
+        res["mastery"] = {"level": m.get("championLevel", 0), "points": m.get("championPoints", 0),
+                          "lastPlay": m.get("lastPlayTime", 0),
+                          "rank": next((i + 1 for i, x in enumerate(top) if x.get("championId") == p.get("championId")), None)}
+    res["tags"] = player_tags(res, games)
     return res
+
+
+def analyze_player(p):
+    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+    if not p.get("puuid") or p.get("bot"):
+        return build_player(p, None)
+    return build_player(p, player_raw(p["puuid"]).result())
 
 
 def player_tags(r, games):
@@ -990,16 +1043,39 @@ def match_players(game_id):
 
 
 def _run_analysis(key, teams):
+    """Oyuncular hazır oldukça yuvalarına yazılır (telefon satırları sırayla doldurur); hepsi bitince
+    takım ortalamaları hesaplanır."""
     flat = [p for t in teams for p in t]
-    with ThreadPoolExecutor(max_workers=5) as pool:  # 10 aynı anda istemciyi zorluyor
-        futures = [pool.submit(analyze_player, p) for p in flat]
-        results = []
-        for f in futures:
-            results.append(f.result())
-            with _analysis_lock:
-                if _analysis["key"] == key:
-                    _analysis["done"] += 1
-    it = iter(results)
+    pending = {}
+    for i, p in enumerate(flat):
+        if p.get("puuid") and not p.get("bot"):
+            pending[player_raw(p["puuid"])] = i  # önbellekteki ve önceden çekilenler hemen hazır
+        else:
+            _fill_slot(key, i, build_player(p, None))
+    by_future = {}
+    for f, i in pending.items():
+        by_future.setdefault(f, []).append(i)
+    retry = []
+    for f in as_completed(by_future):
+        raw = f.result()
+        for i in by_future[f]:
+            _fill_slot(key, i, build_player(flat[i], raw))
+        if raw and not raw["complete"]:
+            retry.append(by_future[f])
+    # Zaman aşımına uğrayanlar (eksik kalan oyuncular) herkes bittikten sonra bir kez daha denenir;
+    # o sırada kartları eksik bilgiyle görünür, yanıt gelirse tamamlanır.
+    for idxs in retry:
+        with _analysis_lock:
+            if _analysis["key"] != key:
+                return
+        raw = player_raw(flat[idxs[0]]["puuid"]).result()
+        if raw and (raw["games"] or raw["mastery"] or raw["rank"]):
+            for i in idxs:
+                _fill_slot(key, i, build_player(flat[i], raw), replace=True)
+    with _analysis_lock:
+        if _analysis["key"] != key:
+            return
+        it = iter(_analysis["slots"])
     out = []
     for t in teams:
         players = [next(it) for _ in t]
@@ -1009,6 +1085,32 @@ def _run_analysis(key, teams):
     with _analysis_lock:
         if _analysis["key"] == key:
             _analysis.update(status="ready", data={"teams": out})
+
+
+def _fill_slot(key, i, player, replace=False):
+    with _analysis_lock:
+        if _analysis["key"] != key:
+            return
+        if _analysis["slots"][i] is None:
+            _analysis["done"] += 1
+        elif not replace:
+            return
+        _analysis["slots"][i] = player
+
+
+def _partial_data():
+    """Analiz sürerken: biten oyuncular dolu, bekleyenler yalnız temel bilgiyle ve `pending: true`.
+    (Kilit altında çağrılır.)"""
+    slots = iter(_analysis["slots"])
+    teams = []
+    for t in _analysis["teams"]:
+        players = []
+        for p in t:
+            done = next(slots)
+            players.append(done if done is not None else
+                           {**p, "pending": True, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []})
+        teams.append({"players": players, "avgRank": None, "ranked": 0})
+    return {"teams": teams}
 
 
 _live = {"key": None, "players": None}
@@ -1092,13 +1194,59 @@ def analysis_state(test_game=None):
         return {"status": "nodata"}
     with _analysis_lock:
         if _analysis["key"] != key:
-            _analysis.update(key=key, status="loading", data=None, done=0,
-                             total=sum(len(t) for t in teams))
+            total = sum(len(t) for t in teams)
+            _analysis.update(key=key, status="loading", data=None, done=0, total=total,
+                             teams=teams, slots=[None] * total)
             threading.Thread(target=_run_analysis, args=(key, teams), daemon=True).start()
         res = {k: _analysis[k] for k in ("status", "data", "done", "total")}
+        if res["status"] == "loading":
+            res["data"] = _partial_data()
     if res["status"] == "ready" and res["data"]:
         res["data"] = enrich_analysis(res["data"], key)
     return res
+
+
+_last_api_use = 0.0       # telefon/web en son ne zaman durum sordu
+_analysis_auto = {"phase": None}
+ANALYSIS_IDLE_WINDOW = 15 * 60
+
+
+def note_api_use():
+    global _last_api_use
+    _last_api_use = time.time()
+
+
+def analysis_tick():
+    """Arka planda: şampiyon seçiminde takım arkadaşlarını önceden çeker, oyun başlar başlamaz analizi
+    başlatır (telefonun oyun ekranını açmasını beklemeden). Kumanda kullanılmıyorsa istemciyi yormaz."""
+    if time.time() - _last_api_use > ANALYSIS_IDLE_WINDOW and not PUSH.active():
+        return
+    phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2)
+    if phase == "ChampSelect":
+        _analysis_auto["phase"] = phase
+        s = lcu.get("/lol-champ-select/v1/session") or {}
+        # Yalnız kendi takımım: rakip kimlikleri seçimde gizli (Riot kuralı), onlar oyun başında gelir.
+        for p in s.get("myTeam") or []:
+            if p.get("puuid"):
+                player_raw(p["puuid"])
+    elif phase in ("GameStart", "InProgress", "Reconnect"):
+        if _analysis_auto["phase"] != "game":
+            if analysis_state().get("status") in ("loading", "ready"):
+                _analysis_auto["phase"] = "game"
+    else:
+        _analysis_auto["phase"] = phase
+
+
+def analysis_loop():
+    while True:
+        time.sleep(2)
+        try:
+            analysis_tick()
+        except LCUOffline:
+            pass
+        except Exception as e:  # arka plan analizi sunucuyu asla düşürmesin
+            print(f"analiz döngüsü: {e}", flush=True)
+            time.sleep(5)
 
 
 # ---------------------------------------------------------------------------
@@ -2524,6 +2672,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if u.path == "/api/state":
                     note_phone(self.client_address[0])
+                    note_api_use()
                     st = build_state()
                     st["serverName"] = SERVER_NAME
                     st["serverVersion"] = server_version()
@@ -2646,6 +2795,7 @@ def make_server(port=None, host="0.0.0.0"):
     if not _autopilot_started:
         _autopilot_started = True
         threading.Thread(target=autopilot_loop, daemon=True).start()
+        threading.Thread(target=analysis_loop, daemon=True).start()
     return server
 
 

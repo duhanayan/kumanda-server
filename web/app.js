@@ -1899,13 +1899,16 @@ function playerCard(p) {
     el("div", { class: "pc-id" },
       el("b", {}, !p.bot && profileIcon(p.icon) ? el("span", { class: "pc-pi" }, img(profileIcon(p.icon))) : "",
         p.isMe ? t("common.you") : name, p.tag && !p.isMe ? el("span", { class: "tag" }, ` #${p.tag}`) : ""),
-      el("span", { class: "small" }, p.bot ? el("span", { class: "muted" }, t("game.ai")) : rankText(p.rank))),
+      el("span", { class: "small" }, p.bot ? el("span", { class: "muted" }, t("game.ai")) : p.pending ? el("span", { class: "skel" }) : rankText(p.rank))),
     p.form
       ? el("div", { class: "pc-form" },
           el("b", { class: wrClass(p.form.wins, p.form.games) }, t("game.pct", { n: pct(p.form.wins, p.form.games) })),
           el("span", { class: "muted small" }, t("game.winLoss", { w: p.form.wins, l: p.form.games - p.form.wins })),
           el("div", { class: "dots", title: t("game.last10") }, ...p.form.last.map((w) => el("i", { class: w ? "w" : "" }))))
       : "");
+
+  // Analizi süren oyuncu: yalnız şampiyon ve ad; lig yerinde yanıp sönen boş çubuk.
+  if (p.pending) return el("div", { class: "pcard pending" + (p.isMe ? " me" : "") }, top);
 
   const champName_ = champName[p.championId] || t("common.champion");
   const parts = [];
@@ -1930,11 +1933,12 @@ function renderAnalysis(res) {
   $("#an-status").textContent =
     res.status === "nodata" ? t("game.noData") : t("game.analyzingProgress", { done: res.done || 0, total: res.total || 10 });
   $("#an-bar").style.width = res.total ? `${(100 * (res.done || 0)) / res.total}%` : "0";
-  if (res.status !== "ready" || !res.data) return;
+  // Oyuncular hazır oldukça satırlar dolar (sunucu bekleyenleri `pending` ile gönderir; eski sunucu yalnız hazırken).
+  if (!res.data || !["ready", "loading"].includes(res.status)) return;
   loadChampions();
   $("#an-teams").replaceChildren(...res.data.teams.map((team, i) => {
     // "Ort. " soluk, lig adı lig renginde ve kalın
-    const avg = team.avgRank
+    const avg = team.avgRank && !loading
       ? I18N.nodes("game.avg", { rank: el("span", { class: `tier ${team.avgRank.tier}` }, `${tierName(team.avgRank.tier)} ${team.avgRank.division || ""}`.trim()) })
       : [];
     const bans = team.bans && team.bans.length
