@@ -598,4 +598,5 @@ I18N.register("pt_BR", {
   "gamePhase.WaitingForStats": "Aguardando estatísticas",
   "gamePhase.PreEndOfGame": "Fim de jogo",
   "gamePhase.EndOfGame": "Partida encerrada",
+  "profile.legal": "O Kumanda não é endossado pela Riot Games e não reflete as visões ou opiniões da Riot Games nem de ninguém oficialmente envolvido na produção ou gestão das propriedades da Riot Games. Riot Games e todas as propriedades associadas são marcas comerciais ou marcas registradas da Riot Games, Inc.",
 });

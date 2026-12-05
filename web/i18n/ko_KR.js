@@ -598,4 +598,5 @@ I18N.register("ko_KR", {
   "gamePhase.WaitingForStats": "통계 대기 중",
   "gamePhase.PreEndOfGame": "게임 종료 처리",
   "gamePhase.EndOfGame": "게임 종료",
+  "profile.legal": "Kumanda는 Riot Games의 보증을 받지 않았으며 Riot Games 또는 Riot Games 자산의 제작·관리에 공식적으로 관여하는 누구의 견해나 의견도 반영하지 않습니다. Riot Games 및 모든 관련 자산은 Riot Games, Inc.의 상표 또는 등록 상표입니다.",
 });

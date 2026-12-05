@@ -598,4 +598,5 @@ I18N.register("th_TH", {
   "gamePhase.WaitingForStats": "รอสถิติ",
   "gamePhase.PreEndOfGame": "จบเกม",
   "gamePhase.EndOfGame": "เกมจบแล้ว",
+  "profile.legal": "Kumanda ไม่ได้รับการรับรองจาก Riot Games และไม่ได้สะท้อนมุมมองหรือความคิดเห็นของ Riot Games หรือผู้ใดที่มีส่วนเกี่ยวข้องอย่างเป็นทางการในการผลิตหรือจัดการทรัพย์สินของ Riot Games โดย Riot Games และทรัพย์สินที่เกี่ยวข้องทั้งหมดเป็นเครื่องหมายการค้าหรือเครื่องหมายการค้าจดทะเบียนของ Riot Games, Inc.",
 });

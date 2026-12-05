@@ -619,4 +619,5 @@ I18N.register("ar_AE", {
   "gamePhase.WaitingForStats": "بانتظار الإحصائيات",
   "gamePhase.PreEndOfGame": "نهاية المباراة",
   "gamePhase.EndOfGame": "انتهت المباراة",
+  "profile.legal": "لا تحظى Kumanda بتأييد Riot Games ولا تعكس آراء أو وجهات نظر Riot Games أو أي شخص مشارك رسميًا في إنتاج ممتلكات Riot Games أو إدارتها. Riot Games وجميع الممتلكات المرتبطة بها علامات تجارية أو علامات تجارية مسجلة لشركة Riot Games, Inc.",
 });

@@ -132,3 +132,29 @@ API ayrıntıları: [`docs/API.md`](docs/API.md). Katkı ve dal yapısı:
   takibi) Riot kurallarına aykırıdır ve eklenmez.
 - `debug/champselect.jsonl` şampiyon seçimi ham verisini yerel olarak kaydeder
   (oyuncu adları içerir, paylaşmayın; depoya girmez).
+
+## Kumanda ne yapar, ne yapmaz
+
+**Yapar:** kendi bilgisayarındaki League istemcisini telefondan yönetir — lobi ve sıra, maç kabul/ret,
+şampiyon seçimi (seçim, yasak, rün, büyü, ARAM bankı), arkadaşlar ve sohbet, davetler; maç öncesi
+analizde yalnız kendi maçındaki oyuncuların istemcinin zaten gösterdiği verilerini (lig, son maçlar,
+ustalık) gösterir; oyun durumunu Riot'un resmi Live Client Data API'sinden yalnız kendi takımının
+gördüğü kadarıyla alır. İsteğe bağlı otomatik mod yalnız **istemci menülerinde** (kabul, hazır
+seçim/yasak/rün) çalışır.
+
+**Yapmaz:** gizli bilgi göstermez (gizli adlar gizli kalır), dodge yapmaz, oyunun içinde hiçbir şeyi
+otomatikleştirmez, rakip büyü/orman zamanlayıcısı sunmaz. Hiçbir veriyi toplamaz veya ağın dışına
+göndermez: hesap, analiz, reklam, bulut yok; her şey telefonla bilgisayar arasında yerel ağda kalır
+(iPhone bildirimleri yalnız kendi APNs anahtarınla Apple üzerinden gider). Ücretsizdir, reklamsızdır.
+
+Gizlilik politikası: [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+## Yasal
+
+Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+officially involved in producing or managing Riot Games properties. Riot Games, and all associated
+properties are trademarks or registered trademarks of Riot Games, Inc.
+
+Kumanda, Riot Games tarafından onaylanmamıştır ve Riot Games'in ya da Riot Games mülklerinin üretimi
+veya yönetiminde resmî olarak yer alan herhangi birinin görüşlerini yansıtmaz. Riot Games ve ilişkili
+tüm mülkler, Riot Games, Inc.'in ticari markaları veya tescilli ticari markalarıdır.

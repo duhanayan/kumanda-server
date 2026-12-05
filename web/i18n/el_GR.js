@@ -598,4 +598,5 @@ I18N.register("el_GR", {
   "gamePhase.WaitingForStats": "Αναμονή στατιστικών",
   "gamePhase.PreEndOfGame": "Τέλος αγώνα",
   "gamePhase.EndOfGame": "Ο αγώνας τελείωσε",
+  "profile.legal": "Το Kumanda δεν υποστηρίζεται από τη Riot Games και δεν αντικατοπτρίζει τις απόψεις ή τις γνώμες της Riot Games ή οποιουδήποτε συμμετέχει επίσημα στην παραγωγή ή διαχείριση ιδιοκτησιών της Riot Games. Η Riot Games και όλες οι σχετικές ιδιοκτησίες είναι εμπορικά σήματα ή σήματα κατατεθέντα της Riot Games, Inc.",
 });

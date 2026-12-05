@@ -598,4 +598,5 @@ I18N.register("cs_CZ", {
   "gamePhase.WaitingForStats": "Čeká se na statistiky",
   "gamePhase.PreEndOfGame": "Konec hry",
   "gamePhase.EndOfGame": "Hra skončila",
+  "profile.legal": "Kumanda není podporována společností Riot Games a nevyjadřuje názory ani stanoviska Riot Games ani nikoho, kdo se oficiálně podílí na tvorbě nebo správě vlastnictví Riot Games. Riot Games a veškerá související vlastnictví jsou ochranné známky nebo registrované ochranné známky společnosti Riot Games, Inc.",
 });

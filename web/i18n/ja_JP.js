@@ -598,4 +598,5 @@ I18N.register("ja_JP", {
   "gamePhase.WaitingForStats": "統計を待機中",
   "gamePhase.PreEndOfGame": "ゲーム終了処理",
   "gamePhase.EndOfGame": "ゲーム終了",
+  "profile.legal": "Kumanda は Riot Games の承認を受けたものではなく、Riot Games または Riot Games の資産の制作・運営に公式に関わるいかなる人物の見解や意見も反映するものではありません。Riot Games および関連するすべての資産は、Riot Games, Inc. の商標または登録商標です。",
 });

@@ -598,4 +598,5 @@ I18N.register("fr_FR", {
   "gamePhase.WaitingForStats": "En attente des statistiques",
   "gamePhase.PreEndOfGame": "Fin de partie",
   "gamePhase.EndOfGame": "Partie terminée",
+  "profile.legal": "Kumanda n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de quiconque officiellement impliqué dans la production ou la gestion des propriétés de Riot Games. Riot Games et toutes les propriétés associées sont des marques commerciales ou des marques déposées de Riot Games, Inc.",
 });

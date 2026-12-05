@@ -1,5 +1,9 @@
 # Değişiklik günlüğü
 
+## Yayınlanmamış
+
+- Riot yasal notu (README, web arayüzünde Profil → altta, 22 dil), `docs/PRIVACY.md` gizlilik politikası (İngilizce + Türkçe) ve Riot Developer Portal başvuru metinleri (`docs/RIOT_APPLICATION.md`); README'ye "Kumanda ne yapar, ne yapmaz" bölümü
+
 ## 1.3.0 — 2026-12-05
 
 - **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar

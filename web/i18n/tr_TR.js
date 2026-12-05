@@ -600,4 +600,5 @@ I18N.register("tr_TR", {
   "gamePhase.WaitingForStats": "İstatistikler bekleniyor",
   "gamePhase.PreEndOfGame": "Maç sonu",
   "gamePhase.EndOfGame": "Maç bitti",
+  "profile.legal": "Kumanda, Riot Games tarafından onaylanmamıştır ve Riot Games'in ya da Riot Games mülklerinin üretimi veya yönetiminde resmî olarak yer alan herhangi birinin görüşlerini yansıtmaz. Riot Games ve ilişkili tüm mülkler, Riot Games, Inc.'in ticari markaları veya tescilli ticari markalarıdır.",
 });

@@ -598,4 +598,5 @@ I18N.register("zh_CN", {
   "gamePhase.WaitingForStats": "等待数据统计",
   "gamePhase.PreEndOfGame": "对局结束中",
   "gamePhase.EndOfGame": "对局已结束",
+  "profile.legal": "Kumanda 未获得 Riot Games 的认可，也不代表 Riot Games 或任何官方参与制作或管理 Riot Games 资产的人员的观点或意见。Riot Games 及所有相关资产均为 Riot Games, Inc. 的商标或注册商标。",
 });

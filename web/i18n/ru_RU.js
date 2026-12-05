@@ -598,4 +598,5 @@ I18N.register("ru_RU", {
   "gamePhase.WaitingForStats": "Ожидание статистики",
   "gamePhase.PreEndOfGame": "Конец игры",
   "gamePhase.EndOfGame": "Игра окончена",
+  "profile.legal": "Kumanda не одобрена Riot Games и не отражает взгляды или мнения Riot Games или кого-либо, официально участвующего в создании или управлении проектами Riot Games. Riot Games и все связанные с ней проекты являются товарными знаками или зарегистрированными товарными знаками Riot Games, Inc.",
 });
