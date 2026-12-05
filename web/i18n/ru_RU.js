@@ -63,7 +63,6 @@ I18N.register("ru_RU", {
   "profile.licenses": "Лицензии",
 
   "home.eyebrow": "Играть",
-  "home.title": "Выберите режим",
   "home.backToLobby": "Вернуться в лобби",
   "home.loadingModes": "Загрузка режимов…",
   "home.modesLoadFailed": "Не удалось загрузить режимы.",

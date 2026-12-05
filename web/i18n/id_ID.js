@@ -63,7 +63,6 @@ I18N.register("id_ID", {
   "profile.licenses": "Lisensi",
 
   "home.eyebrow": "Main",
-  "home.title": "Pilih mode game",
   "home.backToLobby": "Kembali ke lobi",
   "home.loadingModes": "Memuat mode…",
   "home.modesLoadFailed": "Mode game gagal dimuat.",

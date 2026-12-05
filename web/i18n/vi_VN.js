@@ -63,7 +63,6 @@ I18N.register("vi_VN", {
   "profile.licenses": "Giấy phép",
 
   "home.eyebrow": "Chơi",
-  "home.title": "Chọn chế độ chơi",
   "home.backToLobby": "Về phòng chờ",
   "home.loadingModes": "Đang tải chế độ…",
   "home.modesLoadFailed": "Không tải được chế độ chơi.",

@@ -63,7 +63,6 @@ I18N.register("zh_TW", {
   "profile.licenses": "授權",
 
   "home.eyebrow": "開始對戰",
-  "home.title": "選擇遊戲模式",
   "home.backToLobby": "返回房間",
   "home.loadingModes": "正在載入模式…",
   "home.modesLoadFailed": "無法載入遊戲模式。",

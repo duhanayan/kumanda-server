@@ -63,7 +63,6 @@ I18N.register("zh_CN", {
   "profile.licenses": "许可证",
 
   "home.eyebrow": "开始游戏",
-  "home.title": "选择游戏模式",
   "home.backToLobby": "返回房间",
   "home.loadingModes": "正在加载模式…",
   "home.modesLoadFailed": "游戏模式加载失败。",

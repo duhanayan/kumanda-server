@@ -63,7 +63,6 @@ I18N.register("th_TH", {
   "profile.licenses": "ใบอนุญาต",
 
   "home.eyebrow": "เล่น",
-  "home.title": "เลือกโหมดเกม",
   "home.backToLobby": "กลับไปที่ล็อบบี้",
   "home.loadingModes": "กำลังโหลดโหมด…",
   "home.modesLoadFailed": "โหลดโหมดเกมไม่ได้",
