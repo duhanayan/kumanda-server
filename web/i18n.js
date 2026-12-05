@@ -30,6 +30,9 @@
   };
   const RTL = new Set(["ar_AE"]);
   const STORE_KEY = "kumanda_lang";
+  // "İstemci dili" seçiliyken League istemcisinin son bilinen dili (istemci kapalıyken de dil gidip gelmesin)
+  const CLIENT = "client";
+  const CLIENT_KEY = "kumanda_client_lang";
   const FALLBACK = "en_US";
 
   const store = {
@@ -66,8 +69,11 @@
   }
 
   const saved = store.get();
-  const auto = phoneLocale(); // "Otomatik" seçilince kullanılacak dil
-  const locale = saved && LOCALES[saved] ? saved : auto;
+  const auto = phoneLocale(); // "Telefonun dili" seçilince kullanılacak dil
+  const clientSaved = (() => { try { return localStorage.getItem(CLIENT_KEY); } catch { return null; } })();
+  const followClient = saved === CLIENT;
+  const locale = saved && LOCALES[saved] ? saved
+    : followClient && clientSaved && LOCALES[clientSaved] ? clientSaved : auto;
   const lang = locale.replace("_", "-"); // BCP 47 (tarih/sayı biçimi, sıralama)
   const rtl = RTL.has(locale);
   const strings = {};
@@ -143,12 +149,21 @@
     .catch(() => null)
     .then(() => { document.documentElement.classList.remove("i18n-loading"); });
 
-  // Seçilen dili kaydet (null = telefonun dili) ve sayfayı yenile
+  // Seçilen dili kaydet (null = telefonun dili, "client" = istemci dili) ve sayfayı yenile
   function setLocale(loc) {
-    store.set(loc && LOCALES[loc] ? loc : null);
+    store.set(loc === CLIENT || (loc && LOCALES[loc]) ? loc : null);
     location.reload();
   }
 
-  window.I18N = { LOCALES, locale, auto, lang, rtl, saved: saved && LOCALES[saved] ? saved : null, t, has, nodes, apply, register, ready, setLocale };
+  // Sunucunun bildirdiği istemci dili (ör. "tr_TR"): hatırlanır; "İstemci dili" seçiliyse ve değiştiyse uygulanır.
+  function noteClientLocale(tag) {
+    const m = tag ? matchTag(tag) : null;
+    if (!m || m === clientSaved) return;
+    try { localStorage.setItem(CLIENT_KEY, m); } catch {}
+    if (followClient && m !== locale) location.reload();
+  }
+
+  window.I18N = { LOCALES, CLIENT, locale, auto, lang, rtl, followClient, saved: saved && LOCALES[saved] ? saved : null,
+    t, has, nodes, apply, register, ready, setLocale, noteClientLocale };
   window.t = t;
 })();

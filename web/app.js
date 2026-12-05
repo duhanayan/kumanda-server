@@ -425,6 +425,7 @@ function checkVersion(v) {
 function render(st) {
   checkVersion(st.webVersion);
   lastState = st;
+  if (st.locale) I18N.noteClientLocale(st.locale);
   $("#dot").classList.toggle("on", !!st.connected);
   $("#conn-text").textContent = st.connected ? t("profile.connected") : t("profile.notFound");
   document.body.classList.toggle("focus", !!st.connected && st.phase === "ReadyCheck");
@@ -1903,12 +1904,16 @@ function renderProfileInfo(st) {
   $("#profile-version").textContent = st.serverVersion || "–";
 }
 
-// Dil seçme paneli: "Otomatik (telefonun dili)" ilk sırada, seçili altın
+// Dil seçme paneli (uygulamadaki gibi): "Telefonun dili", "İstemci dili", sonra diller; seçili altın
+function languageLabel() {
+  if (I18N.followClient) return t("profile.languageClient");
+  return I18N.saved ? I18N.LOCALES[I18N.saved] : t("profile.languageAuto");
+}
 function openLanguagePicker() {
-  const cur = I18N.saved || "";
-  const opts = [["", t("profile.languageAuto")], ...Object.entries(I18N.LOCALES)];
+  const cur = I18N.followClient ? I18N.CLIENT : I18N.saved || "";
+  const opts = [["", t("profile.languageAuto")], [I18N.CLIENT, t("profile.languageClient")], ...Object.entries(I18N.LOCALES)];
   openSheet("language", t("profile.language"), [el("div", { class: "opt-list" }, ...opts.map(([code, name]) =>
-    el("button", { class: "opt lang" + (code === cur ? " sel" : ""), lang: code ? code.replace("_", "-") : null,
+    el("button", { class: "opt lang" + (code === cur ? " sel" : ""), lang: I18N.LOCALES[code] ? code.replace("_", "-") : null,
       "aria-current": code === cur ? "true" : null,
       onclick: () => { closeSheet(); if (code !== cur) I18N.setLocale(code || null); } },
       el("span", {}, name))))]);
@@ -2620,7 +2625,7 @@ function demoState(kind) {
 
 // Profil > Ayarlar > Dil satırında seçili dilin adı ("Otomatik" = telefonun dili)
 function buildLangPicker() {
-  $("#profile-lang").textContent = I18N.saved ? I18N.LOCALES[I18N.saved] : t("profile.languageAuto");
+  $("#profile-lang").textContent = languageLabel();
 }
 
 // Dil dosyası yüklenince metinleri yerleştir ve başla
