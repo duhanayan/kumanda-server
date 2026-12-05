@@ -30,8 +30,21 @@ JSON API sunar. Mobil uygulama: [`kumanda-app`](https://github.com/duhanayan/kum
 
 **Kumanda.app** (macOS) / **Kumanda.exe** (Windows) açılınca bir pencerede eşleştirme
 QR kodunu, bilgisayarın adını, League istemcisinin ve bağlı telefonların durumunu gösterir.
-Pencere kapanınca sunucu da kapanır. Hazır derlemeler: GitHub Releases (sürüm etiketlerinde
+Hazır derlemeler: GitHub Releases (sürüm etiketlerinde
 [`desktop.yml`](.github/workflows/desktop.yml) üretir).
+
+### Tepsi ve açılışta başlatma
+
+- Pencereyi kapatmak (Windows'ta küçültmek de) Kumanda'yı kapatmaz: sunucu çalışmaya devam eder,
+  simgesi Windows'ta tepside, macOS'te menü çubuğunda durur (ilk seferinde bir bildirim bunu söyler).
+  Simgeye tıklamak pencereyi geri getirir; macOS'te Dock simgesine tıklamak da.
+- Simgenin menüsü (Windows'ta sağ tık, macOS'te sağ / ⌃ tık): **Kumanda'yı aç**,
+  **Bilgisayar açılınca başlat**, **Çıkış**. Tamamen kapatmak için **Çıkış** (macOS'te ⌘Q da olur).
+- Kumanda ikinci kez açılmaz; açmaya çalışınca çalışan pencere öne gelir.
+- **Bilgisayar açılınca başlat** ilk açılıştan itibaren açıktır; Kumanda oturum açılınca penceresiz
+  (`--background`) başlar. Windows'ta `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` altında
+  "Kumanda" değeri, macOS'te `~/Library/LaunchAgents/com.kumanda.server.plist` kullanılır. Seçim veri
+  klasöründe `desktop.json`'da saklanır. Kaynaktan çalışırken bu seçenek devre dışıdır.
 
 ### Telefonla eşleştirme
 

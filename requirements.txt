@@ -9,3 +9,6 @@ httpx[http2]>=0.27
 cryptography>=42
 # Yerel ağda kendiliğinden bulunma (Bonjour/mDNS). Kurulu değilse duyuru yapılmaz; QR ile bağlanma çalışır.
 zeroconf>=0.136
+# Windows tepsi simgesi (macOS'te menü çubuğu simgesi pywebview'in getirdiği PyObjC ile yapılıyor)
+pystray>=0.19; sys_platform == "win32"
+pillow>=10.0; sys_platform == "win32"
