@@ -116,3 +116,13 @@ body.desk {
   border: 1px solid var(--line-2); padding: 6px 8px; word-break: break-all; user-select: text; -webkit-user-select: text;
 }
 .web-text .outline-btn { height: 36px; align-self: flex-start; padding: 0 14px; }
+
+/* ---------- Telefondan eşleşme isteği ---------- */
+.pair-req { text-align: center; }
+.pair-req .confirm-actions { justify-content: center; }
+.pair-req-text { margin: 0; color: var(--text); }
+.pair-req-text b { color: var(--gold-hi); font-weight: 600; }
+.pair-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 40px; letter-spacing: 0.35em; padding-left: 0.35em;
+  color: var(--gold-hi); background: var(--bg-2); border: 1px solid var(--edge-2); padding-block: 10px;
+}

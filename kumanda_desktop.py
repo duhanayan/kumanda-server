@@ -218,6 +218,7 @@ def main(argv=None):
         return 1
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
+    server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
     if sys.stdout:  # pencereli pakette stdout yok
         server.print_banner(qr=False)
 
