@@ -309,6 +309,7 @@ const ICON_SVG = {
   play: '<path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/>',
   wifiOff: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M3 3l18 18"/>',
   expand: '<path d="m6 9 6 6 6-6"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   // Oyun modları (uygulamadaki KIcons ile aynı çizimler)
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/>',
   group: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/>',
@@ -1252,9 +1253,10 @@ function openOverwrite(index) {
 // ---------------------------------------------------------------------------
 // Otomatik mod paneli (otomasyonun kendisi bilgisayardaki sunucuda çalışır)
 // ---------------------------------------------------------------------------
-const auto = { open: false, data: null, s: null, spells: null };
+const auto = { open: false, data: null, s: null, spells: null, role: null };
 
-async function openAuto() {
+async function openAuto(role) {
+  if (typeof role === "string") auto.role = role;
   if (social.open) closeSocial();
   $("#profile").hidden = true;
   setTab("auto-btn");
@@ -1264,7 +1266,7 @@ async function openAuto() {
   try {
     const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells")]);
     auto.data = data;
-    auto.s = { ...data.settings };
+    auto.s = JSON.parse(JSON.stringify(data.settings));
     auto.spells = spells;
     await loadChampions();
     drawAuto();
@@ -1294,30 +1296,16 @@ async function changeAuto(fn) {
   drawAuto();
 }
 
-// Seçim / yasak listesi: 3 eşit yuva. Dolu yuvada simge, "1. Ahri" ve ×; ilk boş yuvada "Ekle"
-function champSlots(key) {
-  const list = auto.s[key];
-  const ban = key === "bans";
-  return el("div", { class: "slots" }, ...[0, 1, 2].map((i) => {
-    const cid = list[i];
-    if (cid != null) {
-      const name = champName[cid] || String(cid);
-      return el("div", { class: "slot" + (ban ? " copper" : "") },
-        el("img", { src: icon(cid), alt: "" }),
-        el("span", { class: "sn", title: name }, `${i + 1}. ${name}`),
-        el("button", { class: "x", "aria-label": t("auto.removeChampion", { name }),
-          onclick: () => changeAuto((s) => { s[key] = s[key].filter((x) => x !== cid); }) }, svgIcon("close", 13)));
-    }
-    if (i === list.length) {
-      return el("button", { class: "slot-add", "aria-label": t("auto.addChampion"), onclick: () => openAutoChampPicker(key) },
-        svgIcon("plus", 22), el("span", {}, t("auto.add")));
-    }
-    return el("span");
-  }));
-}
+// Ayarlar 2. sürüm: her rolün kendi seçim/yasak listesi, her seçimin büyü ve rünleri.
+// Eski sunucu tek liste gönderir (roles yok); o zaman düzenleme kapalı, güncelleme notu gösterilir.
+const autoRole = (r) => auto.s.roles[r] || (auto.s.roles[r] = { picks: [], bans: [] });
 
-function openAutoChampPicker(key) {
-  const other = key === "picks" ? auto.s.bans : auto.s.picks;
+// Şampiyon seçici: kind "picks" | "bans"; index verilirse o sıradakini değiştirir ve "Listeden çıkar" gösterir
+function openAutoChampPicker(r, kind, index) {
+  const cur = autoRole(r);
+  const ids = (k) => (k === "picks" ? cur.picks.map((p) => p.id) : cur.bans);
+  const mine = ids(kind);
+  const other = ids(kind === "picks" ? "bans" : "picks");
   let role = "";
   const search = el("input", { type: "search", placeholder: t("cs.search"), autocomplete: "off" });
   const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
@@ -1333,60 +1321,138 @@ function openAutoChampPicker(key) {
       draw();
     };
   });
+  const choose = (cid) => {
+    closeSheet();
+    changeAuto((s) => {
+      const rr = s.roles[r];
+      if (kind === "picks") {
+        if (cid === null) rr.picks.splice(index, 1);
+        else if (rr.picks.some((p) => p.id === cid)) return;
+        else if (index != null && rr.picks[index]) rr.picks[index] = { ...rr.picks[index], id: cid }; // büyü/rün kalır
+        else if (rr.picks.length < 3) rr.picks.push({ id: cid, spells: [], runes: "none" });
+      } else {
+        if (cid === null) rr.bans.splice(index, 1);
+        else if (rr.bans.includes(cid)) return;
+        else if (index != null && rr.bans[index] != null) rr.bans[index] = cid;
+        else if (rr.bans.length < 3) rr.bans.push(cid);
+      }
+    });
+  };
   const draw = () => {
     const term = fold(search.value.trim());
     const list = champList
-      .filter((c) => !auto.s[key].includes(c.id) && (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
+      .filter((c) => !mine.includes(c.id) && (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
     if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("auto.noChampionFound")));
-    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => {
-      closeSheet();
-      changeAuto((s) => { s[key] = [...s[key], c.id]; });
-    } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
+    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => choose(c.id) },
+      el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
   };
   search.oninput = draw;
-  openSheet("autochamp", key === "picks" ? t("auto.pickTitle") : t("auto.banTitle"),
-    [el("div", { class: "search-row" }, roles, searchBox), key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
+  const note = other.length ? el("p", { class: "muted small" }, t(kind === "bans" ? "auto.framedInPicks" : "auto.framedInBans")) : "";
+  openSheet("autochamp", kind === "picks" ? t("auto.pickTitle") : t("auto.banTitle"), [
+    el("div", { class: "search-row" }, roles, searchBox), note, grid,
+    index != null ? el("button", { class: "ghost danger", onclick: () => choose(null) }, t("auto.removeFromList")) : "",
+  ]);
   draw();
 }
 
-function openAutoSpellPicker(slot) {
-  const cur = auto.s.spells[slot];
+function openAutoSpellPicker(r, i, slot) {
+  const pick = autoRole(r).picks[i];
+  if (!pick) return;
+  const set = (fn) => { closeSheet(); changeAuto((s) => { const p = s.roles[r].picks.find((x) => x.id === pick.id); if (p) fn(p); }); };
   openSheet("autospell", t(`cs.spell${slot + 1}`), [
     el("div", { class: "spell-grid" }, ...auto.spells.map((s) =>
-      el("button", { class: "spell-opt" + (s.id === cur ? " sel" : ""), onclick: () => {
-        closeSheet();
-        changeAuto((st) => {
-          const next = st.spells.length === 2 ? [...st.spells] : [4, 14];
-          const other = 1 - slot;
-          if (next[other] === s.id) next[other] = next[slot];
-          next[slot] = s.id;
-          st.spells = next;
-        });
-      } }, img(s.icon, s.name), el("span", {}, s.name)))),
-    el("button", { class: "ghost", onclick: () => { closeSheet(); changeAuto((st) => { st.spells = []; }); } }, t("auto.dontTouchSpells")),
+      el("button", { class: "spell-opt" + (s.id === pick.spells[slot] ? " sel" : ""), onclick: () => set((p) => {
+        // İlk seçimde Flash + Ignite'tan başlar; aynı büyü iki yuvaya gelirse yer değiştirir
+        const next = p.spells.length === 2 ? [...p.spells] : [4, 14];
+        const other = 1 - slot;
+        if (next[other] === s.id) next[other] = next[slot];
+        next[slot] = s.id;
+        p.spells = next;
+      }) }, img(s.icon, s.name), el("span", {}, s.name)))),
+    el("button", { class: "ghost", onclick: () => set((p) => { p.spells = []; }) }, t("auto.dontTouchSpells")),
   ]);
 }
+
+const autoPage = (v) => auto.data.pages.find((p) => String(p.id) === String(v));
 
 // Rün seçeneğinin görünen adı: "none", "recommended" ya da sayfa numarası
 function autoRuneLabel(v) {
   if (v === "none") return t("auto.dontTouchRunes");
   if (v === "recommended") return t("auto.recommendedRunes");
-  const pg = auto.data.pages.find((p) => String(p.id) === String(v));
+  const pg = autoPage(v);
   return pg ? t("auto.pageOption", { name: pg.name }) : t("auto.dontTouchRunes");
 }
 
-// Rün seçimi: açılır seçim görünümlü düğme; dokununca alt panelde seçenekler
-function openAutoRunePicker() {
+// Rün şeridindeki kısa ad
+function autoRuneShort(v) {
+  if (v === "none") return t("auto.runesNoneShort");
+  if (v === "recommended") return t("auto.runesRecommendedShort");
+  return (autoPage(v) || {}).name || t("cs.runePage");
+}
+
+function openAutoRunePicker(r, i) {
+  const pick = autoRole(r).picks[i];
+  if (!pick) return;
   const opts = ["none", "recommended", ...auto.data.pages.map((p) => String(p.id))];
   openSheet("autorunes", t("runes.title"), [el("div", { class: "opt-list" }, ...opts.map((v) =>
-    el("button", { class: "opt" + (String(auto.s.runes) === v ? " sel" : ""), onclick: () => {
+    el("button", { class: "opt" + (String(pick.runes) === v ? " sel" : ""), onclick: () => {
       closeSheet();
-      if (String(auto.s.runes) !== v) changeAuto((s) => { s.runes = v; });
+      if (String(pick.runes) !== v) changeAuto((s) => { const p = s.roles[r].picks.find((x) => x.id === pick.id); if (p) p.runes = v; });
     } }, el("span", {}, autoRuneLabel(v)))))]);
+}
+
+// Seçim satırı: şampiyon → rün şeridi (şampiyon seçimindeki gibi) → iki büyü
+function autoPickRow(r, p, i) {
+  const name = champName[p.id] || String(p.id);
+  const pg = autoPage(p.runes);
+  const label = autoRuneShort(String(p.runes));
+  const key = el("span", { class: "rune-key" + (p.runes === "none" ? " off" : "") });
+  if (pg && pg.keystone) key.append(img(pg.keystone));
+  else if (p.runes === "recommended") key.append(svgIcon("spark", 14));
+  const spellBy = (id) => auto.spells.find((x) => x.id === id);
+  return el("div", { class: "auto-pick" },
+    el("button", { class: "ap-champ", "aria-label": `${i + 1}. ${name}`, onclick: () => openAutoChampPicker(r, "picks", i) },
+      el("img", { src: icon(p.id), alt: "" }), el("span", { class: "ap-n", "aria-hidden": "true" }, String(i + 1))),
+    el("button", { class: "rune-btn", "aria-label": t("auto.runeSelect", { value: label }), onclick: () => openAutoRunePicker(r, i) },
+      el("span", { class: "rune-icons" }, key, pg && pg.secondary ? el("span", { class: "rune-sec" }, img(pg.secondary)) : ""),
+      el("span", { class: "rune-text" }, el("small", {}, t("cs.runePage")), el("b", { class: p.runes === "none" ? "muted" : "" }, label))),
+    ...[0, 1].map((slot) => {
+      const sp = spellBy(p.spells[slot]);
+      return el("button", { class: "spell-slot", "aria-label": sp ? `${t(`cs.spell${slot + 1}`)}: ${sp.name}` : t(`cs.spell${slot + 1}`),
+        onclick: () => openAutoSpellPicker(r, i, slot) }, ...(sp ? [img(sp.icon, sp.name)] : []));
+    }));
+}
+
+// Rol satırı: kapalıyken özet simgeler, açıkken seçim satırları ve yasak kareleri
+function autoRoleCard(r, editable) {
+  const cur = autoRole(r);
+  const open = auto.role === r;
+  const empty = !cur.picks.length && !cur.bans.length;
+  const sum = el("span", { class: "ar-sum" },
+    ...(empty ? [el("span", { class: "muted" }, t("auto.roleEmpty"))] : [
+      ...cur.picks.map((p) => el("img", { src: icon(p.id), alt: "" })),
+      cur.picks.length && cur.bans.length ? el("i") : "",
+      ...cur.bans.map((id) => el("img", { class: "ban", src: icon(id), alt: "" })),
+    ]));
+  const head = el("button", { class: "ar-head", "aria-expanded": String(open), onclick: () => { auto.role = open ? null : r; drawAuto(); } },
+    roleIcon(r, 20), el("b", {}, posShort(r)), sum, svgIcon("expand", 18));
+  if (!open) return el("div", { class: "auto-role" }, head);
+  return el("div", { class: "auto-role open" + (editable ? "" : " locked") }, head,
+    el("div", { class: "ar-body" },
+      el("h4", {}, t("auto.rolePicks")),
+      ...cur.picks.map((p, i) => autoPickRow(r, p, i)),
+      cur.picks.length < 3 ? el("button", { class: "ar-add", onclick: () => openAutoChampPicker(r, "picks", null) }, svgIcon("plus", 16), t("auto.addChampion")) : "",
+      el("h4", { class: "copper" }, t("auto.roleBans")),
+      el("div", { class: "ar-bans" },
+        ...cur.bans.map((id, i) => el("button", { class: "ar-ban", "aria-label": champName[id] || String(id), onclick: () => openAutoChampPicker(r, "bans", i) },
+          el("img", { src: icon(id), alt: "" }))),
+        cur.bans.length < 3 ? el("button", { class: "ar-ban add", "aria-label": t("auto.banTitle"), onclick: () => openAutoChampPicker(r, "bans", null) }, svgIcon("plus", 18)) : "")));
 }
 
 function drawAuto() {
   const s = auto.s;
+  const editable = !!(auto.data.settings || {}).roles;
+  if (!s.roles) s.roles = {};
   const toggle = el("input", { type: "checkbox" });
   toggle.checked = s.enabled;
   toggle.onchange = () => changeAuto((st) => { st.enabled = toggle.checked; });
@@ -1394,44 +1460,18 @@ function drawAuto() {
   accept.checked = s.autoAccept;
   accept.onchange = () => changeAuto((st) => { st.autoAccept = accept.checked; });
 
-  const spellBy = (id) => auto.spells.find((x) => x.id === id);
-  const runeLabel = autoRuneLabel(String(s.runes));
-  const runeBtn = el("button", { class: "select-btn", "aria-label": t("auto.runeSelect", { value: runeLabel }), onclick: openAutoRunePicker },
-    el("b", {}, runeLabel), svgIcon("expand", 18));
-
   const bolt = el("span", { class: "auto-diamond", "aria-hidden": "true" }, svgIcon("bolt", 16));
   const scroll = $("#auto-body").scrollTop;
   $("#auto-body").replaceChildren(
+    editable ? "" : el("p", { class: "auto-outdated" }, t("auto.serverOutdated")),
     el("label", { class: "switch-row" + (s.enabled ? " on" : "") },
       bolt,
       el("div", {}, el("b", {}, t("auto.title")),
         el("span", { class: "muted small" }, s.enabled ? t("auto.on") : t("auto.off"))),
       el("span", { class: "switch" }, toggle, el("span"))),
-
     el("label", { class: "check" }, accept, t("auto.autoAccept")),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.picks")),
-      champSlots("picks"),
-      el("p", { class: "muted small" }, t("auto.picksHelp"))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", { class: "copper" }, t("auto.bans")),
-      champSlots("bans"),
-      el("p", { class: "muted small" }, t("auto.bansHelp"))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.spells")),
-      el("div", { class: "auto-spells" },
-        ...[0, 1].map((i) => {
-          const sp = spellBy(s.spells[i]);
-          return el("button", { class: "spell-slot", "aria-label": t(`cs.spell${i + 1}`), onclick: () => openAutoSpellPicker(i) }, ...(sp ? [img(sp.icon, sp.name)] : []));
-        }),
-        el("span", { class: "muted small" }, s.spells.length ? s.spells.map((id) => (spellBy(id) || {}).name).join(" + ") : t("auto.spellsUntouched")))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.runes")),
-      runeBtn));
+    el("p", { class: "muted small" }, t("auto.rolesHint")),
+    ...LANES.map((r) => autoRoleCard(r, editable)));
   $("#auto-body").scrollTop = scroll;
 }
 
@@ -1452,13 +1492,20 @@ function renderAutoIndicator(st) {
   const show = a.enabled && ["None", "Lobby", "Matchmaking"].includes(st.phase);
   const banner = $("#auto-banner");
   banner.hidden = !show;
-  if (show) {
-    banner.replaceChildren(t("auto.bannerOn"), a.last ? el("span", {}, `· ${autoEventText(a.last)}`) : "");
-  }
+  if (!show) return;
+  // Lobide seçtiğin rollerin ilk şampiyonları ("Orta [simge] Ahri"); rol yoksa son işlem
+  const lb = st.lobby;
+  const first = a.firstPicks || {};
+  const roles = lb && lb.showPositions ? [...new Set([lb.pos1, lb.pos2])].filter((p) => LANES.includes(p) && first[p]) : [];
+  banner.dataset.role = roles[0] || "";
+  banner.replaceChildren(el("b", {}, `⚡ ${t("tab.auto")}`),
+    ...(roles.length
+      ? roles.map((p) => el("span", { class: "ab-role" }, `· ${posShort(p)}`, el("img", { src: icon(first[p]), alt: "" }), el("b", {}, champName[first[p]] || "")))
+      : a.last ? [el("span", {}, `· ${autoEventText(a.last)}`)] : []));
 }
 
 $("#auto-btn").onclick = () => { if (!auto.open) openAuto(); };
-$("#auto-banner").onclick = openAuto;
+$("#auto-banner").onclick = (e) => openAuto(e.currentTarget.dataset.role || null);
 
 // ---------------------------------------------------------------------------
 // Arkadaşlar, davetler ve sohbet
