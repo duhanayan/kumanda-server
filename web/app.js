@@ -24,6 +24,7 @@ const queueTitle = (name, code, params) => codeText("queueName.", code, params, 
 const storage = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  remove(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
 const url = new URL(location.href);
@@ -2489,6 +2490,19 @@ $("#key-save").onclick = () => {
 // ---------------------------------------------------------------------------
 let polling = false;
 let pollTimer;
+// Bu kodla en az bir kez bağlanıldı mı? Bağlıyken bilgisayardan kesilirse (ör. başka telefon bağlandı)
+// uygulamadaki gibi kod silinir, başlangıç ekranına dönülür ve alttan bildirim çıkar.
+let connectedOnce = false;
+let kickedNotice = false;
+
+function onKicked() {
+  connectedOnce = false;
+  KEY = null;
+  storage.remove("kumanda_key");
+  needKey = true;
+  kickedNotice = true;
+  stopAccessRequest();
+}
 
 async function poll() {
   clearTimeout(pollTimer);
@@ -2498,17 +2512,27 @@ async function poll() {
     $("#key-error").textContent = KEY ? t("key.wrong") : "";
     $("#dot").classList.remove("on");
     show("v-key");
+    if (kickedNotice) {
+      kickedNotice = false;
+      toast(t("serverError.PHONE_KICKED"));
+    }
     return;
   }
   if (!polling) {
     polling = true;
     try {
       const st = await api("/api/state");
+      if (st && st.code === "PHONE_KICKED" && connectedOnce) {
+        onKicked();
+        polling = false;
+        return poll();
+      }
       if (st && (st.code === "PHONE_BUSY" || st.code === "PHONE_KICKED")) {
         $("#dot").classList.remove("on");
         showOffline(true, { kind: st.code === "PHONE_KICKED" ? "kicked" : "busy", device: st.params && st.params.device });
       } else {
         stopAccessRequest();
+        connectedOnce = true;
         render(st);
       }
     } catch (e) {
