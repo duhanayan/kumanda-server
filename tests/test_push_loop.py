@@ -52,7 +52,7 @@ class LoopTest(unittest.TestCase):
         server.lcu = FakeLCU(routes)
         server.PUSH = FakePush(push_active)
         server._auto.clear()
-        server._auto.update({**server.AUTO_DEFAULTS, **auto})
+        server._auto.update({**server.autopilot.defaults(), **auto})
         server.autopilot_tick()
         return server.lcu, server.PUSH
 

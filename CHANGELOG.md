@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Auto mode per role:** each role (Top, Jungle, Mid, Bot, Support) has its own list of up to 3 picks and 3 bans, and every pick has its own summoner spells and runes (leave alone / recommended / a saved page). In champion select the list of the assigned role is used; modes without assigned roles (ARAM, blind pick, Arena…) only auto-accept. Settings are saved as version 2 (`autopilot_save` → `settings.roles`); older settings are migrated by copying the old lists, spells and runes into every role. An old app that sends the single-list format gets `AUTOPILOT_OLD_APP`. `/api/state` → `autopilot.firstPicks` gives each role's first pick, and `/api/autopilot` rune pages include `keystone` and `secondary` icons
+- Web Auto tab: one expandable row per role with pick rows (champion → rune strip like champion select → two spells; tap any part to change it) and ban squares. The lobby strip just says "Otomatik" plus the first pick of your two lobby roles; tapping it opens that role
 - Web champion select: the rune page button also shows the secondary rune tree next to the keystone
 - Web champion select header: "you start bottom left / top right" removed; the blue/red badge is enough
 - Web champion select: rune page on the left, summoner spells on the right; the "X locked in" bar after locking was removed

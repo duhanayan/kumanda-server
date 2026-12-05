@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 import kumanda_apns as apns
+import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -1578,17 +1579,17 @@ def send_message(conv_id, body, group):
 from collections import deque
 
 AUTO_FILE = os.path.join(DATA_DIR, paths.AUTO_NAME)
-AUTO_DEFAULTS = {"enabled": False, "autoAccept": True, "picks": [], "bans": [], "spells": [], "runes": "none"}
 _auto_events = deque(maxlen=30)
-_auto_done = {"session": None, "actions": set(), "intent": False, "spells": False, "runes": None, "ready": None}
+_auto_done = {"session": None, "actions": set(), "intent": False, "loadout": None, "ready": None}
 
 
 def load_autopilot():
+    """Diskteki ayarlar (eski tek listeli sürüm de) → rol bazlı ayarlar (kumanda_autopilot)."""
     try:
         with open(AUTO_FILE) as f:
-            return {**AUTO_DEFAULTS, **json.load(f)}
+            return autopilot.load(json.load(f))
     except (OSError, ValueError):
-        return dict(AUTO_DEFAULTS)
+        return autopilot.defaults()
 
 
 _auto = load_autopilot()
@@ -1596,25 +1597,10 @@ _auto = load_autopilot()
 
 def save_autopilot(a):
     """Telefondan gelen ayarları doğrulayıp kaydeder."""
-    def ids(v, n):
-        out = []
-        for x in v or []:
-            x = int(x)
-            if x > 0 and x not in out:
-                out.append(x)
-        return out[:n]
-    new = {
-        "enabled": bool(a.get("enabled")),
-        "autoAccept": bool(a.get("autoAccept", True)),
-        "picks": ids(a.get("picks"), 3),
-        "bans": ids(a.get("bans"), 3),
-        "spells": ids(a.get("spells"), 2),
-        "runes": str(a.get("runes") or "none"),
-    }
-    if new["runes"] not in ("none", "recommended") and not new["runes"].isdigit():
-        return 400, err("AUTOPILOT_INVALID_RUNES", "Geçersiz rün seçimi")
-    if len(new["spells"]) == 1:
-        return 400, err("AUTOPILOT_NEED_TWO_SPELLS", "İki büyü seçmelisin")
+    try:
+        new = autopilot.validate(a)
+    except autopilot.InvalidSettings as e:
+        return 400, err(e.code, e.text)
     _auto.clear()
     _auto.update(new)
     with open(AUTO_FILE, "w") as f:
@@ -1637,7 +1623,12 @@ def champ_name_of(cid):
 
 
 def autopilot_state():
-    pages = [{"id": p["id"], "name": p.get("name", "")} for p in lcu.get("/lol-perks/v1/pages") or []
+    info = perk_info()
+    icon = lambda pid: (info.get(pid) or {}).get("icon", "")
+    pages = [{"id": p["id"], "name": p.get("name", ""),
+              # Şerit için: ana rün ve ikincil ağaç simgeleri (şampiyon seçimindeki rün düğmesi gibi)
+              "keystone": icon((p.get("selectedPerkIds") or [None])[0]), "secondary": icon(p.get("subStyleId"))}
+             for p in lcu.get("/lol-perks/v1/pages") or []
              if p.get("isValid", True) and not p.get("isTemporary")]
     return {"settings": dict(_auto), "events": list(_auto_events), "pages": pages}
 
@@ -1647,10 +1638,14 @@ def _auto_champ_select(s):
         return
     sid = s.get("gameId") or s.get("id")
     if _auto_done["session"] != sid:
-        _auto_done.update(session=sid, actions=set(), intent=False, spells=False, runes=None)
+        _auto_done.update(session=sid, actions=set(), intent=False, loadout=None)
     me = s.get("localPlayerCellId")
     mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
     planning = (s.get("timer") or {}).get("phase") == "PLANNING"
+    # Atanan rolün listeleri; rol atanmayan modlarda (ARAM, Normal Kör…) seçim/yasak yok
+    position = mine.get("assignedPosition")
+    picks, bans = autopilot.lists_for(_auto, position)
+    pick_ids = [p["id"] for p in picks]
 
     # Kimin neyi aldığı/yasakladığı
     taken, team_intents = set(), set()
@@ -1678,26 +1673,15 @@ def _auto_champ_select(s):
             return cid
         return None
 
-    # 1) Büyüler: seçimin başında bir kez
-    if _auto["spells"] and not _auto_done["spells"]:
-        _auto_done["spells"] = True
-        mode, _ = current_map()
-        note = apply_spells(_auto["spells"], mode)
-        if not note:
-            auto_log("Büyüler ayarlandı", "spells_set")
-        else:
-            auto_log(f"Büyüler ayarlanamadı: {note['text']}", "spells_failed",
-                     reason=note["code"], **note["params"])
-
-    # 2) Gösterme aşaması: ilk uygun şampiyonu göster
-    if planning and my_pick and _auto["picks"] and not _auto_done["intent"]:
-        cid = first_available(_auto["picks"], "pickable")
+    # 1) Gösterme aşaması: rolün ilk uygun şampiyonunu göster
+    if planning and my_pick and pick_ids and not _auto_done["intent"]:
+        cid = first_available(pick_ids, "pickable")
         _auto_done["intent"] = True
         if cid:
             lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
             auto_log(f"{champ_name_of(cid)} gösterildi", "champ_hovered", championId=cid, champion=champ_name_of(cid))
 
-    # 3) Sıra bende: yasakla veya seç
+    # 2) Sıra bende: rolün listesinden yasakla veya seç
     if not planning:
         for group in s.get("actions", []):
             for a in group:
@@ -1706,7 +1690,7 @@ def _auto_champ_select(s):
                 if a["id"] in _auto_done["actions"]:
                     continue
                 kind = a.get("type")
-                prefs = _auto["bans"] if kind == "ban" else _auto["picks"] if kind == "pick" else []
+                prefs = bans if kind == "ban" else pick_ids if kind == "pick" else []
                 if not prefs:
                     continue
                 _auto_done["actions"].add(a["id"])
@@ -1726,24 +1710,39 @@ def _auto_champ_select(s):
                     auto_log(f"{champ_name_of(cid)} {fail_text} ({st})", fail_code,
                              championId=cid, champion=champ_name_of(cid), status=st)
 
-    # 4) Şampiyon kilitlenince rünler
+    # 3) Şampiyon kilitlenince: o şampiyonun bu roldeki büyüleri ve rünleri (listede yoksa dokunulmaz)
     locked = mine.get("championId") or 0
-    if locked and _auto["runes"] != "none" and _auto_done["runes"] != locked:
-        _auto_done["runes"] = locked
-        if _auto["runes"] == "recommended":
-            st, d = apply_recommended({"index": 0, "withSpells": False})
-            if st == 409:
-                auto_log("Önerilen rünler için boş sayfa yok; telefondan bir kez sayfa seçmelisin", "runes_need_page")
-            elif 200 <= st < 300:
-                auto_log("Önerilen rünler uygulandı", "runes_applied")
-            else:
-                auto_log(f"Rünler uygulanamadı ({st})", "runes_failed", status=st)
+    if locked and _auto_done["loadout"] != locked:
+        _auto_done["loadout"] = locked
+        entry = autopilot.pick_entry(_auto, position, locked)
+        if entry:
+            _apply_loadout(entry)
+
+
+def _apply_loadout(entry):
+    if entry["spells"]:
+        mode, _ = current_map()
+        note = apply_spells(entry["spells"], mode)
+        if not note:
+            auto_log("Büyüler ayarlandı", "spells_set")
         else:
-            st, d = lcu.request("PUT", "/lol-perks/v1/currentpage", int(_auto["runes"]))
-            if 200 <= st < 300:
-                auto_log("Rün sayfası seçildi", "rune_page_set")
-            else:
-                auto_log(f"Rün sayfası seçilemedi ({st})", "rune_page_failed", status=st)
+            auto_log(f"Büyüler ayarlanamadı: {note['text']}", "spells_failed",
+                     reason=note["code"], **note["params"])
+    runes = entry["runes"]
+    if runes == "recommended":
+        st, d = apply_recommended({"index": 0, "withSpells": False})
+        if st == 409:
+            auto_log("Önerilen rünler için boş sayfa yok; telefondan bir kez sayfa seçmelisin", "runes_need_page")
+        elif 200 <= st < 300:
+            auto_log("Önerilen rünler uygulandı", "runes_applied")
+        else:
+            auto_log(f"Rünler uygulanamadı ({st})", "runes_failed", status=st)
+    elif runes != "none":
+        st, d = lcu.request("PUT", "/lol-perks/v1/currentpage", int(runes))
+        if 200 <= st < 300:
+            auto_log("Rün sayfası seçildi", "rune_page_set")
+        else:
+            auto_log(f"Rün sayfası seçilemedi ({st})", "rune_page_failed", status=st)
 
 
 # Bildirim olayları (maç bulundu, yasaklama/seçim sırası) aynı döngüde tespit edilir
@@ -2411,7 +2410,8 @@ def build_state():
 
     st = {"connected": True, "phase": phase or "None", "webVersion": web_version(),
           "locale": client_locale(),
-          "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None}}
+          "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None,
+                        "firstPicks": autopilot.first_picks(_auto)}}
 
     me = lcu.get("/lol-summoner/v1/current-summoner") or {}
     st["summoner"] = {

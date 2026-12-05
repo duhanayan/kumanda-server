@@ -162,7 +162,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
 | `/api/recent-players` | Recently played with (for invites): `[{summonerId, name, tag, championId, icon, time}]`. `icon` is the profile icon (`0` if not found). |
 | `/api/bots` | Bots that can be added in a custom game `[{id, difficulties}]`. |
-| `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
+| `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages: [{id, name, keystone, secondary}]}` (`keystone` / `secondary`: rune icons). |
 | `/icon/<championId>` | Champion icon (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | The client's game images (spells, runes, profile icons, skins). Only this prefix is accepted. |
 
@@ -189,7 +189,8 @@ batch request for recent players.
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
                                        "fromIcon",                         // inviter's profile icon (0 if unknown)
                                        "queue", "queueNameCode", "queueNameParams"}]},
-  "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
+  "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null,
+                "firstPicks": {"MIDDLE": 103, ...}},   // each role's first pick (lobby strip)
 
   "lobby": {                         // in Lobby/Matchmaking/ReadyCheck
     "queueId": 420, "queueName": "Ranked Solo/Duo", "isCustom": false,
@@ -293,7 +294,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Custom game |
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
-| `autopilot_save` | `settings`: `{enabled, autoAccept, picks[≤3], bans[≤3], spells[0|2], runes}` | |
+| `autopilot_save` | `settings`: `{enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. In champion select the assigned role's lists are used; modes without roles only auto-accept. Spells and runes are applied for the locked champion's entry. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP` | |
 | `play_again` | — | |
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
@@ -338,6 +339,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `MESSAGE_TOO_LONG` | Message is too long | `max` |
 | `AUTOPILOT_INVALID_RUNES` | Invalid rune selection | |
 | `AUTOPILOT_NEED_TWO_SPELLS` | You must pick two spells | |
+| `AUTOPILOT_OLD_APP` | Settings came from an older app; update the app | |
 | `PUSH_INVALID_REGISTRATION` | Invalid notification registration | `field` |
 | `PUSH_BAD_IDS` | Key ID and Team ID must be 10 characters (uppercase letters and digits) (desktop) | |
 | `PUSH_BAD_KEY_FILE` | Invalid key file (.p8 expected) (desktop) | |
