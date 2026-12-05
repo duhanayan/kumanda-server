@@ -598,4 +598,5 @@ I18N.register("vi_VN", {
   "gamePhase.WaitingForStats": "Đang chờ thống kê",
   "gamePhase.PreEndOfGame": "Kết thúc trận",
   "gamePhase.EndOfGame": "Trận đã kết thúc",
+  "profile.legal": "Kumanda không được Riot Games chứng thực và không phản ánh quan điểm hay ý kiến của Riot Games hoặc bất kỳ ai tham gia chính thức vào việc sản xuất hay quản lý các tài sản của Riot Games. Riot Games và mọi tài sản liên quan là nhãn hiệu hoặc nhãn hiệu đã đăng ký của Riot Games, Inc.",
 });

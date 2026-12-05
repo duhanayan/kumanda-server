@@ -598,4 +598,5 @@ I18N.register("id_ID", {
   "gamePhase.WaitingForStats": "Menunggu statistik",
   "gamePhase.PreEndOfGame": "Akhir game",
   "gamePhase.EndOfGame": "Game selesai",
+  "profile.legal": "Kumanda tidak didukung oleh Riot Games dan tidak mencerminkan pandangan atau pendapat Riot Games maupun siapa pun yang secara resmi terlibat dalam memproduksi atau mengelola properti Riot Games. Riot Games dan semua properti terkait adalah merek dagang atau merek dagang terdaftar milik Riot Games, Inc.",
 });

@@ -598,4 +598,5 @@ I18N.register("ro_RO", {
   "gamePhase.WaitingForStats": "Se așteaptă statisticile",
   "gamePhase.PreEndOfGame": "Sfârșitul meciului",
   "gamePhase.EndOfGame": "Meci încheiat",
+  "profile.legal": "Kumanda nu este susținut de Riot Games și nu reflectă opiniile Riot Games sau ale oricărei persoane implicate oficial în producerea ori administrarea proprietăților Riot Games. Riot Games și toate proprietățile asociate sunt mărci comerciale sau mărci înregistrate ale Riot Games, Inc.",
 });

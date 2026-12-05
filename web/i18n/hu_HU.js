@@ -598,4 +598,5 @@ I18N.register("hu_HU", {
   "gamePhase.WaitingForStats": "Statisztikákra várva",
   "gamePhase.PreEndOfGame": "Meccs vége",
   "gamePhase.EndOfGame": "Meccs befejeződött",
+  "profile.legal": "A Kumandát a Riot Games nem támogatja, és nem tükrözi a Riot Games vagy a Riot Games tulajdonainak előállításában vagy kezelésében hivatalosan részt vevő személyek nézeteit vagy véleményét. A Riot Games és minden kapcsolódó tulajdon a Riot Games, Inc. védjegye vagy bejegyzett védjegye.",
 });

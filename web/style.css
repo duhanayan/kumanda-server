@@ -544,6 +544,7 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .psec { display: flex; flex-direction: column; gap: 6px; }
 .psec .label { color: #B49A66; margin: 0; }
 .psec-box { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); }
+.legal-note { margin: 4px 0 0; font-size: 11px; line-height: 1.45; color: var(--muted-2); }
 .prow { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px; width: 100%; background: none; border: 0; text-align: start; font-size: 14px; color: var(--text); }
 .prow + .prow { border-top: 1px solid var(--line); }
 .prow b { flex: 1; min-width: 0; font-weight: 400; font-size: 13px; color: var(--text-2); text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

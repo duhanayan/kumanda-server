@@ -598,4 +598,5 @@ I18N.register("pl_PL", {
   "gamePhase.WaitingForStats": "Oczekiwanie na statystyki",
   "gamePhase.PreEndOfGame": "Koniec gry",
   "gamePhase.EndOfGame": "Gra zakończona",
+  "profile.legal": "Kumanda nie jest wspierana przez Riot Games i nie odzwierciedla poglądów ani opinii Riot Games ani nikogo oficjalnie zaangażowanego w tworzenie lub zarządzanie własnościami Riot Games. Riot Games i wszystkie powiązane własności są znakami towarowymi lub zastrzeżonymi znakami towarowymi Riot Games, Inc.",
 });
