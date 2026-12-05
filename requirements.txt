@@ -7,3 +7,6 @@ segno>=1.6
 # ve TLS hazır; HTTP/2'yi h2 ile elle sürmekten daha az ve daha güvenli kod.
 httpx[http2]>=0.27
 cryptography>=42
+# Windows tepsi simgesi (macOS'te menü çubuğu simgesi pywebview'in getirdiği PyObjC ile yapılıyor)
+pystray>=0.19; sys_platform == "win32"
+pillow>=10.0; sys_platform == "win32"

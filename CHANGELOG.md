@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## Yayınlanmamış
+
+- Masaüstü: pencere kapatılınca (Windows'ta küçültülünce de) Kumanda kapanmıyor, tepside (macOS'te menü çubuğunda) çalışmaya devam ediyor; oturumdaki ilk gizlemede bunu söyleyen bir bildirim çıkıyor. Simgeye tıklamak pencereyi geri getirir; menüde "Kumanda'yı aç", "Bilgisayar açılınca başlat" ve "Çıkış" var (macOS'te ⌘Q da tamamen kapatır, Dock simgesine tıklamak pencereyi açar)
+- Masaüstü: Kumanda bilgisayar açılınca arka planda (penceresiz) başlıyor; ilk açılışta açık, menüden kapatılabilir ve seçim saklanır. Windows'ta `HKCU\…\Run`, macOS'te `~/Library/LaunchAgents/com.kumanda.server.plist`; yalnız paketlenmiş uygulamada. Yeni `--background` bayrağı
+- Masaüstü: Kumanda ikinci kez açılamıyor; açılmaya çalışılınca çalışan pencere öne geliyor ("Kumanda zaten çalışıyor olabilir" penceresi yerine)
+
 ## 1.3.0 — 2026-12-05
 
 - **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar

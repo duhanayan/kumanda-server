@@ -20,3 +20,5 @@ build/
 dist/
 *.tmp
 crash.log
+desktop.json
+desktop-instance.json
