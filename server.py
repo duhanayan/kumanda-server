@@ -2655,9 +2655,33 @@ def start_discovery():
     return _advertiser
 
 
+def hello_summoner():
+    """İstemcide oturum açmış oyuncunun Riot ID'si ve profil simgesi; istemci kapalıysa None.
+
+    Eşleşmeden önce telefonda "hangi bilgisayar kimin" diye gösterilir. Aynı ağdaki herkes görebilir:
+    yalnız istemcinin arkadaş listesinde zaten herkese açık olan ad ve simge verilir.
+    """
+    try:
+        me = lcu.get("/lol-summoner/v1/current-summoner", timeout=2) or {}
+    except LCUOffline:
+        return None
+    name = me.get("gameName") or me.get("displayName") or ""
+    if not name:
+        return None
+    return {"name": name, "tag": me.get("tagLine") or "", "icon": me.get("profileIconId") or 0}
+
+
 def hello():
-    """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu ve adını öğrenir. Sır içermez."""
-    return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True}
+    """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu, bilgisayarın adını ve (istemci açıksa)
+    oturumdaki oyuncuyu öğrenir. Erişim kodu içermez."""
+    return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True,
+            "summoner": hello_summoner()}
+
+
+def hello_icon():
+    """Oturumdaki oyuncunun profil simgesi (yalnız o; başka görsele kodsuz erişim yok)."""
+    s = hello_summoner()
+    return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
 
 
 def pair_request_create(body, ip):
@@ -2782,6 +2806,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/hello":
             return self._send(200, hello())
+        if u.path == "/api/hello/icon":
+            data = hello_icon()
+            if data is None:
+                return self._send(404, err("ASSET_NOT_FOUND", "Görsel yok"))
+            return self._send(200, data, "image/jpeg", "max-age=300")
         if u.path == "/api/pair-request":
             rid = qs.get("id", [""])[0]
             return self._send(200, PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY))
