@@ -2689,7 +2689,17 @@ def desktop_info():
         "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(),
         "pairRequests": PAIR_REQUESTS.pending(),
+        "pushUi": push_ui_visible(),
     }
+
+
+def push_ui_visible():
+    """Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü yalnız geliştiriciye gösterilir.
+
+    Normal kullanıcının Apple geliştirici anahtarı yoktur; bölüm onun için anlamsız. Anahtar zaten
+    kurulduysa ya da KUMANDA_DEV=1 ile açıldıysa görünür.
+    """
+    return PUSH.config.is_set() or os.environ.get("KUMANDA_DEV") == "1"
 
 
 # ---------------------------------------------------------------------------

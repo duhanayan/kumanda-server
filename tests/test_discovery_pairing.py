@@ -100,6 +100,17 @@ class EndpointsTest(unittest.TestCase):
         except HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
+    def test_push_ui_hidden_for_regular_users(self):
+        from unittest import mock
+
+        with mock.patch.object(server.PUSH.config, "is_set", return_value=False), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("KUMANDA_DEV", None)
+            self.assertFalse(server.push_ui_visible())
+            os.environ["KUMANDA_DEV"] = "1"
+            self.assertTrue(server.push_ui_visible())
+        with mock.patch.object(server.PUSH.config, "is_set", return_value=True):
+            self.assertTrue(server.push_ui_visible())
+
     def test_hello_has_no_secret(self):
         status, body = self.call("GET", "/api/hello")
         self.assertEqual(status, 200)

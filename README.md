@@ -62,7 +62,9 @@ Sözleşme: [`docs/API.md` → QR ile eşleştirme](docs/API.md#qr-ile-eşleşti
 Maç bulununca, yasaklama ve seçim sırası gelince telefon kilitliyken de bildirim için sunucu Apple Push
 (APNs) kullanır; ücretli Apple Developer hesabında bir **APNs anahtarı** gerekir (App Store Connect →
 Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; `AuthKey_<KEYID>.p8`
-dosyası bir kez indirilebilir). Pencerede **Bildirimler** bölümünü açıp .p8 dosyasını seçin, Key ID ve
+dosyası bir kez indirilebilir). Bu bölüm geliştiriciler içindir ve pencerede varsayılan olarak gizlidir:
+uygulamayı `KUMANDA_DEV=1` ortam değişkeniyle açın (anahtar kaydedildikten sonra kendiliğinden görünür).
+Pencerede **Bildirimler** bölümünü açıp .p8 dosyasını seçin, Key ID ve
 Team ID'yi yazıp **Kaydet**'e basın; iPhone'da uygulama bildirim izni alınca kendini kaydeder, sonra
 **Test bildirimi gönder** ile deneyin. Penceresiz sunucuda:
 

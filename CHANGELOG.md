@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü normal kullanıcıdan gizlendi: yalnız anahtar zaten kuruluysa ya da `KUMANDA_DEV=1` ile açılınca görünür (`/api/desktop/info` → `pushUi`)
 - Sıra cezaları: sıra yasağı (dodge/leaver; kalan süre, kimin cezası), düşük öncelikli sıra (arama başlamadan bekleme), dereceli kısıtlaması (önce oynanacak normal oyun sayısı), bilgisayarda onay bekleyen ceza uyarısı ve hesap askıya alma, ana sayfada ve lobide bakır renkli bir uyarıda gösterilir; sıra yasağı sürerken "Sıraya gir" kapalı. Sunucu `penalty` alanını gönderir (yalnız ceza varken). Uyarılar telefondan onaylanmaz. Web: `?demo=penalty`
 - Yerel ağda kendiliğinden bulunma: sunucu kendini Bonjour ile (`_kumanda._tcp`) duyurur, telefon uygulaması bilgisayarı QR okutmadan bulur. Bağlanmak isteyen telefonun adı ve 4 haneli kod bilgisayar penceresinde çıkar; "İzin ver" denmeden erişim kodu verilmez (`/api/hello`, `/api/pair-request`, `/api/desktop/pair-decide`). Yeni bağımlılık: `zeroconf`. Eşleşmeden önce telefonda bilgisayarın yanında istemcide oturum açmış oyuncunun adı ve profil simgesi görünür (`/api/hello` → `summoner`, `/api/hello/icon`)
 - Riot yasal notu (README, web arayüzünde Profil → altta, 22 dil), `docs/PRIVACY.md` gizlilik politikası (İngilizce + Türkçe) ve Riot Developer Portal başvuru metinleri (`docs/RIOT_APPLICATION.md`); README'ye "Kumanda ne yapar, ne yapmaz" bölümü
