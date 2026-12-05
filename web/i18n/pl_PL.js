@@ -63,7 +63,6 @@ I18N.register("pl_PL", {
   "profile.licenses": "Licencje",
 
   "home.eyebrow": "Graj",
-  "home.title": "Wybierz tryb gry",
   "home.backToLobby": "Wróć do poczekalni",
   "home.loadingModes": "Wczytywanie trybów…",
   "home.modesLoadFailed": "Nie udało się wczytać trybów.",

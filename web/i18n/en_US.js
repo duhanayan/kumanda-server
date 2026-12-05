@@ -63,7 +63,6 @@ I18N.register("en_US", {
   "profile.licenses": "Licenses",
 
   "home.eyebrow": "Play",
-  "home.title": "Choose a game mode",
   "home.backToLobby": "Back to lobby",
   "home.loadingModes": "Loading modes…",
   "home.modesLoadFailed": "Couldn't load game modes.",

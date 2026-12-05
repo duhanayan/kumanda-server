@@ -63,7 +63,6 @@ I18N.register("ja_JP", {
   "profile.licenses": "ライセンス",
 
   "home.eyebrow": "プレイ",
-  "home.title": "ゲームモードを選択",
   "home.backToLobby": "ロビーに戻る",
   "home.loadingModes": "モードを読み込み中…",
   "home.modesLoadFailed": "ゲームモードを読み込めませんでした。",

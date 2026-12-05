@@ -63,7 +63,6 @@ I18N.register("el_GR", {
   "profile.licenses": "Άδειες χρήσης",
 
   "home.eyebrow": "Παιχνίδι",
-  "home.title": "Διάλεξε λειτουργία",
   "home.backToLobby": "Πίσω στο λόμπι",
   "home.loadingModes": "Φόρτωση λειτουργιών…",
   "home.modesLoadFailed": "Οι λειτουργίες δεν φόρτωσαν.",

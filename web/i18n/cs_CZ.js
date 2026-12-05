@@ -63,7 +63,6 @@ I18N.register("cs_CZ", {
   "profile.licenses": "Licence",
 
   "home.eyebrow": "Hrát",
-  "home.title": "Vyber herní režim",
   "home.backToLobby": "Zpět do lobby",
   "home.loadingModes": "Načítání režimů…",
   "home.modesLoadFailed": "Režimy se nepodařilo načíst.",
