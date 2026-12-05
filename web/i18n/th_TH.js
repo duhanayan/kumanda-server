@@ -607,4 +607,13 @@ I18N.register("th_TH", {
   "gamePhase.PreEndOfGame": "จบเกม",
   "gamePhase.EndOfGame": "เกมจบแล้ว",
   "profile.legal": "Kumanda ไม่ได้รับการรับรองจาก Riot Games และไม่ได้สะท้อนมุมมองหรือความคิดเห็นของ Riot Games หรือผู้ใดที่มีส่วนเกี่ยวข้องอย่างเป็นทางการในการผลิตหรือจัดการทรัพย์สินของ Riot Games โดย Riot Games และทรัพย์สินที่เกี่ยวข้องทั้งหมดเป็นเครื่องหมายการค้าหรือเครื่องหมายการค้าจดทะเบียนของ Riot Games, Inc.",
+  "penalty.daysHours": "{days} วัน {hours} ชม.",
+  "penalty.banPermanent": "บัญชีของคุณถูกระงับถาวร",
+  "penalty.ban": "บัญชีของคุณถูกระงับ: เหลือ {time}",
+  "penalty.lockoutMine": "คุณติดบทลงโทษคิว: เข้าคิวได้อีกครั้งใน {time}",
+  "penalty.lockoutOther": "{name} ติดบทลงโทษคิว: เข้าคิวได้อีกครั้งใน {time}",
+  "penalty.lowPriorityMine": "คิวลำดับความสำคัญต่ำ: เริ่มค้นหาใน {time}",
+  "penalty.lowPriorityOther": "มีผู้เล่นคิวลำดับความสำคัญต่ำในล็อบบี้ ({names}): เริ่มค้นหาใน {time}",
+  "penalty.ranked": {"one": "ข้อจำกัดแรงก์: เล่นเกมปกติ {n} เกมก่อน", "other": "ข้อจำกัดแรงก์: เล่นเกมปกติ {n} เกมก่อน"},
+  "penalty.warning": "มีคำเตือนบทลงโทษที่ต้องยืนยันบนคอมพิวเตอร์",
 });

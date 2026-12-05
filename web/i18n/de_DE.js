@@ -607,4 +607,13 @@ I18N.register("de_DE", {
   "gamePhase.PreEndOfGame": "Spielende",
   "gamePhase.EndOfGame": "Spiel beendet",
   "profile.legal": "Kumanda wird nicht von Riot Games unterstützt und gibt nicht die Ansichten oder Meinungen von Riot Games oder von Personen wieder, die offiziell an der Produktion oder Verwaltung von Riot-Games-Eigentum beteiligt sind. Riot Games und alle damit verbundenen Inhalte sind Marken oder eingetragene Marken von Riot Games, Inc.",
+  "penalty.daysHours": "{days} T {hours} Std",
+  "penalty.banPermanent": "Dein Konto ist dauerhaft gesperrt.",
+  "penalty.ban": "Dein Konto ist gesperrt: noch {time}.",
+  "penalty.lockoutMine": "Du hast eine Warteschlangensperre: wieder möglich in {time}.",
+  "penalty.lockoutOther": "{name} hat eine Warteschlangensperre: wieder möglich in {time}.",
+  "penalty.lowPriorityMine": "Warteschlange mit niedriger Priorität: Suche startet in {time}.",
+  "penalty.lowPriorityOther": "In deiner Lobby ist ein Spieler mit niedriger Priorität ({names}): Suche startet in {time}.",
+  "penalty.ranked": {"one": "Ranglisten-Sperre: spiele zuerst {n} normales Spiel.", "other": "Ranglisten-Sperre: spiele zuerst {n} normale Spiele."},
+  "penalty.warning": "Am Computer wartet eine Strafwarnung auf deine Bestätigung.",
 });

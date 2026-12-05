@@ -51,7 +51,7 @@
         <div><p class="eyebrow" data-i18n="home.eyebrow">Oyna</p><h1 data-i18n="home.title">Oyun modu seç</h1></div>
         <button id="btn-back-lobby" class="outline-btn" hidden><span class="chev-back" aria-hidden="true"></span><span data-i18n="home.backToLobby">Lobiye dön</span></button>
       </header>
-      <div class="page-body"><div id="queues" class="groups"><p class="muted" data-i18n="home.loadingModes">Modlar yükleniyor…</p></div></div>
+      <div class="page-body"><div id="home-penalty" class="penalty-banner" role="status" hidden></div><div id="queues" class="groups"><p class="muted" data-i18n="home.loadingModes">Modlar yükleniyor…</p></div></div>
     </section>
 
     <!-- Lobi -->
@@ -61,6 +61,7 @@
         <button id="btn-change-mode" class="outline-btn" data-i18n="lobby.changeMode">Modu değiştir</button>
       </header>
       <div class="lobby-body">
+        <div id="lobby-penalty" class="penalty-banner" role="status" hidden></div>
         <div class="block">
           <span id="lobby-count" class="label" data-i18n="lobby.team">Takım</span>
           <div id="lobby-members"></div>

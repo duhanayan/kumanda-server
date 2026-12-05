@@ -2277,6 +2277,52 @@ def not_ready_restriction(lb, phase):
     return [{"code": "PlayersNotReady", "puuids": waiting, "args": {}}] if waiting else []
 
 
+# İstemcinin leaver-buster uyarıları: bilgisayarda bir pencerede onaylanmaları gerekir (bazıları "kabul ediyorum"
+# yazdırır). Telefondan onaylatmıyoruz; yalnız "bilgisayarda bekleyen bir uyarı var" diye gösteriyoruz.
+LEAVER_WARNINGS = ("TaintedWarning", "PunishmentIncurred", "PunishedGamesRemaining", "PreLockoutWarning",
+                   "OnLockoutWarning", "RankedRestrictedGames")
+
+
+def penalty_state(members=None):
+    """Sıra cezaları: sıra yasağı (dodge/leaver), düşük öncelikli sıra, dereceli kısıtlaması, bekleyen uyarılar,
+    hesap yasağı. Hiçbiri yoksa None.
+
+    Kaynaklar: /lol-lobby/v2/lobby/matchmaking/search-state (errors + lowPriorityData; sıraya girmeye çalışınca dolar),
+    /lol-leaver-buster/v1/notifications, /lol-leaver-buster/v1/ranked-restriction, /lol-player-behavior/v1/ban.
+    """
+    out = {}
+    me = lcu.get("/lol-summoner/v1/current-summoner") or {}
+    my_sid = me.get("summonerId")
+    names = {m.get("summonerId"): m.get("name") for m in members or [] if m.get("summonerId")}
+
+    def who(sid):
+        return {"mine": bool(sid) and sid == my_sid, "name": "" if sid == my_sid else (names.get(sid) or "")}
+
+    ss = lcu.get("/lol-lobby/v2/lobby/matchmaking/search-state") or {}
+    errors = [e for e in ss.get("errors") or [] if (e.get("penaltyTimeRemaining") or 0) > 0]
+    if errors:
+        e = max(errors, key=lambda e: e.get("penaltyTimeRemaining") or 0)
+        out["queueLockout"] = {"seconds": int(round(e["penaltyTimeRemaining"])), "reason": e.get("errorType") or "",
+                               **who(e.get("penalizedSummonerId"))}
+    lp = ss.get("lowPriorityData") or {}
+    if (lp.get("penaltyTimeRemaining") or 0) > 0:
+        ids = lp.get("penalizedSummonerIds") or []
+        out["lowPriority"] = {"seconds": int(round(lp["penaltyTimeRemaining"])),
+                              "total": int(round(lp.get("penaltyTime") or 0)), "reason": lp.get("reason") or "",
+                              "mine": my_sid in ids, "names": [names[i] for i in ids if i in names and i != my_sid]}
+    rr = lcu.get("/lol-leaver-buster/v1/ranked-restriction") or {}
+    if (rr.get("punishedGamesRemaining") or 0) > 0:
+        out["rankedRestriction"] = {"games": int(rr["punishedGamesRemaining"])}
+    notes = [n for n in lcu.get("/lol-leaver-buster/v1/notifications") or [] if n.get("type") in LEAVER_WARNINGS]
+    if notes:
+        out["warnings"] = [{"type": n.get("type"), "games": n.get("punishedGamesRemaining") or 0} for n in notes]
+    ban = lcu.get("/lol-player-behavior/v1/ban") or {}
+    if ban.get("isPermaBan") or (ban.get("timeUntilBanExpires") or 0) > 0:
+        out["ban"] = {"permanent": bool(ban.get("isPermaBan")),
+                      "seconds": int((ban.get("timeUntilBanExpires") or 0) / 1000), "reason": ban.get("reason") or ""}
+    return out or None
+
+
 def lobby_members(lb, gc, is_custom):
     """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
     me = (lb.get("localMember") or {}).get("puuid")
@@ -2295,6 +2341,7 @@ def lobby_members(lb, gc, is_custom):
             "champion": champ,
             "team": team,
             "puuid": m.get("puuid") or "",
+            "summonerId": m.get("summonerId") or 0,
             "botUuid": m.get("botUuid") or m.get("botId") or "",
             "internalName": m.get("summonerInternalName") or "",
             "difficulty": m.get("botDifficulty") if bot else "",
@@ -2367,6 +2414,11 @@ def build_state():
             "timeInQueue": int(sr.get("timeInQueue") or 0),
             "estimate": int(sr.get("estimatedQueueTime") or 0),
         }
+
+    if phase in ("None", "Lobby", "Matchmaking"):
+        pen = penalty_state((st.get("lobby") or {}).get("members"))
+        if pen:
+            st["penalty"] = pen
 
     if phase == "ReadyCheck":
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}

@@ -607,4 +607,13 @@ I18N.register("hu_HU", {
   "gamePhase.PreEndOfGame": "Meccs vége",
   "gamePhase.EndOfGame": "Meccs befejeződött",
   "profile.legal": "A Kumandát a Riot Games nem támogatja, és nem tükrözi a Riot Games vagy a Riot Games tulajdonainak előállításában vagy kezelésében hivatalosan részt vevő személyek nézeteit vagy véleményét. A Riot Games és minden kapcsolódó tulajdon a Riot Games, Inc. védjegye vagy bejegyzett védjegye.",
+  "penalty.daysHours": "{days} n {hours} ó",
+  "penalty.banPermanent": "A fiókod véglegesen fel van függesztve.",
+  "penalty.ban": "A fiókod fel van függesztve: még {time}.",
+  "penalty.lockoutMine": "Sorbanállási büntetésed van: {time} múlva állhatsz sorba.",
+  "penalty.lockoutOther": "{name} sorbanállási büntetést kapott: {time} múlva állhattok sorba.",
+  "penalty.lowPriorityMine": "Alacsony prioritású sor: a keresés {time} múlva indul.",
+  "penalty.lowPriorityOther": "A váróban alacsony prioritású játékos van ({names}): a keresés {time} múlva indul.",
+  "penalty.ranked": {"one": "Rangsorolt korlátozás: előbb játssz {n} normál meccset.", "other": "Rangsorolt korlátozás: előbb játssz {n} normál meccset."},
+  "penalty.warning": "A számítógépen egy büntetési figyelmeztetés vár jóváhagyásra.",
 });

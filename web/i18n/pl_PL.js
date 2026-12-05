@@ -607,4 +607,13 @@ I18N.register("pl_PL", {
   "gamePhase.PreEndOfGame": "Koniec gry",
   "gamePhase.EndOfGame": "Gra zakończona",
   "profile.legal": "Kumanda nie jest wspierana przez Riot Games i nie odzwierciedla poglądów ani opinii Riot Games ani nikogo oficjalnie zaangażowanego w tworzenie lub zarządzanie własnościami Riot Games. Riot Games i wszystkie powiązane własności są znakami towarowymi lub zastrzeżonymi znakami towarowymi Riot Games, Inc.",
+  "penalty.daysHours": "{days} d {hours} godz.",
+  "penalty.banPermanent": "Twoje konto zostało zawieszone na stałe.",
+  "penalty.ban": "Twoje konto jest zawieszone: zostało {time}.",
+  "penalty.lockoutMine": "Masz karę kolejki: dołączysz ponownie za {time}.",
+  "penalty.lockoutOther": "{name} ma karę kolejki: dołączycie za {time}.",
+  "penalty.lowPriorityMine": "Kolejka o niskim priorytecie: wyszukiwanie zacznie się za {time}.",
+  "penalty.lowPriorityOther": "W poczekalni jest gracz z niskim priorytetem ({names}): wyszukiwanie za {time}.",
+  "penalty.ranked": {"one": "Ograniczenie rankingowe: najpierw zagraj {n} grę normalną.", "other": "Ograniczenie rankingowe: najpierw zagraj {n} gier normalnych."},
+  "penalty.warning": "Na komputerze czeka ostrzeżenie o karze do potwierdzenia.",
 });

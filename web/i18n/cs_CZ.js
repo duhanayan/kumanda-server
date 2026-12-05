@@ -607,4 +607,13 @@ I18N.register("cs_CZ", {
   "gamePhase.PreEndOfGame": "Konec hry",
   "gamePhase.EndOfGame": "Hra skončila",
   "profile.legal": "Kumanda není podporována společností Riot Games a nevyjadřuje názory ani stanoviska Riot Games ani nikoho, kdo se oficiálně podílí na tvorbě nebo správě vlastnictví Riot Games. Riot Games a veškerá související vlastnictví jsou ochranné známky nebo registrované ochranné známky společnosti Riot Games, Inc.",
+  "penalty.daysHours": "{days} d {hours} h",
+  "penalty.banPermanent": "Tvůj účet je trvale pozastaven.",
+  "penalty.ban": "Tvůj účet je pozastaven: zbývá {time}.",
+  "penalty.lockoutMine": "Máš trest fronty: znovu za {time}.",
+  "penalty.lockoutOther": "{name} má trest fronty: znovu za {time}.",
+  "penalty.lowPriorityMine": "Fronta s nízkou prioritou: hledání začne za {time}.",
+  "penalty.lowPriorityOther": "V lobby je hráč s nízkou prioritou ({names}): hledání začne za {time}.",
+  "penalty.ranked": {"one": "Omezení hodnocených her: nejdřív odehraj {n} normální hru.", "other": "Omezení hodnocených her: nejdřív odehraj {n} normálních her."},
+  "penalty.warning": "Na počítači čeká varování o trestu k potvrzení.",
 });

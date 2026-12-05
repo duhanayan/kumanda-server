@@ -607,4 +607,13 @@ I18N.register("zh_TW", {
   "gamePhase.PreEndOfGame": "對戰結束中",
   "gamePhase.EndOfGame": "對戰已結束",
   "profile.legal": "Kumanda 未獲 Riot Games 認可，亦不代表 Riot Games 或任何正式參與製作或管理 Riot Games 資產之人員的觀點或意見。Riot Games 及所有相關資產均為 Riot Games, Inc. 的商標或註冊商標。",
+  "penalty.daysHours": "{days}天{hours}小時",
+  "penalty.banPermanent": "你的帳號已被永久停權。",
+  "penalty.ban": "你的帳號已被停權：剩餘 {time}。",
+  "penalty.lockoutMine": "你有排隊懲罰：{time} 後可再次排隊。",
+  "penalty.lockoutOther": "{name} 有排隊懲罰：{time} 後可再次排隊。",
+  "penalty.lowPriorityMine": "低優先佇列：{time} 後開始配對。",
+  "penalty.lowPriorityOther": "房間中有低優先玩家（{names}）：{time} 後開始配對。",
+  "penalty.ranked": {"one": "積分限制：需先進行 {n} 場一般對戰。", "other": "積分限制：需先進行 {n} 場一般對戰。"},
+  "penalty.warning": "電腦上有一則需要確認的懲罰警告。",
 });

@@ -607,4 +607,13 @@ I18N.register("ko_KR", {
   "gamePhase.PreEndOfGame": "게임 종료 처리",
   "gamePhase.EndOfGame": "게임 종료",
   "profile.legal": "Kumanda는 Riot Games의 보증을 받지 않았으며 Riot Games 또는 Riot Games 자산의 제작·관리에 공식적으로 관여하는 누구의 견해나 의견도 반영하지 않습니다. Riot Games 및 모든 관련 자산은 Riot Games, Inc.의 상표 또는 등록 상표입니다.",
+  "penalty.daysHours": "{days}일 {hours}시간",
+  "penalty.banPermanent": "계정이 영구 정지되었습니다.",
+  "penalty.ban": "계정이 정지되었습니다: {time} 남음.",
+  "penalty.lockoutMine": "대기열 페널티가 있습니다: {time} 후 대기열에 들어갈 수 있습니다.",
+  "penalty.lockoutOther": "{name}에게 대기열 페널티가 있습니다: {time} 후 대기열에 들어갈 수 있습니다.",
+  "penalty.lowPriorityMine": "낮은 우선순위 대기열: {time} 후 검색이 시작됩니다.",
+  "penalty.lowPriorityOther": "로비에 낮은 우선순위 플레이어가 있습니다({names}): {time} 후 검색이 시작됩니다.",
+  "penalty.ranked": {"one": "랭크 제한: 먼저 일반 게임 {n}판을 플레이하세요.", "other": "랭크 제한: 먼저 일반 게임 {n}판을 플레이하세요."},
+  "penalty.warning": "컴퓨터에서 확인해야 할 페널티 경고가 있습니다.",
 });

@@ -206,6 +206,13 @@ toplu istek kullanır.
     }]
   },
   "search": {"timeInQueue": 83, "estimate": 140},          // Matchmaking
+  "penalty": {                       // None/Lobby/Matchmaking; yalnız ceza varken
+    "queueLockout": {"seconds": 272, "reason": "QUEUE_DODGER", "mine": false, "name": "Arkadaş"},  // sıra yasağı
+    "lowPriority": {"seconds": 241, "total": 300, "reason": "LEAVER_BUSTED", "mine": true, "names": []},
+    "rankedRestriction": {"games": 2},           // dereceliden önce oynanacak normal oyun
+    "warnings": [{"type": "PunishmentIncurred", "games": 5}],  // bilgisayarda onay bekleyen uyarılar
+    "ban": {"permanent": false, "seconds": 86400, "reason": "…"}
+  },
   "readyCheck": {"response": "None"|"Accepted"|"Declined", "timer": 3},  // ReadyCheck (12 sn)
 
   "champSelect": {                   // ChampSelect
