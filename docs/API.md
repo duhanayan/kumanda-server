@@ -436,7 +436,9 @@ Davet: `fromCode: "unknown_friend"` → ad bulunamadı ("Bir arkadaşın").
 Sunucu kendini Bonjour/mDNS ile `_kumanda._tcp.local.` olarak duyurur (TXT: `v=1`, `name`, `ver`; erişim kodu duyurulmaz).
 Aşağıdaki uçlar **kod istemez**:
 
-- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true}`: adresin Kumanda olduğunu doğrulamak için.
+- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "summoner": {"name", "tag", "icon"} | null}`:
+  adresin Kumanda olduğunu ve istemcide kimin oturum açtığını (eşleşmeden önce göstermek için) öğrenir; istemci kapalıysa `summoner: null`.
+- `GET /api/hello/icon` → oturumdaki oyuncunun profil simgesi (JPEG); yoksa 404. Başka görsele kodsuz erişim yok.
 - `POST /api/pair-request` `{"device": "Duhan'ın iPhone'u"}` → `201 {"id", "code", "name", "ttl"}`. Bilgisayar penceresinde cihaz adı ve
   4 haneli `code` ile "İzin ver / Reddet" sorulur. Aynı anda en fazla 4 bekleyen istek (`429 PAIR_BUSY`); aynı IP'nin eski isteği düşer.
 - `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; `approved` iken bir kez `"key"` döner

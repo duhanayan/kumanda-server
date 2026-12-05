@@ -106,6 +106,23 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(body["app"], "kumanda")
         self.assertNotIn(server.ACCESS_KEY, json.dumps(body))
 
+    def test_hello_summoner_and_icon(self):
+        from unittest import mock
+
+        class FakeLCU:
+            def get(self, path, timeout=5):
+                return {"gameName": "Duhan", "tagLine": "EUW", "profileIconId": 29}
+
+            def request(self, method, path, body=None, raw=False, timeout=5):
+                return (200, b"JPEG") if path.endswith("/profile-icons/29.jpg") else (404, b"")
+
+        with mock.patch.object(server, "lcu", FakeLCU()):
+            server._cache["icons"].clear()
+            self.assertEqual(self.call("GET", "/api/hello")[1]["summoner"], {"name": "Duhan", "tag": "EUW", "icon": 29})
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/hello/icon", timeout=5) as r:
+                self.assertEqual(r.read(), b"JPEG")
+        server._cache["icons"].clear()
+
     def test_full_flow_needs_desktop_approval(self):
         status, body = self.call("POST", "/api/pair-request", {"device": "Test iPhone"})
         self.assertEqual(status, 201)
