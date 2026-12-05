@@ -17,6 +17,7 @@ import hmac
 import json
 import os
 import plistlib
+import posixpath
 import secrets
 import socket
 import sys
@@ -134,7 +135,8 @@ def windows_run_command(exe):
 
 
 def mac_agent_path(home):
-    return os.path.join(home, "Library", "LaunchAgents", MAC_AGENT_LABEL + ".plist")
+    # macOS-only path: always POSIX separators, even when computed (or tested) on Windows.
+    return posixpath.join(home, "Library", "LaunchAgents", MAC_AGENT_LABEL + ".plist")
 
 
 def mac_agent_plist(exe):
