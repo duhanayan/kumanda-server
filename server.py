@@ -2839,6 +2839,10 @@ def hello_icon():
     return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
 
 
+# Masaüstü uygulaması bağlar: yeni eşleşme isteğinde pencereyi (tepsideyse) açıp öne getirir.
+on_pair_request = None
+
+
 def pair_request_create(body, ip, authed=False):
     """[authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon yer değiştirmek istiyor): kodsuz onay."""
     created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
@@ -2846,6 +2850,11 @@ def pair_request_create(body, ip, authed=False):
         return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
     rid, code = created
     print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor" + (f" (kod {code})" if code else " (eşleşmiş telefon)"))
+    if on_pair_request is not None:
+        try:
+            on_pair_request()
+        except Exception:  # noqa: BLE001 - pencere gösterilemese de istek geçerli; masaüstü sorgusu gösterir
+            pass
     return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL, "takeover": authed}
 
 
@@ -2866,6 +2875,24 @@ CONTENT_TYPES = {
 }
 
 
+ERROR_LOG_MAX = 256 * 1024
+
+
+def log_handler_error(method, path):
+    """Uçtaki beklenmeyen hatayı DATA_DIR/error.log'a ekler (büyüyünce baştan başlar). Sorgu dizesi
+    (erişim kodu) yazılmaz."""
+    import traceback
+    detail = traceback.format_exc()
+    print(f"  hata: {method} {path}\n{detail}", file=sys.stderr)
+    try:
+        log = os.path.join(DATA_DIR, "error.log")
+        mode = "w" if os.path.exists(log) and os.path.getsize(log) > ERROR_LOG_MAX else "a"
+        with open(log, mode, encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {server_version()} ({sys.platform}) {method} {path}\n{detail}\n")
+    except OSError:
+        pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Terminali her istekle doldurmayalım.
@@ -2873,6 +2900,7 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json", cache="no-store"):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
+        self._responded = True
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -2880,7 +2908,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass  # Telefon isteği yarıda bıraktı (ör. sayfa değişti); sorun değil.
 
     def _authed(self, qs):
@@ -2913,10 +2941,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json_body(self, max_len=64 * 1024):
         """JSON gövde (dict). Bozuk veya çok büyükse ValueError."""
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > max_len:
+        raw = getattr(self, "_raw_body", b"")
+        if len(raw) > max_len:
             raise ValueError("body too large")
-        body = json.loads(self.rfile.read(length) or b"{}")
+        body = json.loads(raw or b"{}")
         if not isinstance(body, dict):
             raise ValueError("body must be an object")
         return body
@@ -2970,7 +2998,36 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PUSH.desktop_status())
         return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
+    MAX_BODY = 64 * 1024
+
     def do_GET(self):
+        self._responded = False
+        self._guarded(self._do_get)
+
+    def do_POST(self):
+        self._responded = False
+        # Gövdeyi baştan oku: yanıt gövde okunmadan gönderilip bağlantı kapanırsa Windows bağlantıyı
+        # sıfırlar (RST) ve telefon yanıtı (ör. 409, 401) değil "sunucuya ulaşılamadı" görür.
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > self.MAX_BODY:
+            self.close_connection = True
+            return self._send(413, err("BAD_REQUEST", "Hatalı istek"))
+        self._raw_body = self.rfile.read(length) if length > 0 else b""
+        self._guarded(self._do_post)
+
+    def _guarded(self, handler):
+        """Uç işlenirken beklenmeyen hata: bağlantıyı yanıtsız koparmak yerine 500 gönder ve
+        ayrıntıyı veri klasöründeki error.log'a yaz (pencereli Windows paketinde konsol yok)."""
+        try:
+            handler()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except Exception:  # noqa: BLE001
+            log_handler_error(self.command, urlparse(self.path).path)
+            if not getattr(self, "_responded", False):
+                self._send(500, {"ok": False, "status": 500, "code": "INTERNAL"})
+
+    def _do_get(self):
         u = urlparse(self.path)
         qs = parse_qs(u.query)
 
@@ -3070,7 +3127,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = CONTENT_TYPES.get(os.path.splitext(path)[1], "application/octet-stream")
         return self._send(200, data, ctype)
 
-    def do_POST(self):
+    def _do_post(self):
         u = urlparse(self.path)
         if u.path.startswith("/api/desktop/"):
             return self._desktop("POST", u.path)
@@ -3094,8 +3151,7 @@ class Handler(BaseHTTPRequestHandler):
             fn = push_register if u.path == "/api/push/register" else push_unregister
             return self._send(*fn(body))
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw_body or b"{}")
             status, data = do_action(body)
         except LCUOffline:
             return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"})

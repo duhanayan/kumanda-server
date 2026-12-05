@@ -354,11 +354,14 @@ def setup_tray(window, data_dir, background):
             else:
                 backend.install(controller)
             on_show = controller.show
+        # Telefondan eşleşme isteği gelince onay penceresi görünsün (tepsideyse aç, öne getir).
+        sys.modules["server"].on_pair_request = on_show
         instance = kumanda_tray.InstanceServer(data_dir, on_show)
         instance.start()
         return instance
     except Exception:  # noqa: BLE001
         write_crash_log()
+        sys.modules["server"].on_pair_request = window.show
         if background:
             window.show()  # simge yoksa gizli pencereye ulaşılamaz
         return None

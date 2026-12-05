@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Play page: game modes are shown as a two-column card grid with an icon per mode (same as the app); single "Play" title
+- **Fix (Windows):** an action could succeed but the phone still showed "Couldn't reach the server". Request bodies are now always read before replying (Windows reset the connection when a reply was sent first), and an unexpected error in an endpoint returns `500 INTERNAL` instead of dropping the connection. Details go to `error.log` in the data folder (no access key in it)
+- Web: when the computer disconnects this phone (for example another phone was approved), the page goes back to the start screen with a "Disconnected from the computer" notice instead of staying on the old screen
+- Desktop: a new pairing request opens the window and brings it to the front, even when Kumanda is minimized to the tray / menu bar
+
 ## 1.4.0 — 2026-12-05
 
 - Web: the language picker matches the phone app — "Phone language", "Client language" (follows the League client's
