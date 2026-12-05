@@ -448,6 +448,7 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .an-bans img { width: 20px; height: 20px; border: 1px solid var(--edge); }
 .pcard { display: flex; flex-direction: column; gap: 3px; padding: 6px; border-bottom: 1px solid #1C1E22; }
 .pcard.me { background: var(--panel-hi); box-shadow: inset 3px 0 0 var(--gold); }
+.skel { display: inline-block; width: 92px; height: 9px; vertical-align: middle; background: var(--line-2); animation: pulse 1.4s ease-in-out infinite; }
 .pc-top { display: flex; align-items: center; gap: 8px; }
 .pc-pi { display: inline-block; width: 16px; height: 16px; border-radius: 50%; overflow: hidden; vertical-align: -3px; margin-inline-end: 5px; border: 1px solid #6A5A36; }
 .pc-pi img { width: 100%; height: 100%; display: block; }
