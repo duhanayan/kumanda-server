@@ -230,8 +230,6 @@ I18N.register("pl_PL", {
 
   "side.blue": "NIEBIESCY",
   "side.red": "CZERWONI",
-  "side.blueHint": "zaczynasz w lewym dolnym rogu",
-  "side.redHint": "zaczynasz w prawym górnym rogu",
   "side.blueTitle": "Niebieska strona zaczyna w lewym dolnym rogu mapy",
   "side.redTitle": "Czerwona strona zaczyna w prawym górnym rogu mapy",
 

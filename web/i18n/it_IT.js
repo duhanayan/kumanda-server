@@ -230,8 +230,6 @@ I18N.register("it_IT", {
 
   "side.blue": "BLU",
   "side.red": "ROSSO",
-  "side.blueHint": "parti in basso a sinistra",
-  "side.redHint": "parti in alto a destra",
   "side.blueTitle": "Il lato blu parte dall'angolo in basso a sinistra della mappa",
   "side.redTitle": "Il lato rosso parte dall'angolo in alto a destra della mappa",
 

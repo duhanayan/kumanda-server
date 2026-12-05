@@ -849,7 +849,7 @@ function renderChampSelect(cs) {
     sideEl.title = t(`side.${side}Title`);
   }
   $("#cs-mode").textContent = queueTitle(cs.queueName, cs.queueNameCode, cs.queueNameParams) || t("cs.champSelect");
-  $("#cs-phase").textContent = [csPhaseText(cs), t(`side.${side}Hint`)].filter(Boolean).join(" · ");
+  $("#cs-phase").textContent = csPhaseText(cs); // mavi/kırmızı rozeti yeterli, "sol alttan başlarsın" yok
   $("#cs-quit").hidden = !cs.canQuit;
   // Yasak sırası bende: vurgular altından kırmızıya döner (başlık çizgisi, süre, seçim, Yasakla düğmesi)
   const a0 = cs.myAction;

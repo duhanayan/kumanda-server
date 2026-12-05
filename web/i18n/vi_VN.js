@@ -230,8 +230,6 @@ I18N.register("vi_VN", {
 
   "side.blue": "XANH",
   "side.red": "ĐỎ",
-  "side.blueHint": "bạn bắt đầu ở góc dưới bên trái",
-  "side.redHint": "bạn bắt đầu ở góc trên bên phải",
   "side.blueTitle": "Phe Xanh bắt đầu ở góc dưới bên trái bản đồ",
   "side.redTitle": "Phe Đỏ bắt đầu ở góc trên bên phải bản đồ",
 

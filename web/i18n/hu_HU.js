@@ -230,8 +230,6 @@ I18N.register("hu_HU", {
 
   "side.blue": "KÉK",
   "side.red": "PIROS",
-  "side.blueHint": "bal alulról indulsz",
-  "side.redHint": "jobb felülről indulsz",
   "side.blueTitle": "A kék oldal a térkép bal alsó sarkából indul",
   "side.redTitle": "A piros oldal a térkép jobb felső sarkából indul",
 

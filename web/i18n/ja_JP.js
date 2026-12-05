@@ -230,8 +230,6 @@ I18N.register("ja_JP", {
 
   "side.blue": "ブルー",
   "side.red": "レッド",
-  "side.blueHint": "左下からスタート",
-  "side.redHint": "右上からスタート",
   "side.blueTitle": "ブルーサイドはマップの左下からスタートします",
   "side.redTitle": "レッドサイドはマップの右上からスタートします",
 

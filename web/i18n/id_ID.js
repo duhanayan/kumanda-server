@@ -230,8 +230,6 @@ I18N.register("id_ID", {
 
   "side.blue": "BIRU",
   "side.red": "MERAH",
-  "side.blueHint": "kamu mulai di kiri bawah",
-  "side.redHint": "kamu mulai di kanan atas",
   "side.blueTitle": "Sisi biru mulai di pojok kiri bawah peta",
   "side.redTitle": "Sisi merah mulai di pojok kanan atas peta",
 
