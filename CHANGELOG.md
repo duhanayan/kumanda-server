@@ -2,6 +2,8 @@
 
 ## Yayınlanmamış
 
+- **Düzeltme:** Türkçe Windows'ta Kumanda açılırken "Kumanda başlatılamadı" diye çöküyordu (konsol cp1254 kodlamasında açılış bilgisi yazılamıyordu, `UnicodeEncodeError`). Çıktı her durumda UTF-8'e çevriliyor; açılış bilgisi yazılamasa bile uygulama açılıyor
+- Masaüstü penceresi yüksekliğini içeriğe göre ayarlıyor: boşluk ya da kesik kalmıyor, "Tarayıcıdan bağlan" / "Elle bağlanma" açılınca büyüyor, kapanınca küçülüyor (ekrana sığmazsa sayfa kayar)
 - Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü normal kullanıcıdan gizlendi: yalnız anahtar zaten kuruluysa ya da `KUMANDA_DEV=1` ile açılınca görünür (`/api/desktop/info` → `pushUi`)
 - Sıra cezaları: sıra yasağı (dodge/leaver; kalan süre, kimin cezası), düşük öncelikli sıra (arama başlamadan bekleme), dereceli kısıtlaması (önce oynanacak normal oyun sayısı), bilgisayarda onay bekleyen ceza uyarısı ve hesap askıya alma, ana sayfada ve lobide bakır renkli bir uyarıda gösterilir; sıra yasağı sürerken "Sıraya gir" kapalı. Sunucu `penalty` alanını gönderir (yalnız ceza varken). Uyarılar telefondan onaylanmaz. Web: `?demo=penalty`
 - Yerel ağda kendiliğinden bulunma: sunucu kendini Bonjour ile (`_kumanda._tcp`) duyurur, telefon uygulaması bilgisayarı QR okutmadan bulur. Bağlanmak isteyen telefonun adı ve 4 haneli kod bilgisayar penceresinde çıkar; "İzin ver" denmeden erişim kodu verilmez (`/api/hello`, `/api/pair-request`, `/api/desktop/pair-decide`). Yeni bağımlılık: `zeroconf`. Eşleşmeden önce telefonda bilgisayarın yanında istemcide oturum açmış oyuncunun adı ve profil simgesi görünür (`/api/hello` → `summoner`, `/api/hello/icon`)

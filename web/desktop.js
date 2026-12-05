@@ -362,6 +362,36 @@
     pushLoop();
   }
 
+  // Masaüstü penceresi içeriğe göre boyutlanır (pywebview); tarayıcıda hiçbir şey yapmaz.
+  let fitQueued = false;
+  let lastFit = 0;
+  function fitWindow() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+      fitQueued = false;
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || !api.fit) return;
+      // Doğal yükseklik: gövdenin "en az ekran boyu" kuralı geçici olarak kaldırılıp ölçülür.
+      const body = document.body;
+      body.style.minHeight = "0";
+      const content = Math.ceil(body.getBoundingClientRect().height);
+      body.style.minHeight = "";
+      if (Math.abs(content - lastFit) < 2 && Math.abs(content - window.innerHeight) < 2) return;
+      lastFit = content;
+      api.fit(content, window.innerHeight);
+    });
+  }
+  window.addEventListener("pywebviewready", fitWindow);
+  window.addEventListener("resize", fitWindow);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitWindow);
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const el of document.querySelectorAll(".desk-head, .desk-main > *")) ro.observe(el);
+    });
+  }
+  document.addEventListener("toggle", fitWindow, true);
+
   I18N.ready.then(() => {
     I18N.apply();
     buildLangPicker();
@@ -381,5 +411,6 @@
       try { localStorage.setItem("kumanda.webOpen", web.open ? "1" : "0"); } catch (e) { /* depolama yok */ }
     });
     poll();
+    fitWindow();
   });
 })();

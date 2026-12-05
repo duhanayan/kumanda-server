@@ -47,6 +47,51 @@ Port {port} is already in use: Kumanda may already be running.</p></div></body>"
 
 
 WINDOW_SIZE = (900, 660)
+WINDOW_MIN_HEIGHT = 420
+SCREEN_MARGIN = 80  # görev çubuğu / menü çubuğu payı
+
+
+def fitted_height(outer, content, inner, screen_height=None):
+    """Pencerenin içeriği tam sığdıracak dış yüksekliği (başlık çubuğu dahil).
+
+    [outer] şimdiki dış yükseklik, [inner] sayfanın gördüğü yükseklik, [content] sayfanın doğal
+    yüksekliği. Ekrana sığmazsa ekran boyu kadar olur (sayfa kayar). Değişmesi gerekmiyorsa `None`.
+    """
+    if outer <= 0 or content <= 0 or inner <= 0:
+        return None
+    height = outer + (content - inner)
+    if screen_height:
+        height = min(height, screen_height - SCREEN_MARGIN)
+    height = max(int(round(height)), WINDOW_MIN_HEIGHT)
+    return None if abs(height - outer) < 2 else height
+
+
+class WindowApi:
+    """Sayfanın çağırdığı yerel işlevler (`window.pywebview.api`)."""
+
+    def __init__(self):
+        self._window = None
+
+    def attach(self, window):
+        self._window = window
+
+    def fit(self, content, inner):
+        """Pencere yüksekliğini sayfanın doğal yüksekliğine göre ayarlar (üst kenar yerinde kalır)."""
+        window = self._window
+        if window is None:
+            return False
+        try:
+            import webview
+            from webview.window import FixPoint
+
+            screens = webview.screens
+            screen_height = screens[0].height if screens else None
+            height = fitted_height(window.height, float(content), float(inner), screen_height)
+            if height is not None:
+                window.resize(window.width, height, FixPoint.NORTH | FixPoint.WEST)
+            return True
+        except Exception:  # noqa: BLE001 - boyut ayarı yapılamazsa pencere eski boyutunda kalır
+            return False
 SELF_TEST_PORT = 8796  # öz denetim kullanıcının 8765 portuna dokunmaz
 
 
@@ -247,13 +292,17 @@ def main(argv=None):
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
     server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
-    if sys.stdout:  # pencereli pakette stdout yok
-        server.print_banner(qr=False)
+    if sys.stdout:  # pencereli pakette stdout genelde yok
+        try:
+            server.print_banner(qr=False)
+        except Exception:  # noqa: BLE001 - bilgi çıktısı; yazılamaması uygulamayı durdurmamalı
+            pass
 
     if webview is None:
         run_in_browser(args.port, window_error)
         return shutdown(httpd)
 
+    api = WindowApi()
     window = webview.create_window(
         APP_NAME,
         f"http://127.0.0.1:{args.port}/desktop.html",
@@ -264,7 +313,9 @@ def main(argv=None):
         hidden=args.background,
         background_color="#0B1220",
         text_select=True,
+        js_api=api,
     )
+    api.attach(window)
     window.events.shown += lambda: lock_window(window)
     instance = setup_tray(window, server.DATA_DIR, args.background)
     # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
