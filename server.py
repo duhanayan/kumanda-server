@@ -800,16 +800,28 @@ def apply_spells(ids, mode):
 # ---------------------------------------------------------------------------
 # Maç öncesi analiz: oyun başlayınca 10 oyuncuyu arka planda inceler.
 # ---------------------------------------------------------------------------
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 
 TIERS = ["IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"]
 DIVISIONS = {"IV": 0, "III": 1, "II": 2, "I": 3}
-_analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0}
+_analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0, "teams": None, "slots": None}
 _analysis_lock = threading.Lock()
+
+# Her istek için üst sınır: istemci bazen Riot sunucusunu beklerken takılıyor; tek bir yavaş istek
+# bütün analizi kilitlemesin, o oyuncunun eksik bilgisi "yok" olarak kalsın.
+ANALYSIS_TIMEOUT = 8
+# Oyuncunun ham verisi (lig, son maçlar, ustalık) bu süre hatırlanır: kendin, premade arkadaşın ve
+# şampiyon seçiminde önceden çekilen takım arkadaşların oyun başında beklemez.
+PLAYER_TTL = 10 * 60
+_player_raw = {}       # puuid -> (zaman, ham veri)
+_player_inflight = {}  # puuid -> Future (aynı oyuncu iki kez çekilmesin)
+_raw_lock = threading.Lock()
+# 10 aynı anda istemciyi zorluyor; ön analiz ve maç analizi aynı havuzu paylaşır.
+_analysis_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="analysis")
 
 
 def rank_info(puuid):
-    rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=25) or {}
+    rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=ANALYSIS_TIMEOUT) or {}
     queues = {q.get("queueType"): q for q in rs.get("queues", [])}
     for qt, label, code in (("RANKED_SOLO_5x5", "Tek/Çift", "solo"), ("RANKED_FLEX_SR", "Esnek", "flex")):
         q = queues.get(qt) or {}
@@ -834,15 +846,17 @@ def score_to_rank(score):
 
 
 def recent_games(puuid, count=20):
-    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç)."""
+    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç); alınamazsa None."""
     # İstemci aynı anda çok sorguda bazen cevap vermiyor: bir kez daha dene
     mh = None
     for attempt in range(2):
-        mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}", timeout=25)
+        mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}",
+                     timeout=ANALYSIS_TIMEOUT)
         if mh:
             break
         time.sleep(1)
-    mh = mh or {}
+    if not mh:
+        return None
     out = []
     for gm in (mh.get("games") or {}).get("games") or []:
         if gm.get("gameType") != "MATCHED_GAME" or gm.get("gameMode") in ("PRACTICETOOL", "TUTORIAL"):
@@ -858,49 +872,88 @@ def recent_games(puuid, count=20):
     return out[:count]
 
 
-def analyze_player(p):
-    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+def _fetch_raw(puuid):
+    """Oyuncunun şampiyondan bağımsız ham verisi. `complete`: her parça alındı (yalnız o zaman önbelleğe girer)."""
+    summ = summoner_by_puuid(puuid, timeout=ANALYSIS_TIMEOUT) or {}
+    rank = rank_info(puuid)
+    games = recent_games(puuid)
+    mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
+    return {"summoner": summ, "rank": rank, "games": games or [], "mastery": mastery or [],
+            "complete": games is not None and mastery is not None}
+
+
+def _load_raw(puuid):
+    try:
+        raw = _fetch_raw(puuid)
+    except LCUOffline:
+        raw = None
+    with _raw_lock:
+        _player_inflight.pop(puuid, None)
+        if raw and raw["complete"]:
+            _player_raw[puuid] = (time.time(), raw)
+    return raw
+
+
+def player_raw(puuid):
+    """Oyuncunun ham verisi için Future: önbellekteyse hazır, çekiliyorsa aynısı, yoksa havuza atılır."""
+    with _raw_lock:
+        hit = _player_raw.get(puuid)
+        if hit and time.time() - hit[0] < PLAYER_TTL:
+            f = Future()
+            f.set_result(hit[1])
+            return f
+        f = _player_inflight.get(puuid)
+        if f is None:
+            f = _analysis_pool.submit(_load_raw, puuid)
+            _player_inflight[puuid] = f
+        return f
+
+
+def build_player(p, raw):
+    """Ham veriden bu maçtaki şampiyona göre lig, form, şampiyon performansı, ustalık ve etiketler."""
     res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
     res.setdefault("icon", 0)
-    puuid = p.get("puuid")
-    if not puuid or p.get("bot"):
+    if not raw or not p.get("puuid") or p.get("bot"):
         return res
-    try:
-        if not res.get("name") or not res.get("icon"):
-            # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
-            s = summoner_by_puuid(puuid, timeout=10) or {}
-            if not res.get("name"):
-                res["name"] = s.get("name", "")
-                res["tag"] = s.get("tag") or res.get("tag", "")
-            res["icon"] = res.get("icon") or s.get("icon") or 0
-        res["rank"] = rank_info(puuid)
-        games = recent_games(puuid)
-        if games:
-            wins = sum(g["win"] for g in games)
-            streak = 0
-            for g in games:
-                if g["win"] == games[0]["win"]:
-                    streak += 1
-                else:
-                    break
-            res["form"] = {"games": len(games), "wins": wins, "streak": streak if games[0]["win"] else -streak,
-                           "last": [g["win"] for g in games[:10]]}
-        cg = [g for g in games if g["championId"] == p.get("championId")]
-        if cg:
-            k, d, a = (sum(g[x] for g in cg) for x in "kda")
-            res["champ"] = {"games": len(cg), "wins": sum(g["win"] for g in cg),
-                            "kda": round((k + a) / max(d, 1), 2), "avg": [round(k / len(cg), 1), round(d / len(cg), 1), round(a / len(cg), 1)]}
-        mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=25) or []
-        top = sorted(mastery, key=lambda m: m.get("championPoints", 0), reverse=True)
-        m = next((x for x in mastery if x.get("championId") == p.get("championId")), None)
-        if m:
-            res["mastery"] = {"level": m.get("championLevel", 0), "points": m.get("championPoints", 0),
-                              "lastPlay": m.get("lastPlayTime", 0),
-                              "rank": next((i + 1 for i, x in enumerate(top) if x.get("championId") == p.get("championId")), None)}
-        res["tags"] = player_tags(res, games)
-    except LCUOffline:
-        pass
+    s = raw["summoner"]
+    if not res.get("name"):
+        # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
+        res["name"] = s.get("name", "")
+        res["tag"] = s.get("tag") or res.get("tag", "")
+    res["icon"] = res.get("icon") or s.get("icon") or 0
+    res["rank"] = raw["rank"]
+    games = raw["games"]
+    if games:
+        wins = sum(g["win"] for g in games)
+        streak = 0
+        for g in games:
+            if g["win"] == games[0]["win"]:
+                streak += 1
+            else:
+                break
+        res["form"] = {"games": len(games), "wins": wins, "streak": streak if games[0]["win"] else -streak,
+                       "last": [g["win"] for g in games[:10]]}
+    cg = [g for g in games if g["championId"] == p.get("championId")]
+    if cg:
+        k, d, a = (sum(g[x] for g in cg) for x in "kda")
+        res["champ"] = {"games": len(cg), "wins": sum(g["win"] for g in cg),
+                        "kda": round((k + a) / max(d, 1), 2), "avg": [round(k / len(cg), 1), round(d / len(cg), 1), round(a / len(cg), 1)]}
+    mastery = raw["mastery"]
+    top = sorted(mastery, key=lambda m: m.get("championPoints", 0), reverse=True)
+    m = next((x for x in mastery if x.get("championId") == p.get("championId")), None)
+    if m:
+        res["mastery"] = {"level": m.get("championLevel", 0), "points": m.get("championPoints", 0),
+                          "lastPlay": m.get("lastPlayTime", 0),
+                          "rank": next((i + 1 for i, x in enumerate(top) if x.get("championId") == p.get("championId")), None)}
+    res["tags"] = player_tags(res, games)
     return res
+
+
+def analyze_player(p):
+    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+    if not p.get("puuid") or p.get("bot"):
+        return build_player(p, None)
+    return build_player(p, player_raw(p["puuid"]).result())
 
 
 def player_tags(r, games):
@@ -963,9 +1016,47 @@ def live_game_players():
                 "isMe": p.get("puuid") == me,
             })
         teams.append(players)
+    _add_missing_players(teams, sel, me)
     if teams and teams[1] and any(p["isMe"] for p in teams[1]):
         teams.reverse()  # kendi takımımız hep önce
     return gd.get("gameId"), teams
+
+
+def _add_missing_players(teams, sel, me):
+    """İstemci bazen bir oyuncuyu takım listesinden atlıyor (ör. 5'e 4) ama şampiyon seçimleri listesinde
+    o oyuncu var: eksikleri oradan tamamlar. Takımı oyun içi veriden (şampiyon adıyla) bulunur; o veri
+    henüz yoksa (yükleme ekranı) eksik kalan tek takıma eklenir."""
+    if len(teams) != 2:
+        return
+    known = {p["puuid"] for t in teams for p in t if p.get("puuid")}
+    missing = [s for key, s in sel.items() if s.get("puuid") and s["puuid"] not in known]
+    if not missing:
+        return
+    live = live_client_players() or []
+    names = {c["id"]: c["name"] for c in champions()} if live else {}
+    my_team_no = next((i for i, t in enumerate(teams) if any(p["puuid"] == me for p in t)), None)
+    my_side = None
+    for lp in live:
+        if my_team_no is not None and any(names.get(p["championId"]) == lp.get("championName") for p in teams[my_team_no]):
+            my_side = lp.get("team")
+            break
+    for s in missing:
+        cid = s.get("championId") or 0
+        target = None
+        lp = next((x for x in live if names.get(cid) and x.get("championName") == names.get(cid)), None)
+        if lp and my_side and my_team_no is not None:
+            target = my_team_no if lp.get("team") == my_side else 1 - my_team_no
+        else:
+            short = [i for i, t in enumerate(teams) if len(t) < 5]
+            if len(short) == 1:
+                target = short[0]
+        if target is None:
+            continue
+        teams[target].append({
+            "puuid": s["puuid"], "bot": False, "name": "", "tag": "", "icon": 0,
+            "championId": cid, "position": "",
+            "spells": [s.get("spell1Id") or 0, s.get("spell2Id") or 0], "isMe": s["puuid"] == me,
+        })
 
 
 def match_players(game_id):
@@ -990,16 +1081,39 @@ def match_players(game_id):
 
 
 def _run_analysis(key, teams):
+    """Oyuncular hazır oldukça yuvalarına yazılır (telefon satırları sırayla doldurur); hepsi bitince
+    takım ortalamaları hesaplanır."""
     flat = [p for t in teams for p in t]
-    with ThreadPoolExecutor(max_workers=5) as pool:  # 10 aynı anda istemciyi zorluyor
-        futures = [pool.submit(analyze_player, p) for p in flat]
-        results = []
-        for f in futures:
-            results.append(f.result())
-            with _analysis_lock:
-                if _analysis["key"] == key:
-                    _analysis["done"] += 1
-    it = iter(results)
+    pending = {}
+    for i, p in enumerate(flat):
+        if p.get("puuid") and not p.get("bot"):
+            pending[player_raw(p["puuid"])] = i  # önbellekteki ve önceden çekilenler hemen hazır
+        else:
+            _fill_slot(key, i, build_player(p, None))
+    by_future = {}
+    for f, i in pending.items():
+        by_future.setdefault(f, []).append(i)
+    retry = []
+    for f in as_completed(by_future):
+        raw = f.result()
+        for i in by_future[f]:
+            _fill_slot(key, i, build_player(flat[i], raw))
+        if raw and not raw["complete"]:
+            retry.append(by_future[f])
+    # Zaman aşımına uğrayanlar (eksik kalan oyuncular) herkes bittikten sonra bir kez daha denenir;
+    # o sırada kartları eksik bilgiyle görünür, yanıt gelirse tamamlanır.
+    for idxs in retry:
+        with _analysis_lock:
+            if _analysis["key"] != key:
+                return
+        raw = player_raw(flat[idxs[0]]["puuid"]).result()
+        if raw and (raw["games"] or raw["mastery"] or raw["rank"]):
+            for i in idxs:
+                _fill_slot(key, i, build_player(flat[i], raw), replace=True)
+    with _analysis_lock:
+        if _analysis["key"] != key:
+            return
+        it = iter(_analysis["slots"])
     out = []
     for t in teams:
         players = [next(it) for _ in t]
@@ -1009,6 +1123,32 @@ def _run_analysis(key, teams):
     with _analysis_lock:
         if _analysis["key"] == key:
             _analysis.update(status="ready", data={"teams": out})
+
+
+def _fill_slot(key, i, player, replace=False):
+    with _analysis_lock:
+        if _analysis["key"] != key:
+            return
+        if _analysis["slots"][i] is None:
+            _analysis["done"] += 1
+        elif not replace:
+            return
+        _analysis["slots"][i] = player
+
+
+def _partial_data():
+    """Analiz sürerken: biten oyuncular dolu, bekleyenler yalnız temel bilgiyle ve `pending: true`.
+    (Kilit altında çağrılır.)"""
+    slots = iter(_analysis["slots"])
+    teams = []
+    for t in _analysis["teams"]:
+        players = []
+        for p in t:
+            done = next(slots)
+            players.append(done if done is not None else
+                           {**p, "pending": True, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []})
+        teams.append({"players": players, "avgRank": None, "ranked": 0})
+    return {"teams": teams}
 
 
 _live = {"key": None, "players": None}
@@ -1092,13 +1232,59 @@ def analysis_state(test_game=None):
         return {"status": "nodata"}
     with _analysis_lock:
         if _analysis["key"] != key:
-            _analysis.update(key=key, status="loading", data=None, done=0,
-                             total=sum(len(t) for t in teams))
+            total = sum(len(t) for t in teams)
+            _analysis.update(key=key, status="loading", data=None, done=0, total=total,
+                             teams=teams, slots=[None] * total)
             threading.Thread(target=_run_analysis, args=(key, teams), daemon=True).start()
         res = {k: _analysis[k] for k in ("status", "data", "done", "total")}
+        if res["status"] == "loading":
+            res["data"] = _partial_data()
     if res["status"] == "ready" and res["data"]:
         res["data"] = enrich_analysis(res["data"], key)
     return res
+
+
+_last_api_use = 0.0       # telefon/web en son ne zaman durum sordu
+_analysis_auto = {"phase": None}
+ANALYSIS_IDLE_WINDOW = 15 * 60
+
+
+def note_api_use():
+    global _last_api_use
+    _last_api_use = time.time()
+
+
+def analysis_tick():
+    """Arka planda: şampiyon seçiminde takım arkadaşlarını önceden çeker, oyun başlar başlamaz analizi
+    başlatır (telefonun oyun ekranını açmasını beklemeden). Kumanda kullanılmıyorsa istemciyi yormaz."""
+    if time.time() - _last_api_use > ANALYSIS_IDLE_WINDOW and not PUSH.active():
+        return
+    phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2)
+    if phase == "ChampSelect":
+        _analysis_auto["phase"] = phase
+        s = lcu.get("/lol-champ-select/v1/session") or {}
+        # Yalnız kendi takımım: rakip kimlikleri seçimde gizli (Riot kuralı), onlar oyun başında gelir.
+        for p in s.get("myTeam") or []:
+            if p.get("puuid"):
+                player_raw(p["puuid"])
+    elif phase in ("GameStart", "InProgress", "Reconnect"):
+        if _analysis_auto["phase"] != "game":
+            if analysis_state().get("status") in ("loading", "ready"):
+                _analysis_auto["phase"] = "game"
+    else:
+        _analysis_auto["phase"] = phase
+
+
+def analysis_loop():
+    while True:
+        time.sleep(2)
+        try:
+            analysis_tick()
+        except LCUOffline:
+            pass
+        except Exception as e:  # arka plan analizi sunucuyu asla düşürmesin
+            print(f"analiz döngüsü: {e}", flush=True)
+            time.sleep(5)
 
 
 # ---------------------------------------------------------------------------
@@ -1219,6 +1405,22 @@ def translate_notice(text):
     return parse_notice(text)[0]
 
 
+def mark_read(conv_id):
+    """Telefonda açılan sohbeti istemcide okundu yapar.
+
+    İstemcide okundu işaretinin tek yolu sohbeti etkin (açık) yapmak; unreadMessageCount'u PUT etmek
+    işe yaramıyor. Sonra PC'de açık sohbet neyse ona dönülür, yoksa etkinlik bırakılır.
+    """
+    before = (lcu.get("/lol-chat/v1/conversations/active") or {}).get("id")
+    if before == conv_id:
+        return
+    lcu.request("PUT", "/lol-chat/v1/conversations/active", {"id": conv_id})
+    if before:
+        lcu.request("PUT", "/lol-chat/v1/conversations/active", {"id": before})
+    else:
+        lcu.request("DELETE", "/lol-chat/v1/conversations/active")
+
+
 def messages_state(conv_id):
     me = my_chat_id()
     flist = friends_state()
@@ -1226,6 +1428,8 @@ def messages_state(conv_id):
     known = friend_icons(flist)
     msgs = lcu.get(f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages") or []
     conv = next((c for c in lcu.get("/lol-chat/v1/conversations") or [] if c.get("id") == conv_id), {})
+    if conv.get("unreadMessageCount"):
+        mark_read(conv_id)
     group = conv.get("type", "chat") != "chat"
     out = []
     for m in msgs[-100:]:
@@ -1613,6 +1817,13 @@ def time_left(timer):
     return max(0, int(left / 1000))
 
 
+def time_total(timer):
+    """Aşamanın toplam saniyesi (süre çubuğunun tam boyu); süresizse 0."""
+    if timer.get("isInfinite"):
+        return 0
+    return max(0, int((timer.get("totalTimeInPhase") or 0) / 1000))
+
+
 DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 _last_snapshot = None
 
@@ -1662,6 +1873,110 @@ def fallback_allowed(kind, taken):
     return [i for i in ids if i not in taken]
 
 
+
+def visible_name(p):
+    """Şampiyon seçiminde takım arkadaşının adı — istemci gösteriyorsa.
+
+    Dereceli maçlarda Riot adları gizleyebilir: `nameVisibilityType` "HIDDEN" ise ad gönderilmez ve
+    gösterilmez (Riot kuralı; gizli adı başka yoldan bulmaya çalışmıyoruz). "VISIBLE" (normal/özel oyun)
+    ve "UNHIDDEN" (dereceli maçta adı açık oyuncu: kendin, birlikte sıraya girdiklerin…) gösterilir."""
+    if (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN":
+        return ""
+    return p.get("gameName") or ""
+
+
+def is_bot(p):
+    """Şampiyon seçimindeki oyuncu bir bot mu?
+
+    Kayıtlı gerçek oturumlarda (özel oyun, kuyruk 3100) botlar `isHumanoid: true`, `summonerId: 0`,
+    boş `gameName` ve `nameVisibilityType: "VISIBLE"` ile geliyor; insan oyuncularda `isHumanoid` false.
+    Adı gizli (HIDDEN) oyuncular hakkında tahmin yürütmeyiz: istemci açıkça bot demedikçe "bot" sayılmaz."""
+    if p.get("isHumanoid") is True:
+        return True
+    hidden = (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN"
+    return not hidden and not p.get("summonerId") and not p.get("gameName")
+
+
+# Rün sayfası ve büyü seçimi olmayan modlar (Arena: güçlendirmeler, Sıçra sabit; Swarm: PvE).
+NO_LOADOUT_MODES = {"CHERRY", "STRAWBERRY"}
+_mode_features = {"key": None, "value": None}
+
+
+def mode_features(session):
+    """Bu şampiyon seçiminde yasak, rün ve sihirdar büyüsü var mı?
+
+    - Yasak: istemcinin eylem listesinde yasak eylemi varsa (kör seçim, ARAM, özel oyun… yok).
+      `bans.numBans` her modda 0 geldiği için güvenilmez.
+    - Rün ve büyü: NO_LOADOUT_MODES'ta yok; büyü ayrıca moda uygun büyü yoksa yok.
+    Mod bilgisi oturum başına bir kez okunur."""
+    has_bans = any(a.get("type") == "ban" for group in session.get("actions", []) for a in group)
+    key = (session.get("gameId"), session.get("queueId"))
+    if _mode_features["key"] != key:
+        mode, _ = current_map()
+        loadout = mode.upper() not in NO_LOADOUT_MODES
+        _mode_features.update(key=key, value={
+            "hasRunes": loadout,
+            "hasSpells": loadout and bool(spells_for_mode(mode)),
+        })
+    return {"hasBans": has_bans, **_mode_features["value"]}
+
+def bench_state(session):
+    """ARAM bankı: kimsenin seçmediği, takas edilebilecek şampiyonlar.
+
+    Kayıtlı ARAM oturumlarında (kuyruk 450) `benchEnabled: true` ve
+    `benchChampions: [{"championId", "isPriority"}]` geliyor. Bank kapalıysa None."""
+    if not session.get("benchEnabled"):
+        return None
+    out = []
+    for b in session.get("benchChampions") or []:
+        cid = (b or {}).get("championId") or 0
+        if isinstance(cid, int) and cid > 0:
+            out.append({"championId": cid, "isPriority": bool(b.get("isPriority"))})
+    return out
+
+
+def rerolls_remaining(session):
+    """Kalan yeniden zar atma hakkı; istemci zar atmaya izin vermiyorsa 0."""
+    if not session.get("allowRerolling"):
+        return 0
+    n = session.get("rerollsRemaining") or 0
+    return n if isinstance(n, int) and n > 0 else 0
+
+
+def aram_subset(session, my_action):
+    """Yeni ARAM: seçim başında oyuncuya sunulan 2–3 şampiyon.
+
+    Oturumda `allowSubsetChampionPicks: true` ve seçim eylemimiz sürüyorsa, sunulan şampiyonlar
+    `GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list` ile okunur (istemcide
+    `inventoryDraft.subsetChampionIds`). Seçim bitince veya liste boşsa None."""
+    if not session.get("allowSubsetChampionPicks"):
+        return None
+    if not my_action or my_action.get("type") != "pick" or my_action.get("intent"):
+        return None
+    ids = lcu.get("/lol-lobby-team-builder/champ-select/v1/subset-champion-list") or []
+    ids = [i for i in ids if isinstance(i, int) and i > 0] if isinstance(ids, list) else []
+    return ids or None
+
+
+def bench_swap(champion_id):
+    """Kendi şampiyonunu banktaki bir şampiyonla değiştirir (ARAM).
+
+    Sadece bank açıkken ve şampiyon şu an bankta duruyorsa istemciye gönderilir."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    bench = bench_state(s) if s else None
+    if bench is None or champion_id not in {b["championId"] for b in bench}:
+        return 409, err("BENCH_CHAMPION_UNAVAILABLE", "Bu şampiyon bankta değil", championId=champion_id)
+    return lcu.request("POST", f"/lol-champ-select/v1/session/bench/swap/{champion_id}")
+
+
+def reroll():
+    """Şampiyonu yeniden zar at (ARAM); sadece istemci izin veriyorsa ve hak kaldıysa."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s or rerolls_remaining(s) <= 0:
+        return 409, err("REROLL_NOT_ALLOWED", "Yeniden zar atma hakkın yok")
+    return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
+
+
 def champ_select_state():
     s = lcu.get("/lol-champ-select/v1/session")
     if not s:
@@ -1674,6 +1989,7 @@ def champ_select_state():
     my_next_pick = None  # gösterme aşamasında kullanılacak seçim eylemimiz
     bans = []
     acting = {}  # şu an sırası olan oyuncular: cellId -> "pick"/"ban"
+    current_type = None  # şu an süren eylemin türü: "ban" / "pick" (planlamada yok)
     for group in s.get("actions", []):
         for a in group:
             # Boş yasak (-1) bir şampiyon değil, listeye alma.
@@ -1681,6 +1997,8 @@ def champ_select_state():
                 bans.append(a["championId"])
             if a.get("isInProgress") and not a.get("completed") and not planning:
                 acting[a.get("actorCellId")] = a.get("type")
+                if current_type is None and a.get("type") in ("ban", "pick"):
+                    current_type = a.get("type")
             if a.get("actorCellId") != me or a.get("completed"):
                 continue
             if a.get("type") == "pick" and my_next_pick is None:
@@ -1724,8 +2042,8 @@ def champ_select_state():
             "acting": acting.get(p.get("cellId")),  # şu an sırası onda mı
             "position": (p.get("assignedPosition") or "").upper(),
             "isMe": p.get("cellId") == me,
-            # Dereceli maçlarda takım arkadaşlarının adı gizli olabilir
-            "name": p.get("gameName", "") if p.get("nameVisibilityType", "VISIBLE") == "VISIBLE" else "",
+            "name": visible_name(p),
+            "bot": is_bot(p),
             "spells": [p.get("spell1Id") or 0, p.get("spell2Id") or 0],
         }
 
@@ -1737,6 +2055,9 @@ def champ_select_state():
             "locked": bool(locked),
             "acting": acting.get(p.get("cellId")),
             "position": (p.get("assignedPosition") or "").upper(),
+            # Ad sadece istemci gösteriyorsa (gizli adlar gizli kalır); yoksa uygulama "Bot" / "Rakip N" yazar.
+            "name": visible_name(p),
+            "bot": is_bot(p),
         }
 
     mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
@@ -1752,7 +2073,9 @@ def champ_select_state():
             allowed = fallback_allowed(my_action["type"], taken)
             source = "fallback"
 
-    record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source})
+    subset = aram_subset(s, my_action)
+    record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source,
+                        "subset": subset})
 
     # Yasakları takımlara ayırıp sakla: oyun başlayınca analizde gösterilecek.
     my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
@@ -1778,14 +2101,27 @@ def champ_select_state():
         # Kostüm, şampiyon kilitlendikten sonra seçilebilir
         "skinSelectable": bool(s.get("allowSkinSelection", True)) and bool(mine.get("championId")),
         "timerPhase": timer.get("phase", ""),
+        # Şu an süren eylemlerin türü ("ban" / "pick"); planlama ve son hazırlıkta None.
+        "currentActionType": current_type,
+        # İstemci "Çık" düğmesini gösteriyor mu (özel oyunlarda evet, eşleşmeli maçlarda hayır)
+        "canQuit": bool(s.get("showQuitButton")),
         "timeLeft": time_left(timer),
+        # Aşamanın toplam süresi (telefondaki azalan çizgi için)
+        "timeTotal": time_total(timer),
         # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
         "side": "red" if mine.get("team") == 2 else "blue",
+        **mode_features(s),
         "queueName": qname,
         "queueNameCode": qcode,              # ad sunucuda üretildiyse dolu (ör. custom_draft), yoksa None
         "queueNameParams": qparams,
         "bansMine": [cid for cid in _last_bans["mine"]],
         "bansTheirs": [cid for cid in _last_bans["theirs"]],
+        # ARAM: kimsenin seçmediği şampiyonlar ("Kullanılabilir şampiyonlar"); bank yoksa None
+        "bench": bench_state(s),
+        # ARAM: seçim başında sunulan 2–3 şampiyon (seçim sürerken); yoksa None
+        "subset": subset,
+        # Kalan yeniden zar atma hakkı (istemci izin vermiyorsa 0)
+        "rerollsRemaining": rerolls_remaining(s),
     }
 
 
@@ -1832,6 +2168,15 @@ def game_status():
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
+def server_version():
+    """Kumanda sürümü (masaüstü uygulamasıyla aynı numara); Profil > Uygulama > Sürüm'de gösterilir."""
+    try:
+        from kumanda_desktop import __version__  # yalnızca standart kütüphane içe aktarır
+        return __version__
+    except Exception:
+        return ""
+
+
 def web_version():
     """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler."""
     stamp = 0
@@ -1858,14 +2203,33 @@ def available_bots():
             for b in lcu.get("/lol-lobby/v2/lobby/custom/available-bots") or [] if b.get("active")]
 
 
+BOT_LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
+
+
+def _default_bot_position(team, taken):
+    """Rol verilmemiş bot için takımdaki ilk boş rol; hepsi doluysa Orta.
+    İstemci boş rolü kabul etmiyor (400 BAD_JSON_FORMAT)."""
+    return next((lane for lane in BOT_LANES if lane not in taken), "MIDDLE")
+
+
+def _team_bot_positions(team, exclude_uuid=""):
+    """Özel oyunda o takımdaki botların rolleri."""
+    gc = (lcu.get("/lol-lobby/v2/lobby") or {}).get("gameConfig") or {}
+    return {(m.get("botPosition") or "").upper() for m in gc.get(f"customTeam{team}") or []
+            if m.get("isBot") and m.get("botUuid") != exclude_uuid}
+
+
 def _bot_params(a):
     diff = a.get("difficulty") or "RSINTERMEDIATE"
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
         raise ValueError("geçersiz bot ayarı")
-    # İstemcinin LolLobbyLobbyBotParams biçimi: rol ve botUuid alanları da bekleniyor
+    position = (a.get("position") or "").upper()
+    if position not in BOT_LANES:
+        position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
+    # İstemcinin LolLobbyLobbyBotParams biçimi; rol boş olamaz
     return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
-            "position": a.get("position") or "", "botUuid": a.get("botUuid") or ""}
+            "position": position, "botUuid": a.get("botUuid") or ""}
 
 
 def bot_add(a):
@@ -1897,6 +2261,19 @@ def bot_update(a):
     if not 200 <= status < 300:
         return status, data
     return bot_add({**a, "botUuid": ""})
+
+
+def not_ready_restriction(lb, phase):
+    """Lobiye henüz dönmemiş oyuncular (ör. maç sonu ekranında kalan arkadaş).
+
+    İstemci onları `ready: false` gösterir ama kısıtlama listesine koymaz; sıraya girmek o zaman
+    INVALID_PLAYER hatası verir. Bunu sahte bir kısıtlama olarak bildiriyoruz ki düğme kapansın.
+    Yalnız Lobby aşamasında ve kendimiz hazırken (sırada herkes `ready: false` görünür).
+    """
+    if phase != "Lobby" or not (lb.get("localMember") or {}).get("ready"):
+        return []
+    waiting = [m.get("puuid") or "" for m in lb.get("members") or [] if not m.get("isBot") and not m.get("ready")]
+    return [{"code": "PlayersNotReady", "puuids": waiting, "args": {}}] if waiting else []
 
 
 def lobby_members(lb, gc, is_custom):
@@ -1976,7 +2353,8 @@ def build_state():
                 "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
                 # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
                 "restrictions": [{"code": r.get("restrictionCode") or "", "puuids": r.get("puuids") or [],
-                                  "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []],
+                                  "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []]
+                                + not_ready_restriction(lb, phase),
                 # İstemci rolleri burada büyük harfle veriyor (MIDDLE); boşsa seçilmemiş
                 "members": lobby_members(lb, gc, is_custom),
                 "maxTeam": gc.get("maxTeamSize") or 5,
@@ -2013,6 +2391,17 @@ def build_state():
 POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "FILL", "UNSELECTED"}
 
 
+def quit_champ_select():
+    """Özel oyunda şampiyon seçimini iptal eder; herkes lobiye döner.
+
+    Sadece istemci "Çık" düğmesini gösteriyorsa (`showQuitButton`) izin verilir: eşleşmeli maçta
+    seçimden çıkmak oyundan kaçmak sayılır, onu yapmıyoruz."""
+    s = lcu.get("/lol-champ-select/v1/session")
+    if not s or not s.get("showQuitButton"):
+        return 409, err("QUIT_NOT_ALLOWED", "Bu şampiyon seçiminden çıkılamaz")
+    return lcu.request("POST", "/lol-lobby/v1/lobby/custom/cancel-champ-select")
+
+
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
@@ -2042,6 +2431,8 @@ def do_action(a):
         return lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
     if t == "leave_lobby":
         return lcu.request("DELETE", "/lol-lobby/v2/lobby")
+    if t == "quit_champselect":
+        return quit_champ_select()
     if t == "positions":
         p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
         if p1 not in POSITIONS or p2 not in POSITIONS:
@@ -2070,6 +2461,10 @@ def do_action(a):
             "PATCH", f"/lol-champ-select/v1/session/actions/{aid}",
             {"championId": cid, "completed": True},
         )
+    if t == "bench_swap":
+        return bench_swap(int(a["championId"]))
+    if t == "reroll":
+        return reroll()
     if t == "spells":
         s1, s2 = int(a["spell1"]), int(a["spell2"])
         mode, _ = current_map()
@@ -2347,8 +2742,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if u.path == "/api/state":
                     note_phone(self.client_address[0])
+                    note_api_use()
                     st = build_state()
                     st["serverName"] = SERVER_NAME
+                    st["serverVersion"] = server_version()
                     return self._send(200, st)
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
@@ -2468,6 +2865,7 @@ def make_server(port=None, host="0.0.0.0"):
     if not _autopilot_started:
         _autopilot_started = True
         threading.Thread(target=autopilot_loop, daemon=True).start()
+        threading.Thread(target=analysis_loop, daemon=True).start()
     return server
 
 

@@ -154,7 +154,7 @@ dilden bağımsız bir **kod** (ve gerekiyorsa `params`) gelir; istemci kodu ken
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (şampiyon seçiminde). |
 | `/api/rune-tree` | Rün düzenleyici için ağaçlar: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Kilitli şampiyonun açık kostümleri: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profil simgesi; botlarda ve bilinmiyorsa `0`). |
+| `/api/analysis` | Maç öncesi analiz: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` geçmiş maçla dener. Oyuncu: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profil simgesi; botlarda ve bilinmiyorsa `0`). `loading` iken de `data` gelir: biten oyuncular dolu, analizi sürenler yalnız temel bilgiyle ve `pending: true` (takım `avgRank` yalnız `ready` iken). |
 | `/api/friends` | Arkadaşlar (çevrimiçiler önce). |
 | `/api/conversations` | Sohbetler (grup sohbetleri önce): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` sadece grup sohbetlerinde. `icon`: birebir sohbette karşıdakinin profil simgesi (grup sohbetlerinde ve bilinmiyorsa `0`). |
 | `/api/messages?id=<sohbet>` | Son 100 mesaj `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: başkasının sohbet mesajında gönderenin profil simgesi (kendi mesajlarında, bildirimlerde ve bulunamazsa `0`). `system` = ortada gösterilecek bildirim; tanınan bildirimlerde `notice: {code, name}` (yoksa `null`). |
@@ -197,6 +197,8 @@ toplu istek kullanır.
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobi sohbet odası (sohbet id'si bununla başlar)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
+                                     // + Kumanda'nın kendi "PlayersNotReady" kodu: Lobby aşamasında lobiye henüz
+                                     //   dönmemiş (ready: false) oyuncular; sıraya girmek INVALID_PLAYER verirdi
     "members": [{
       "name", "icon", "puuid", "isMe", "isLeader", "pos1", "pos2",
       "team": 100 | 200 | null,      // özel oyunda takım
@@ -210,13 +212,27 @@ toplu istek kullanır.
     "myAction": {"id", "type": "pick"|"ban", "championId", "intent": bool} | null,
     "allowed": [championId],         // seçilebilir/yasaklanabilir; myAction yoksa null
     "myTeam": [{"cellId", "championId", "locked", "acting": "pick"|"ban"|null,
-                "position": "MIDDLE", "isMe", "name", "spells": [4, 14],
+                "position": "MIDDLE", "isMe", "name", "bot": bool, "spells": [4, 14],
                 "swaps": {"position"|"order"|"trade": {"id", "state"}}}],
-    "theirTeam": [{"championId", "locked", "acting", "position"}],
+    "theirTeam": [{"championId", "locked", "acting", "position",
+                   "name": "…"|"",     // ad sadece istemci gösteriyorsa; gizli (HIDDEN) adlar hep ""
+                   "bot": bool}],      // istemci botu açıkça bildiriyorsa (isHumanoid / hesapsız görünür oyuncu)
+                                     // Ad yoksa uygulama "Bot" ya da theirTeam sırasına göre "Rakip 1", "Rakip 2"… yazar
     "bans": [championId], "bansMine": [...], "bansTheirs": [...],
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
-    "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24,
-    "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null
+    "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24, "timeTotal": 30,
+    "currentActionType": "ban"|"pick"|null,  // şu an süren (tamamlanmamış) eylemlerin türü; planlamada null
+    "canQuit": bool,                 // istemci "Çık" düğmesini gösteriyor mu (özel oyun: true, eşleşmeli: false)
+    "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
+    "hasBans": true, "hasRunes": true, "hasSpells": true, // modda yasak / rün / büyü seçimi var mı
+                                     // (kör seçim, ARAM, özel oyun: yasak yok; Arena, Swarm: rün ve büyü yok)
+    "bench": [{"championId", "isPriority": bool}] | null,
+                                     // ARAM "Kullanılabilir şampiyonlar": kimsenin seçmediği şampiyonlar
+                                     // (oturumda benchEnabled → benchChampions); bank yoksa null
+    "subset": [championId] | null,   // yeni ARAM: seçim başında sunulan 2–3 şampiyon; sadece seçim
+                                     // eylemim sürerken ve allowSubsetChampionPicks açıksa
+                                     // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
+    "rerollsRemaining": 0            // kalan yeniden zar atma hakkı (allowRerolling kapalıysa 0)
   },
   "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
                                      // yükleme ekranında: {"loaded": false, "loadingSeconds": 37}
@@ -245,6 +261,7 @@ istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUN
 | type | Alanlar | Açıklama |
 |---|---|---|
 | `create_lobby` | `queueId` | Lobi kur / modu değiştir |
+| `quit_champselect` | — | Özel oyunda şampiyon seçimini iptal eder, herkes lobiye döner (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `canQuit` false ise `409 QUIT_NOT_ALLOWED` |
 | `create_custom` | `preset`: `sr`/`aram`/`practice` | Özel oyun / antrenman |
 | `start_custom` | — | Özel oyunu başlat |
 | `leave_lobby` | — | |
@@ -252,13 +269,15 @@ istemci kapalıysa `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUN
 | `search_start` / `search_cancel` | — | Sıra |
 | `accept` / `decline` | — | Maç bulundu |
 | `hover` | `actionId`, `championId` | Üzerine gel / göster |
-| `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok) |
+| `lock` | `actionId`, `championId` | Kilitle/yasakla (`-1` = yasak yok). ARAM'da `subset` kartından seçmek de budur |
 | `spells` | `spell1`, `spell2` | |
 | `rune_page` | `pageId` | Aktif sayfa |
 | `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Önerilen rün; boş sayfa yoksa `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
 | `save_page` | `pageId` (`"new"` olabilir), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rün düzenleyici |
 | `skin` | `skinId` | Kostüm/renk |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Değişim |
+| `bench_swap` | `championId` | ARAM: şampiyonumu banktaki şampiyonla değiştir (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). Şampiyon bankta değilse `409 BENCH_CHAMPION_UNAVAILABLE` |
+| `reroll` | — | ARAM: yeniden zar at (`POST /lol-champ-select/v1/session/my-selection/reroll`). `rerollsRemaining` 0 ise `409 REROLL_NOT_ALLOWED` |
 | `send_message` | `conversationId`, `body`, `group` | |
 | `invite` | `summonerId` | Lobiye davet |
 | `invite_answer` | `invitationId`, `op`: accept/decline | |
@@ -294,6 +313,8 @@ Hata gövdelerinde (`{"message", "code", "params"?}`) ve komut yanıtlarında.
 | `SPELLS_NOT_ALLOWED` | Bu büyüler bu modda seçilemez | |
 | `INVALID_OP` | Geçersiz işlem | |
 | `INVALID_SWAP` | Geçersiz değişim isteği | |
+| `BENCH_CHAMPION_UNAVAILABLE` | Bu şampiyon bankta değil | `championId` |
+| `REROLL_NOT_ALLOWED` | Yeniden zar atma hakkın yok | |
 | `RUNES_INVALID` | Rün seçimi eksik veya kurallara aykırı | |
 | `CANNOT_ADD_PAGE` | Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet | |
 | `PAGE_NOT_EDITABLE` | Bu sayfa düzenlenemiyor | |

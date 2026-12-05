@@ -19,3 +19,4 @@ webview/
 build/
 dist/
 *.tmp
+crash.log

@@ -1,5 +1,29 @@
 # Değişiklik günlüğü
 
+## 1.3.0 — 2026-12-05
+
+- **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar
+- **Düzeltme:** telefonda okunan sohbetler istemcide okunmamış kalıyordu (rozet kaybolmuyordu). Sohbet açılınca istemcide kısa süre etkin yapılıp okundu işaretleniyor; PC'de açık bir sohbet varsa ona geri dönülüyor
+- Maç öncesi analiz: istemci bazen bir oyuncuyu takım listesinden atlıyordu (analizde 5'e 4); eksik oyuncu şampiyon seçimleri listesinden tamamlanıyor, takımı oyun içi veriden (yoksa eksik kalan takımdan) bulunuyor
+- Maç öncesi analiz hızlandı: takım arkadaşları şampiyon seçimi sırasında önceden çekiliyor; oyun başlar başlamaz analiz telefonu beklemeden başlıyor; oyuncu verisi 10 dk hatırlanıyor (kendin ve premade arkadaşın anında gelir); istek zaman aşımı 25 sn'den 8 sn'ye indi, zaman aşımına uğrayan oyuncular herkes bittikten sonra bir kez daha deneniyor; biten oyuncular hemen gösteriliyor (bekleyenler `pending: true`). Arka plan analizi yalnız Kumanda son 15 dk içinde kullanıldıysa veya bildirim açıksa çalışır
+- Şampiyon seçimi: başlığın alt çizgisi kalan süreyle ortaya doğru kısalır (yasak sırasında kırmızı). Sunucu aşamanın toplam süresini `timeTotal` olarak gönderiyor; eski sunucularda uygulama toplamı süre sıçramalarından tahmin ediyor
+- ARAM şampiyon seçimi: üstte "Kullanılabilir şampiyonlar" şeridi (bank; öncelikli olanlar vurgulu, boş yuvalar 10'a kadar kesikli). Şampiyonu kilitledikten sonra banktaki bir şampiyona dokununca takas edilir. Sunucu `bench` alanını ve `bench_swap` komutunu (`POST /lol-champ-select/v1/session/bench/swap/{id}`) ekledi; bankta olmayan şampiyon için `BENCH_CHAMPION_UNAVAILABLE`
+- Yeni ARAM: seçim başında sunulan 2–3 şampiyon, şampiyon ızgarası yerine büyük kartlar olarak gösterilir; karta dokunmak seçer (istemcideki gibi). Sunucu `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) ve `rerollsRemaining` alanlarını, `reroll` komutunu (`POST /lol-champ-select/v1/session/my-selection/reroll`) ekledi; hak yoksa `REROLL_NOT_ALLOWED`
+- Web arayüzü: `?demo=aram` önizlemesi
+- Şampiyon seçimi: rakip satırlarında ad satırı — istemci gösteriyorsa gerçek ad (gizli adlar gizli kalır), botlarda "Bot", diğerlerinde sırasıyla "Rakip 1", "Rakip 2"…; takım arkadaşı botlar "Bot" olarak görünür. Sunucu `theirTeam`'e `name`/`bot`, `myTeam`'e `bot` ekliyor
+- Şampiyon seçimi: başlıkta duruma göre aşama ("Yasaklama aşaması", "Seçim aşaması", "Yasaklama/Seçim sırası sende"); sunucu `currentActionType` gönderiyor
+- Şampiyon seçimi: yasak sırası sende iken vurgular altından kırmızıya döner (başlık çizgisi, süre, seçili şampiyon, "Yasakla" düğmesi)
+- Özel oyunlarda şampiyon seçiminden "Çık" (onaylı; herkes lobiye döner): `canQuit` ve `quit_champselect` komutu, izin yoksa `QUIT_NOT_ALLOWED`
+- **Düzeltme:** özel oyunda bot eklemek `BAD_JSON_FORMAT` veriyordu: istemci boş rolü kabul etmiyor. Rol seçilmemişse takımdaki ilk boş rol veriliyor
+- Şampiyon seçimi: `hasBans`, `hasRunes`, `hasSpells` — yasak olmayan modlarda (kör seçim, ARAM, özel oyun) yasak satırı, rün/büyü olmayan modlarda (Arena, Swarm) rün düğmesi ve büyü kutuları gösterilmez
+- **Düzeltme:** dereceli şampiyon seçiminde adı açık takım arkadaşlarının (`nameVisibilityType: UNHIDDEN`) adları görünmüyordu; artık görünüyor. Riot'un gizlediği adlar (`HIDDEN`) gösterilmez
+- Web arayüzü uygulamayla aynı görünüm ve davranışa getirildi (eşlik raporu): sekmeler yalnız geçiş yapar, panellerde "Kapat" yok, açık sohbet korunur; istek sürerken düğmeler kilitli; davetler ve otomatik mod şeridi yalnız mod seçimi ve lobide; Otomatik'te 3 yuvalı seçim/yasak listesi ve rün seçimi paneli; Profil'de Bağlantı, Ayarlar (dil) ve Uygulama (sürüm, lisanslar) bölümleri; şampiyon seçiminde takım arkadaşlarının büyüleri, rol simgeleri, yeni değişim menüsü; yükleme/hata durumları ve "Tekrar dene"; metinlerde "Mac" yerine "bilgisayar" (22 dil)
+- `/api/state` sunucu sürümünü (`serverVersion`) da gönderiyor
+- Düzeltme: Arapça dil dosyası sözdizimi hatası yüzünden yüklenemiyordu
+
+- Web arayüzü: kostüm listesinin altındaki "Sahip olmadığın X kostüm gizlendi" notu kaldırıldı
+- Web arayüzü: yasaklanan şampiyonlar listede kalır ama kırmızı çizgi ve yasak işaretiyle gösterilir, seçilemez
+
 ## 1.2.3 — 2026-12-02
 
 - Masaüstü: pencere açılamazsa (ör. Windows'ta WebView2 / .NET eksik) uygulama çökmüyor; sunucu çalışmaya devam ediyor ve ekran varsayılan tarayıcıda açılıyor. Kapatmak için ileti kutusunu kapatmak yeterli
