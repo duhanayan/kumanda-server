@@ -46,6 +46,12 @@ class PickTypeTest(unittest.TestCase):
         self.assertEqual(server.pick_type_of({"pickType": "AllRandomPickStrategy"}), "allRandom")
         self.assertEqual(server.pick_type_of({"pickType": "TournamentPickStrategy"}), "tournament")
         self.assertIsNone(server.pick_type_of({}))
+        # customMutatorName ya da oturumdaki gameTypeConfig kimliği
+        self.assertEqual(server.pick_type_of({"pickType": "", "customMutatorName": "GAME_CFG_DRAFT_TOURNAMENT"}), "tournament")
+        self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_DRAFT_STD"}), "draft")
+        self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_PICK_BLIND"}), "blind")
+        self.assertEqual(server.pick_type_of({"pickType": ""}, 4), "allRandom")
+        self.assertIsNone(server.pick_type_of({"pickType": ""}, 18))
 
     def test_create_with_pick_type(self):
         fake = FakeLCU()

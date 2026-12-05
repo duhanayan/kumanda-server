@@ -329,11 +329,16 @@ for _k, _p in CUSTOM_PRESETS.items():
     _p["pickTypes"] = PRESET_PICK_TYPES.get(_k, [])
 
 
-def pick_type_of(gc):
-    """Lobinin seçim türü (gameConfig.pickType, ör. "DraftModeSinglePickStrategy") → kodumuz."""
-    v = str(gc.get("pickType") or "").lower()
+PICK_TYPE_BY_ID = {v: k for k, v in PICK_TYPES.items()}
+
+
+def pick_type_of(gc, config_id=None):
+    """Lobinin seçim türü → kodumuz. İstemci sürümüne göre gameConfig.pickType
+    (ör. "DraftModeSinglePickStrategy") ya da customMutatorName (ör. "GAME_CFG_DRAFT_STD") dolu;
+    ikisi de boşsa oyun oturumundaki gameTypeConfig kimliği ([config_id], mutator kimliğiyle aynı)."""
+    v = str(gc.get("pickType") or gc.get("customMutatorName") or "").lower()
     if not v:
-        return None
+        return PICK_TYPE_BY_ID.get(config_id)
     if "tournament" in v:
         return "tournament"
     if "draft" in v:
@@ -341,6 +346,15 @@ def pick_type_of(gc):
     if "random" in v:
         return "allRandom"
     return "blind"
+
+
+def custom_pick_type(gc):
+    """Özel lobinin seçim türü; lobi bilgisinde yoksa oyun oturumundan."""
+    found = pick_type_of(gc)
+    if found:
+        return found
+    q = ((lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("queue") or {}
+    return pick_type_of(gc, (q.get("gameTypeConfig") or {}).get("id"))
 
 
 def custom_preset_of(gc):
@@ -2473,7 +2487,7 @@ def build_state():
                 "queueNameParams": qparams,
                 "isCustom": is_custom,
                 # Özel oyunda seçim türü ve değiştirilebilecek türler (lider değiştirebilir)
-                "pickType": pick_type_of(gc) if is_custom else None,
+                "pickType": custom_pick_type(gc) if is_custom else None,
                 "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
                 "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
                 "pos1": lm.get("firstPositionPreference", ""),
@@ -2570,7 +2584,7 @@ def change_pick_type(pick):
     preset = CUSTOM_PRESETS[key]
     if pick not in preset["pickTypes"]:
         return 400, err("UNKNOWN_PICK_TYPE", "Bu modda bu seçim türü yok")
-    old = pick_type_of(gc) or "blind"
+    old = custom_pick_type(gc) or "blind"
     if pick == old:
         return 200, {"botsMissing": 0}
     bots = [(m, team) for team in ("100", "200") for m in gc.get(f"customTeam{team}") or [] if m.get("isBot")]
