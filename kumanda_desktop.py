@@ -4,7 +4,8 @@ LoL Kumanda — masaüstü uygulaması.
 
 HTTP sunucusunu (server.py) arka planda başlatır ve yerel bir pencerede eşleştirme
 QR kodunu, bağlantı durumunu ve "Yeni kod oluştur" düğmesini gösterir. Pencere
-kapanınca sunucu da kapanır.
+kapatılınca uygulama tepside (macOS'te menü çubuğunda) çalışmaya devam eder; tamamen kapatmak için
+tepsi menüsünden Çıkış (macOS'te ⌘Q). İkinci kez açılırsa çalışan pencere öne gelir.
 
     pip install -r requirements.txt
     python3 kumanda_desktop.py [--port 8765]
@@ -16,8 +17,9 @@ import argparse
 import os
 import sys
 import threading
+import time
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 APP_NAME = "Kumanda"
 
 
@@ -26,6 +28,8 @@ def parse_args(argv=None):
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")),
                     help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
     ap.add_argument("--debug", action="store_true", help="pencerede geliştirici araçlarını aç")
+    ap.add_argument("--background", action="store_true",
+                    help="pencereyi göstermeden tepside / menü çubuğunda başla (açılışta başlatma)")
     ap.add_argument("--self-test", metavar="RAPOR", help="pencere açmadan paketi denetle, sonucu JSON dosyasına yaz")
     # macOS bazen uygulamaya -psn_… gibi argümanlar verir; bilinmeyenleri yok say
     args, _ = ap.parse_known_args(argv)
@@ -43,6 +47,51 @@ Port {port} is already in use: Kumanda may already be running.</p></div></body>"
 
 
 WINDOW_SIZE = (900, 660)
+WINDOW_MIN_HEIGHT = 420
+SCREEN_MARGIN = 80  # görev çubuğu / menü çubuğu payı
+
+
+def fitted_height(outer, content, inner, screen_height=None):
+    """Pencerenin içeriği tam sığdıracak dış yüksekliği (başlık çubuğu dahil).
+
+    [outer] şimdiki dış yükseklik, [inner] sayfanın gördüğü yükseklik, [content] sayfanın doğal
+    yüksekliği. Ekrana sığmazsa ekran boyu kadar olur (sayfa kayar). Değişmesi gerekmiyorsa `None`.
+    """
+    if outer <= 0 or content <= 0 or inner <= 0:
+        return None
+    height = outer + (content - inner)
+    if screen_height:
+        height = min(height, screen_height - SCREEN_MARGIN)
+    height = max(int(round(height)), WINDOW_MIN_HEIGHT)
+    return None if abs(height - outer) < 2 else height
+
+
+class WindowApi:
+    """Sayfanın çağırdığı yerel işlevler (`window.pywebview.api`)."""
+
+    def __init__(self):
+        self._window = None
+
+    def attach(self, window):
+        self._window = window
+
+    def fit(self, content, inner):
+        """Pencere yüksekliğini sayfanın doğal yüksekliğine göre ayarlar (üst kenar yerinde kalır)."""
+        window = self._window
+        if window is None:
+            return False
+        try:
+            import webview
+            from webview.window import FixPoint
+
+            screens = webview.screens
+            screen_height = screens[0].height if screens else None
+            height = fitted_height(window.height, float(content), float(inner), screen_height)
+            if height is not None:
+                window.resize(window.width, height, FixPoint.NORTH | FixPoint.WEST)
+            return True
+        except Exception:  # noqa: BLE001 - boyut ayarı yapılamazsa pencere eski boyutunda kalır
+            return False
 SELF_TEST_PORT = 8796  # öz denetim kullanıcının 8765 portuna dokunmaz
 
 
@@ -134,6 +183,19 @@ def self_test(report_path, port):
             httpd.server_close()
 
     step("http", http)
+
+    def tray():
+        import kumanda_tray
+        cmd = kumanda_tray.Autostart(frozen=True).expected()
+        if sys.platform.startswith("win"):
+            import kumanda_tray_win as backend
+        elif sys.platform == "darwin":
+            import kumanda_tray_mac as backend
+        else:
+            return {"backend": None}
+        return {**backend.self_test_info(), "autostart": cmd, "lang": kumanda_tray.os_language()}
+
+    step("tray", tray)
     report["ok"] = all(v["ok"] for v in report["steps"].values())
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
@@ -207,9 +269,20 @@ def main(argv=None):
         webview = None
         window_error = __import__("traceback").format_exc()
 
+    import kumanda_tray
+
+    # Tek örnek: Kumanda zaten çalışıyorsa penceresini öne getir ve sessizce çık.
+    if kumanda_tray.signal_running(server.DATA_DIR):
+        return 0
+
     try:
         httpd = server.make_server(args.port)
     except OSError:
+        # Diğer Kumanda henüz açılıyor olabilir: kısa süre sinyal göndermeyi dene.
+        for _ in range(6):
+            time.sleep(0.5)
+            if kumanda_tray.signal_running(server.DATA_DIR):
+                return 0
         if webview is None:
             show_message(f"Port {args.port}: Kumanda zaten çalışıyor olabilir.\nKumanda may already be running.")
             return 1
@@ -218,13 +291,18 @@ def main(argv=None):
         return 1
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
-    if sys.stdout:  # pencereli pakette stdout yok
-        server.print_banner(qr=False)
+    server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
+    if sys.stdout:  # pencereli pakette stdout genelde yok
+        try:
+            server.print_banner(qr=False)
+        except Exception:  # noqa: BLE001 - bilgi çıktısı; yazılamaması uygulamayı durdurmamalı
+            pass
 
     if webview is None:
         run_in_browser(args.port, window_error)
         return shutdown(httpd)
 
+    api = WindowApi()
     window = webview.create_window(
         APP_NAME,
         f"http://127.0.0.1:{args.port}/desktop.html",
@@ -232,16 +310,58 @@ def main(argv=None):
         # Sabit boyutlu pencere: yeniden boyutlandırma ve tam ekran yok.
         resizable=False,
         fullscreen=False,
+        hidden=args.background,
         background_color="#0B1220",
         text_select=True,
+        js_api=api,
     )
+    api.attach(window)
     window.events.shown += lambda: lock_window(window)
+    instance = setup_tray(window, server.DATA_DIR, args.background)
     # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
     try:
         webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
     except Exception:  # noqa: BLE001 - ör. WebView2 çalışma zamanı yok
         run_in_browser(args.port, __import__("traceback").format_exc())
+    if instance is not None:
+        instance.close()
     return shutdown(httpd)
+
+
+def setup_tray(window, data_dir, background):
+    """Tepsi / menü çubuğu simgesi, açılışta başlatma ve tek örnek dinleyicisi.
+    Tepsi kurulamazsa (ör. pystray eksik) pencere eskisi gibi çalışır: kapatınca uygulama kapanır."""
+    import kumanda_tray
+    try:
+        settings = kumanda_tray.DesktopSettings(data_dir)
+        autostart = kumanda_tray.Autostart()
+        kumanda_tray.apply_autostart(settings, autostart)
+        if sys.platform.startswith("win"):
+            import kumanda_tray_win
+            backend = kumanda_tray_win.WinTray(window)
+        elif sys.platform == "darwin":
+            import kumanda_tray_mac
+            backend = kumanda_tray_mac.MacTray(window)
+        else:
+            backend = None
+        if backend is None:
+            on_show = window.show
+        else:
+            controller = kumanda_tray.TrayController(backend, settings, autostart)
+            controller.visible = not background
+            if sys.platform == "darwin":
+                backend.install(controller, hidden=background)
+            else:
+                backend.install(controller)
+            on_show = controller.show
+        instance = kumanda_tray.InstanceServer(data_dir, on_show)
+        instance.start()
+        return instance
+    except Exception:  # noqa: BLE001
+        write_crash_log()
+        if background:
+            window.show()  # simge yoksa gizli pencereye ulaşılamaz
+        return None
 
 
 def shutdown(httpd):

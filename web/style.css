@@ -544,6 +544,7 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .psec { display: flex; flex-direction: column; gap: 6px; }
 .psec .label { color: #B49A66; margin: 0; }
 .psec-box { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); }
+.legal-note { margin: 4px 0 0; font-size: 11px; line-height: 1.45; color: var(--muted-2); }
 .prow { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px; width: 100%; background: none; border: 0; text-align: start; font-size: 14px; color: var(--text); }
 .prow + .prow { border-top: 1px solid var(--line); }
 .prow b { flex: 1; min-width: 0; font-weight: 400; font-size: 13px; color: var(--text-2); text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -689,3 +690,11 @@ html.i18n-loading body { visibility: hidden; }
 .searching-btn .s-text small { font-size: 11px; color: var(--muted); }
 .searching-btn .s-time { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; }
 .searching-btn .s-x { color: var(--copper-hi); padding-inline-start: 10px; border-inline-start: 1px solid var(--edge); height: 28px; display: flex; align-items: center; }
+
+/* ---------- Sıra cezaları ---------- */
+.penalty-banner {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; margin-bottom: 12px;
+  background: var(--copper-bg, #24141A); border: 1px solid var(--copper-edge, #6A3A30); color: var(--copper-hi); font-size: 13px; line-height: 1.3;
+}
+.penalty-banner[hidden] { display: none; }
+.offline-code { font: 600 34px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 12px; color: var(--gold-hi); margin: 14px 0 4px; }

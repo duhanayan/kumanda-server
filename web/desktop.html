@@ -43,8 +43,8 @@
 
       <ul class="status" aria-live="polite">
         <li><span id="st-client-dot" class="dot"></span><span id="st-client">…</span></li>
-        <li><span id="st-phones-dot" class="dot"></span><span id="st-phones">…</span></li>
-        <li><span class="dot dim"></span><span><span data-i18n="desktop.phase">Oyun durumu</span>: <b id="st-phase">—</b></span></li>
+        <li><span id="st-phones-dot" class="dot"></span><span id="st-phones">…</span>
+          <button id="btn-disconnect" class="outline-btn copper mini" hidden data-i18n="desktop.disconnect">Bağlantıyı kes</button></li>
       </ul>
 
       <div class="actions">
@@ -68,16 +68,8 @@
         </div>
       </details>
 
-      <details class="manual">
-        <summary data-i18n="desktop.manual">Elle bağlanma</summary>
-        <dl>
-          <dt data-i18n="desktop.address">Adres</dt><dd id="manual-addr" dir="ltr">—</dd>
-          <dt data-i18n="desktop.key">Kod</dt><dd id="manual-key" dir="ltr">—</dd>
-        </dl>
-      </details>
-
-      <!-- iPhone bildirimleri: APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
-      <details id="push" class="manual push">
+      <!-- iPhone bildirimleri (yalnız geliştirici: anahtar kuruluysa ya da KUMANDA_DEV=1): APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
+      <details id="push" class="manual push" hidden>
         <summary><span data-i18n="desktop.push.title">Bildirimler</span>
           <span class="push-badge"><span id="push-dot" class="dot dim"></span><span id="push-state"></span></span>
         </summary>
@@ -126,6 +118,20 @@
       <div class="confirm-actions">
         <button id="confirm-no" class="outline-btn" data-i18n="common.cancel">Vazgeç</button>
         <button id="confirm-yes" class="primary" data-i18n="desktop.newKeyYes">Oluştur</button>
+      </div>
+    </div>
+  </div>
+  <!-- Telefondan eşleşme isteği (yerel ağda bulunan Kumanda'ya QR'sız bağlanma) -->
+  <div id="pair-req" class="confirm-bg" hidden>
+    <div class="confirm pair-req" role="alertdialog" aria-modal="true" aria-labelledby="pair-req-title">
+      <h3 id="pair-req-title" data-i18n="desktop.pairReq.title">Bağlanma isteği</h3>
+      <p id="pair-req-text" class="pair-req-text"></p>
+      <div class="pair-code" id="pair-req-code" dir="ltr">0000</div>
+      <p id="pair-req-check" class="muted small" data-i18n="desktop.pairReq.check">Bu kod telefonundakiyle aynıysa izin ver.</p>
+      <p id="pair-req-replaces" class="pair-req-replaces" hidden></p>
+      <div class="confirm-actions">
+        <button id="pair-req-no" class="outline-btn copper" data-i18n="desktop.pairReq.deny">Reddet</button>
+        <button id="pair-req-yes" class="primary" data-i18n="desktop.pairReq.allow">İzin ver</button>
       </div>
     </div>
   </div>

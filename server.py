@@ -15,6 +15,8 @@ Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
 """
 
 import base64
+import codecs
+import io
 import json
 import os
 import re
@@ -31,19 +33,41 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 import kumanda_apns as apns
+import kumanda_discovery as discovery
 import kumanda_pairing as pairing
 import kumanda_paths as paths
 import kumanda_push as push_mod
 import kumanda_push_events as push_events
 
-# Windows konsolu (cp1252 vb.) Türkçe karakterleri yazamaz; print() çökmesin diye çıktı UTF-8 ve
-# yazılamayan karakterlerde "?" ile devam eder. Pencereli pakette stdout yoktur (None), dokunulmaz.
-for _stream in (sys.stdout, sys.stderr):
-    if _stream is not None and hasattr(_stream, "reconfigure"):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except (ValueError, OSError):
-            pass
+# Windows konsolu (cp1252, Türkçe Windows'ta cp1254 vb.) Türkçe karakterleri ve çizgileri yazamaz; print()
+# uygulamayı çökertmesin diye çıktı UTF-8'e çevrilir, yazılamayan karakter "?" olur. Pencereli pakette stdout
+# genelde None'dır; ama uygulama bir başlatıcıdan/kısayoldan açılınca Windows yerel kodlamalı bir akış
+# verebilir ve reconfigure işe yaramayabilir: o zaman akış UTF-8 bir sarmalayıcıyla değiştirilir.
+def utf8_stream(stream):
+    """[stream]'i UTF-8 (errors=replace) yazan bir akış olarak döner; yapılamazsa olduğu gibi."""
+    if stream is None:
+        return None
+    try:
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
+    try:
+        if codecs.lookup(stream.encoding or "ascii").name == "utf-8" and getattr(stream, "errors", "") == "replace":
+            return stream
+    except (LookupError, TypeError):
+        pass
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        return stream
+    try:
+        stream.flush()
+        return io.TextIOWrapper(buffer, encoding="utf-8", errors="replace", line_buffering=True)
+    except (ValueError, OSError):
+        return stream
+
+
+sys.stdout = utf8_stream(sys.stdout)
+sys.stderr = utf8_stream(sys.stderr)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
@@ -79,6 +103,8 @@ def rotate_access_key():
     global ACCESS_KEY
     with _key_lock:
         ACCESS_KEY = paths.rotate_key(KEY_FILE, ACCESS_KEY)
+    with _phones_lock:
+        _kicked.clear()  # yeni kodla herkes yeniden eşleşir
     print("  Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.")
     return ACCESS_KEY
 
@@ -2276,6 +2302,52 @@ def not_ready_restriction(lb, phase):
     return [{"code": "PlayersNotReady", "puuids": waiting, "args": {}}] if waiting else []
 
 
+# İstemcinin leaver-buster uyarıları: bilgisayarda bir pencerede onaylanmaları gerekir (bazıları "kabul ediyorum"
+# yazdırır). Telefondan onaylatmıyoruz; yalnız "bilgisayarda bekleyen bir uyarı var" diye gösteriyoruz.
+LEAVER_WARNINGS = ("TaintedWarning", "PunishmentIncurred", "PunishedGamesRemaining", "PreLockoutWarning",
+                   "OnLockoutWarning", "RankedRestrictedGames")
+
+
+def penalty_state(members=None):
+    """Sıra cezaları: sıra yasağı (dodge/leaver), düşük öncelikli sıra, dereceli kısıtlaması, bekleyen uyarılar,
+    hesap yasağı. Hiçbiri yoksa None.
+
+    Kaynaklar: /lol-lobby/v2/lobby/matchmaking/search-state (errors + lowPriorityData; sıraya girmeye çalışınca dolar),
+    /lol-leaver-buster/v1/notifications, /lol-leaver-buster/v1/ranked-restriction, /lol-player-behavior/v1/ban.
+    """
+    out = {}
+    me = lcu.get("/lol-summoner/v1/current-summoner") or {}
+    my_sid = me.get("summonerId")
+    names = {m.get("summonerId"): m.get("name") for m in members or [] if m.get("summonerId")}
+
+    def who(sid):
+        return {"mine": bool(sid) and sid == my_sid, "name": "" if sid == my_sid else (names.get(sid) or "")}
+
+    ss = lcu.get("/lol-lobby/v2/lobby/matchmaking/search-state") or {}
+    errors = [e for e in ss.get("errors") or [] if (e.get("penaltyTimeRemaining") or 0) > 0]
+    if errors:
+        e = max(errors, key=lambda e: e.get("penaltyTimeRemaining") or 0)
+        out["queueLockout"] = {"seconds": int(round(e["penaltyTimeRemaining"])), "reason": e.get("errorType") or "",
+                               **who(e.get("penalizedSummonerId"))}
+    lp = ss.get("lowPriorityData") or {}
+    if (lp.get("penaltyTimeRemaining") or 0) > 0:
+        ids = lp.get("penalizedSummonerIds") or []
+        out["lowPriority"] = {"seconds": int(round(lp["penaltyTimeRemaining"])),
+                              "total": int(round(lp.get("penaltyTime") or 0)), "reason": lp.get("reason") or "",
+                              "mine": my_sid in ids, "names": [names[i] for i in ids if i in names and i != my_sid]}
+    rr = lcu.get("/lol-leaver-buster/v1/ranked-restriction") or {}
+    if (rr.get("punishedGamesRemaining") or 0) > 0:
+        out["rankedRestriction"] = {"games": int(rr["punishedGamesRemaining"])}
+    notes = [n for n in lcu.get("/lol-leaver-buster/v1/notifications") or [] if n.get("type") in LEAVER_WARNINGS]
+    if notes:
+        out["warnings"] = [{"type": n.get("type"), "games": n.get("punishedGamesRemaining") or 0} for n in notes]
+    ban = lcu.get("/lol-player-behavior/v1/ban") or {}
+    if ban.get("isPermaBan") or (ban.get("timeUntilBanExpires") or 0) > 0:
+        out["ban"] = {"permanent": bool(ban.get("isPermaBan")),
+                      "seconds": int((ban.get("timeUntilBanExpires") or 0) / 1000), "reason": ban.get("reason") or ""}
+    return out or None
+
+
 def lobby_members(lb, gc, is_custom):
     """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
     me = (lb.get("localMember") or {}).get("puuid")
@@ -2294,6 +2366,7 @@ def lobby_members(lb, gc, is_custom):
             "champion": champ,
             "team": team,
             "puuid": m.get("puuid") or "",
+            "summonerId": m.get("summonerId") or 0,
             "botUuid": m.get("botUuid") or m.get("botId") or "",
             "internalName": m.get("summonerInternalName") or "",
             "difficulty": m.get("botDifficulty") if bot else "",
@@ -2366,6 +2439,11 @@ def build_state():
             "timeInQueue": int(sr.get("timeInQueue") or 0),
             "estimate": int(sr.get("estimatedQueueTime") or 0),
         }
+
+    if phase in ("None", "Lobby", "Matchmaking"):
+        pen = penalty_state((st.get("lobby") or {}).get("members"))
+        if pen:
+            st["penalty"] = pen
 
     if phase == "ReadyCheck":
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
@@ -2520,7 +2598,6 @@ PHONE_WINDOW = 10  # sn: bu süre içinde /api/state soran her uzak IP bir "bağ
 
 _hosts_cache = {"at": 0.0, "hosts": []}
 _qr_cache = {"url": None, "svg": None}
-_phones = {}
 _phones_lock = threading.Lock()
 
 
@@ -2536,20 +2613,88 @@ def pair_url():
     return pairing.pair_url(lan_hosts(), PORT, ACCESS_KEY, SERVER_NAME)
 
 
-def note_phone(ip, now=None):
-    if ip in LOCAL_IPS:
-        return
+# Aynı anda tek telefon: son PHONE_WINDOW sn içinde istek gönderen uzak cihaz "bağlı telefon"dur; başka bir
+# cihaz o sürede gelirse PHONE_BUSY (409) alır. Bu bilgisayardaki tarayıcı sayılmaz. Bilgisayarda onaylanan
+# yeni eşleşme eski telefonun yerini alır.
+_phone = {"ip": None, "seen": 0.0, "name": None, "web": False}
+# Bilgisayardan "Bağlantıyı kes" denen ya da onaylı yeni telefonla yer değiştiren cihazlar: kendiliğinden geri
+# bağlanamaz (PHONE_KICKED); bilgisayarda yeniden izin verilince ya da Kumanda yeniden açılınca açılır.
+_kicked = set()
+
+
+def device_from_headers(headers):
+    """(ad, web mi): uygulama `X-Kumanda-Device` gönderir; tarayıcıda ad User-Agent'tan tahmin edilir."""
+    name = (headers.get("X-Kumanda-Device") or "").strip()
+    if name:
+        return discovery.PairRequests.clean_name(name), False
+    ua = headers.get("User-Agent") or ""
+    for needle, label in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                          ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux")):
+        if needle in ua:
+            return label, True
+    return None, True
+
+
+def claim_phone(ip, name=None, web=False, now=None, force=False):
+    """[ip]'yi bağlı telefon yapar; başka bir telefon bağlıysa onun adını döner (istek reddedilir)."""
+    if ip in LOCAL_IPS or ip in lan_hosts():  # bu bilgisayarın kendisi (LAN adresiyle açılan tarayıcı dahil)
+        return None
+    now = now or time.time()
     with _phones_lock:
-        _phones[ip] = now or time.time()
+        cur = _phone["ip"]
+        if force:
+            _kicked.discard(ip)
+            if cur and cur != ip and now - _phone["seen"] <= PHONE_WINDOW:
+                _kicked.add(cur)  # yerini yeni telefona bıraktı
+        if cur and cur != ip and not force and now - _phone["seen"] <= PHONE_WINDOW:
+            return _phone["name"] or "?"
+        if cur != ip or name:
+            _phone.update(name=name or (_phone["name"] if cur == ip else None), web=web)
+        _phone.update(ip=ip, seen=now)
+    return None
+
+
+def phone_kicked(ip):
+    with _phones_lock:
+        return ip in _kicked
+
+
+def disconnect_phone():
+    """Bilgisayardan "Bağlantıyı kes": bağlı telefon düşer ve izin istemeden geri bağlanamaz."""
+    with _phones_lock:
+        if _phone["ip"]:
+            _kicked.add(_phone["ip"])
+        _phone.update(ip=None, seen=0.0, name=None, web=False)
+
+
+def pending_pair_requests(now=None):
+    """Bekleyen istekler; bağlı başka bir telefon varsa onun adı `replaces` (izin verilirse bağlantısı kesilir)."""
+    now = now or time.time()
+    with _phones_lock:
+        active = _phone["ip"] if _phone["ip"] and now - _phone["seen"] <= PHONE_WINDOW else None
+        name = _phone["name"]
+    items = PAIR_REQUESTS.pending()
+    for r in items:
+        r["replaces"] = (name or "?") if active and active != r["ip"] else None
+    return items
+
+
+def connected_phone(now=None):
+    """Bağlı telefon {name, web} ya da None."""
+    now = now or time.time()
+    with _phones_lock:
+        if not _phone["ip"] or now - _phone["seen"] > PHONE_WINDOW:
+            return None
+        return {"name": _phone["name"], "web": _phone["web"]}
+
+
+def note_phone(ip, now=None):
+    """Geriye uyumluluk (testler): adsız telefon olarak kaydeder."""
+    claim_phone(ip, now=now)
 
 
 def phone_count(now=None):
-    now = now or time.time()
-    with _phones_lock:
-        for ip, seen in list(_phones.items()):
-            if now - seen > PHONE_WINDOW:
-                del _phones[ip]
-        return len(_phones)
+    return 1 if connected_phone(now) else 0
 
 
 def push_host():
@@ -2634,8 +2779,78 @@ def desktop_info():
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
         "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
-        "connected": connected, "phase": phase, "phones": phone_count(),
+        "connected": connected, "phase": phase, "phones": phone_count(), "phone": connected_phone(),
+        "summoner": hello_summoner() if connected else None,
+        "pairRequests": pending_pair_requests(),
+        "pushUi": push_ui_visible(),
     }
+
+
+def push_ui_visible():
+    """Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü yalnız geliştiriciye gösterilir.
+
+    Normal kullanıcının Apple geliştirici anahtarı yoktur; bölüm onun için anlamsız. Anahtar zaten
+    kurulduysa ya da KUMANDA_DEV=1 ile açıldıysa görünür.
+    """
+    return PUSH.config.is_set() or os.environ.get("KUMANDA_DEV") == "1"
+
+
+# ---------------------------------------------------------------------------
+# Yerel ağda bulunma ve onaylı eşleşme (kumanda_discovery)
+# ---------------------------------------------------------------------------
+PAIR_REQUESTS = discovery.PairRequests()
+_advertiser = None
+
+
+def start_discovery():
+    """Bonjour duyurusunu (bir kez) başlatır. make_server'dan ayrı: testler ağda duyuru yapmasın."""
+    global _advertiser
+    if _advertiser is None and discovery.available():
+        _advertiser = discovery.Advertiser(SERVER_NAME, PORT, server_version(), lan_hosts).start()
+    return _advertiser
+
+
+def hello_summoner():
+    """İstemcide oturum açmış oyuncunun Riot ID'si ve profil simgesi; istemci kapalıysa None.
+
+    Eşleşmeden önce telefonda "hangi bilgisayar kimin" diye gösterilir. Aynı ağdaki herkes görebilir:
+    yalnız istemcinin arkadaş listesinde zaten herkese açık olan ad ve simge verilir.
+    """
+    try:
+        me = lcu.get("/lol-summoner/v1/current-summoner", timeout=2) or {}
+    except LCUOffline:
+        return None
+    name = me.get("gameName") or me.get("displayName") or ""
+    if not name:
+        return None
+    return {"name": name, "tag": me.get("tagLine") or "", "icon": me.get("profileIconId") or 0}
+
+
+def hello():
+    """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu, bilgisayarın adını ve (istemci açıksa)
+    oturumdaki oyuncuyu öğrenir. Erişim kodu içermez."""
+    return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True,
+            "summoner": hello_summoner()}
+
+
+def hello_icon():
+    """Oturumdaki oyuncunun profil simgesi (yalnız o; başka görsele kodsuz erişim yok)."""
+    s = hello_summoner()
+    return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+
+
+def pair_request_create(body, ip, authed=False):
+    """[authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon yer değiştirmek istiyor): kodsuz onay."""
+    created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
+    if not created:
+        return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
+    rid, code = created
+    print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor" + (f" (kod {code})" if code else " (eşleşmiş telefon)"))
+    return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL, "takeover": authed}
+
+
+def pair_request_device(rid):
+    return next((r["device"] for r in PAIR_REQUESTS.pending() if r["id"] == rid), "?")
 
 
 # ---------------------------------------------------------------------------
@@ -2672,6 +2887,19 @@ class Handler(BaseHTTPRequestHandler):
         key = self.headers.get("X-Key") or qs.get("k", [""])[0]
         return bool(key) and secrets.compare_digest(key, ACCESS_KEY)
 
+    def _phone_ok(self):
+        """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
+        ip = self.client_address[0]
+        if phone_kicked(ip):
+            self._send(409, err("PHONE_KICKED", "Bağlantı bilgisayardan kesildi"))
+            return False
+        name, web = device_from_headers(self.headers)
+        busy = claim_phone(ip, name, web)
+        if busy is None:
+            return True
+        self._send(409, err("PHONE_BUSY", f"Başka bir telefon bağlı: {busy}", device=busy))
+        return False
+
     def _from_local(self):
         return self.client_address[0] in LOCAL_IPS
 
@@ -2699,6 +2927,19 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/desktop/push"):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
+            return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/pair-decide":
+            try:
+                body = self._json_body()
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            if not PAIR_REQUESTS.decide(str(body.get("id") or ""), bool(body.get("allow"))):
+                return self._send(404, err("PAIR_EXPIRED", "İstek bulunamadı ya da süresi doldu"))
+            print("  eşleşme: " + ("izin verildi" if body.get("allow") else "reddedildi"))
+            return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/phone-disconnect":
+            disconnect_phone()
+            print("  telefonun bağlantısı kesildi")
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
@@ -2736,12 +2977,28 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/api/desktop/"):
             return self._desktop("GET", u.path)
 
+        if u.path == "/api/hello":
+            return self._send(200, hello())
+        if u.path == "/api/hello/icon":
+            data = hello_icon()
+            if data is None:
+                return self._send(404, err("ASSET_NOT_FOUND", "Görsel yok"))
+            return self._send(200, data, "image/jpeg", "max-age=300")
+        if u.path == "/api/pair-request":
+            rid = qs.get("id", [""])[0]
+            res = PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY)
+            if res.get("status") == "approved":
+                # Bilgisayarda onaylandı: bu telefon eski bağlı telefonun yerini alır.
+                claim_phone(self.client_address[0], *device_from_headers(self.headers), force=True)
+            return self._send(200, res)
+
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
                 return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+            if u.path.startswith("/api/") and not self._phone_ok():
+                return
             try:
                 if u.path == "/api/state":
-                    note_phone(self.client_address[0])
                     note_api_use()
                     st = build_state()
                     st["serverName"] = SERVER_NAME
@@ -2817,10 +3074,18 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/api/desktop/"):
             return self._desktop("POST", u.path)
+        if u.path == "/api/pair-request":
+            try:
+                body = self._json_body(max_len=4096)
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+        if u.path == "/api/action" and not self._phone_ok():
+            return
         if u.path.startswith("/api/push/"):
             try:
                 body = self._json_body()
@@ -2930,6 +3195,7 @@ def main(argv=None):
         if not configure_apns_cli(args.apns_key, args.apns_key_id, args.apns_team_id):
             return 2
     server = make_server(args.port)
+    start_discovery()
     print_banner(qr=not args.no_qr)
     try:
         server.serve_forever()

@@ -1,134 +1,172 @@
 # Kumanda Server
 
-League of Legends istemcisini telefondan yönetmek için bilgisayarda çalışan köprü sunucu.
-Bilgisayardaki League istemcisinin yerel API'sine (LCU) bağlanır ve telefona sade bir
-JSON API sunar. Mobil uygulama: [`kumanda-app`](https://github.com/duhanayan/kumanda-app).
+A bridge server that runs on your computer so you can control the League of Legends client from your phone.
+It connects to the local API of the League client on the computer (LCU) and offers the phone a simple
+JSON API. Mobile app: [`kumanda-app`](https://github.com/duhanayan/kumanda-app).
 
 ```
-📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League istemcisi (LCU)
+📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League client (LCU)
 ```
 
-## İndir ve kur
+## Download and install
 
-1. **[Son sürümü indir](https://github.com/duhanayan/kumanda-server/releases/latest)**:
-   Windows için `Kumanda-windows.zip`, Mac için `Kumanda-macos.zip`.
-2. **Windows:** zip'i bir klasöre çıkar, içindeki `Kumanda.exe`'yi çalıştır.
-   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi → Yine de çalıştır** (uygulama imzasız).
-   - Güvenlik duvarı sorarsa **Özel ağlar** için **Erişime izin ver** (telefonun bağlanabilmesi için gerekli).
-   - Pencere yerine tarayıcı açılırsa bilgisayarda Microsoft Edge WebView2 eksiktir; Kumanda yine çalışır.
-     Pencereli kullanmak için [WebView2'yi kur](https://developer.microsoft.com/microsoft-edge/webview2/).
-   - Kumanda açılmazsa `%APPDATA%\Kumanda\crash.log` dosyasını gönder.
-   **Mac:** zip'i aç, `Kumanda.app`'i Uygulamalar'a taşı; ilk açılışta sağ tık → **Aç**.
-3. League of Legends istemcisini aç ve giriş yap. Telefon ile bilgisayar **aynı Wi-Fi**'da olmalı.
-4. Telefondan bağlan:
-   - **Uygulama kurmadan (iPhone ve Android):** Kumanda penceresinde **Tarayıcıdan bağlan** bölümünü aç,
-     QR'ı telefonun kamerasıyla okut; Kumanda tarayıcıda açılır. iPhone'da Paylaş → **Ana Ekrana Ekle** ile
-     uygulama gibi kullanabilirsin.
-   - **Kumanda uygulamasıyla:** uygulamada **QR kodu tara** ile penceredeki büyük QR'ı okut.
+1. **[Download the latest release](https://github.com/duhanayan/kumanda-server/releases/latest)**:
+   `Kumanda-windows.zip` for Windows, `Kumanda-macos.zip` for Mac.
+2. **Windows:** extract the zip to a folder and run `Kumanda.exe` inside it.
+   - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
+   - If the firewall asks, choose **Allow access** for **Private networks** (needed so the phone can connect).
+   - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; Kumanda still works.
+     To use the windowed app, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
+   - If Kumanda doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.
+   **Mac:** unzip, move `Kumanda.app` to Applications; on first launch right-click → **Open**.
+3. Open the League of Legends client and sign in. The phone and the computer must be on the **same Wi-Fi**.
+4. Connect from your phone:
+   - **Without installing an app (iPhone and Android):** in the Kumanda window, open the **Connect from the browser**
+     section and scan the QR code with your phone's camera; Kumanda opens in the browser. On iPhone you can use
+     Share → **Add to Home Screen** to use it like an app.
+   - **With the Kumanda app:** tap **Scan QR code** in the app and scan the large QR code in the window.
 
-## Masaüstü uygulaması
+## Desktop app
 
-**Kumanda.app** (macOS) / **Kumanda.exe** (Windows) açılınca bir pencerede eşleştirme
-QR kodunu, bilgisayarın adını, League istemcisinin ve bağlı telefonların durumunu gösterir.
-Pencere kapanınca sunucu da kapanır. Hazır derlemeler: GitHub Releases (sürüm etiketlerinde
-[`desktop.yml`](.github/workflows/desktop.yml) üretir).
+When opened, **Kumanda.app** (macOS) / **Kumanda.exe** (Windows) shows a window with the pairing
+QR code, the computer's name, and the status of the League client and connected phones.
+Prebuilt binaries: GitHub Releases (built by
+[`desktop.yml`](.github/workflows/desktop.yml) on version tags).
 
-### Telefonla eşleştirme
+### Tray and launch at startup
 
-1. Bilgisayarda Kumanda'yı açın (telefon ve bilgisayar aynı Wi-Fi'da olmalı).
-2. Telefondaki Kumanda uygulamasında QR kodu tarayın (veya telefonun kamerasıyla:
-   `kumanda://pair?...` bağlantısı uygulamayı açar).
-3. Bitti. Adres değişirse (Wi-Fi ↔ kablo) uygulama QR'daki diğer adresleri kendisi dener.
+- Closing the window (and minimizing it on Windows) doesn't quit Kumanda: the server keeps running and
+  its icon stays in the tray on Windows and in the menu bar on macOS (a notification says so the first time).
+  Clicking the icon brings the window back; on macOS, clicking the Dock icon does too.
+- The icon's menu (right-click on Windows, right-click / ⌃-click on macOS): **Open Kumanda**,
+  **Start when the computer starts**, **Quit**. To close it completely, use **Quit** (⌘Q also works on macOS).
+- Kumanda doesn't open twice; trying to open it again brings the running window to the front.
+- **Start when the computer starts** is on from the first launch; Kumanda starts without a window
+  (`--background`) when you log in. On Windows it uses a "Kumanda" value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS `~/Library/LaunchAgents/com.kumanda.server.plist`.
+  The choice is saved in `desktop.json` in the data folder. This option is disabled when running from source.
 
-**Yeni kod oluştur** eski kodu hemen geçersiz kılar; telefonların QR'ı yeniden taraması gerekir.
-QR okunamıyorsa pencerenin altındaki "Elle bağlanma"da adres ve kod yazar.
-Sözleşme: [`docs/API.md` → QR ile eşleştirme](docs/API.md#qr-ile-eşleştirme).
+### Pairing with a phone
 
-### iPhone bildirimleri
+1. Open Kumanda on the computer (the phone and computer must be on the same Wi-Fi).
+2. Scan the QR code with the Kumanda app on the phone (or with the phone's camera:
+   the `kumanda://pair?...` link opens the app).
+3. Done. If the address changes (Wi-Fi ↔ cable), the app tries the other addresses from the QR code on its own.
 
-Maç bulununca, yasaklama ve seçim sırası gelince telefon kilitliyken de bildirim için sunucu Apple Push
-(APNs) kullanır; ücretli Apple Developer hesabında bir **APNs anahtarı** gerekir (App Store Connect →
-Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; `AuthKey_<KEYID>.p8`
-dosyası bir kez indirilebilir). Pencerede **Bildirimler** bölümünü açıp .p8 dosyasını seçin, Key ID ve
-Team ID'yi yazıp **Kaydet**'e basın; iPhone'da uygulama bildirim izni alınca kendini kaydeder, sonra
-**Test bildirimi gönder** ile deneyin. Penceresiz sunucuda:
+**Generate new code** invalidates the old code immediately; phones need to scan the QR code again.
+If the QR code can't be scanned, the phone app also finds the computer on the local network on its own: tap
+"Pair" next to it and click "Allow" on the computer.
+Contract: [`docs/API.md` → Pairing via QR code](docs/API.md#pairing-via-qr-code).
+
+### iPhone notifications
+
+To notify you when a match is found and when it's your turn to ban or pick, even while the phone is locked,
+the server uses Apple Push (APNs); this requires an **APNs key** from a paid Apple Developer account
+(App Store Connect → Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; the
+`AuthKey_<KEYID>.p8` file can be downloaded only once). This section is for developers and is hidden in the
+window by default: launch the app with the `KUMANDA_DEV=1` environment variable (it shows up on its own once a
+key is saved). Open the **Notifications** section in the window, choose the .p8 file, enter the Key ID and
+Team ID and press **Save**; on iPhone the app registers itself once it gets notification permission, then
+try it with **Send test notification**. On the windowless server:
 
 ```bash
 python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ
 ```
 
-Anahtar veri klasörüne (0600) kopyalanır; içeriği loglanmaz, pencerede gösterilmez. Android'de anahtar
-gerekmez (uygulama kendisi izler). Ayrıntılar: [`docs/API.md` → Bildirimler](docs/API.md#bildirimler-iphone-apns).
+The key is copied to the data folder (0600); its contents are never logged or shown in the window. Android
+doesn't need a key (the app watches on its own). Details: [`docs/API.md` → Notifications](docs/API.md#notifications-iphone-apns).
 
-## Kaynaktan çalıştırma
+## Running from source
 
-Penceresiz sunucu için gereken tek şey Python 3.10+:
+All the windowless server needs is Python 3.10+:
 
 ```bash
-python3 server.py            # veya: python3 server.py --port 8799
+python3 server.py            # or: python3 server.py --port 8799
 ```
 
-Açılışta terminalde telefondan açılacak adres, **erişim kodu**
-(`http://<bilgisayar-ip>:8765/?k=<kod>`) ve `requirements.txt` kuruluysa eşleştirme QR'ı yazar.
-Port `--port` veya `PORT` ortam değişkeniyle değişir.
+On startup it prints the address to open on the phone, the **access key**
+(`http://<computer-ip>:8765/?k=<key>`) and, if `requirements.txt` is installed, the pairing QR code.
+Change the port with `--port` or the `PORT` environment variable.
 
-Masaüstü penceresi ve iPhone bildirimleri için bağımlılıklar (`pywebview`, `segno`, `httpx[http2]`,
-`cryptography`; bunlar olmadan penceresiz sunucu yine açılır, bildirimler kapalı kalır):
+Dependencies for the desktop window and iPhone notifications (`pywebview`, `segno`, `httpx[http2]`,
+`cryptography`; without them the windowless server still starts, with notifications disabled):
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python kumanda_desktop.py    # veya: python kumanda_desktop.py --port 8799
+python kumanda_desktop.py    # or: python kumanda_desktop.py --port 8799
 ```
 
-### Veriler nerede?
+### Where is the data stored?
 
-`.kumanda_key` (erişim kodu), `autopilot.json`, bildirim dosyaları (`apns.json`, `apns_key.p8`,
-`push_devices.json`) ve `debug/`:
+`.kumanda_key` (access key), `autopilot.json`, notification files (`apns.json`, `apns_key.p8`,
+`push_devices.json`) and `debug/`:
 
-- Kaynaktan çalışırken eskisi gibi depo klasöründe. Depoda kod varsa kullanıcı klasörüne de
-  (yoksa) kopyalanır; böylece sonradan kurulan uygulama aynı kodla açılır, telefon eşli kalır.
-- Paketlenmiş uygulamada kullanıcı klasöründe: macOS `~/Library/Application Support/Kumanda`,
+- When running from source, in the repository folder as before. If the repository has a key, it is also
+  copied to the user folder (if none is there yet), so an app installed later opens with the same key and the
+  phone stays paired.
+- In the packaged app, in the user folder: macOS `~/Library/Application Support/Kumanda`,
   Windows `%APPDATA%\Kumanda`, Linux `~/.local/share/kumanda`.
-- `KUMANDA_DATA_DIR` ortam değişkeni ikisini de geçersiz kılar (testler için).
+- The `KUMANDA_DATA_DIR` environment variable overrides both (for tests).
 
-## Derleme (PyInstaller)
+## Building (PyInstaller)
 
 ```bash
 pip install -r requirements-dev.txt
 pyinstaller --noconfirm kumanda.spec
 ```
 
-- macOS → `dist/Kumanda.app` (pencereli, simgeli, `com.duhanayan.kumanda.desktop`, macOS 11+).
-  İmzasız olduğu için ilk açılışta Finder'da sağ tık → **Aç** gerekir.
-- Windows → `dist/Kumanda/Kumanda.exe` (tek klasör; klasörü olduğu gibi dağıtın). Pencere
-  WebView2 kullanır (Windows 10/11'de hazır gelir).
+- macOS → `dist/Kumanda.app` (windowed, with icon, `com.duhanayan.kumanda.desktop`, macOS 11+).
+  Because it is unsigned, the first launch needs right-click → **Open** in Finder.
+- Windows → `dist/Kumanda/Kumanda.exe` (one folder; distribute the folder as is). The window
+  uses WebView2 (built into Windows 10/11).
 
-Simgeler `assets/icon/` altında hazır; mobil uygulamanın simgesi değişirse
-`python scripts/make_icons.py <1024px.png>` ile yeniden üretin (macOS'te `.icns` de üretilir).
+Icons are ready under `assets/icon/`; if the mobile app's icon changes, regenerate them with
+`python scripts/make_icons.py <1024px.png>` (on macOS an `.icns` is generated too).
 
-Testler: `python3 -m unittest discover -s tests`.
+Tests: `python3 -m unittest discover -s tests`.
 
-## Özellikler
+## Features
 
-- Lobi kurma, mod değiştirme, rol seçimi, sıraya girme, maçı kabul etme
-- Şampiyon seçimi: gösterme, yasaklama, kilitleme, rol/sıra/şampiyon değişimi
-- Sihirdar büyüleri, rün sayfaları, önerilen rünler, rün düzenleyici, kostümler
-- Maç öncesi analiz (lig, form, şampiyon performansı, ustalık)
-- Arkadaşlar, sohbet, lobi sohbeti, davetler
-- Özel oyun botları
-- **Otomatik mod**: kabul / yasakla / seç / rün-büyü uygula (sunucuda çalışır,
-  telefon kilitliyken de)
-- `web/` altında tarayıcıdan açılan yedek arayüz
+- Creating lobbies, changing modes, choosing roles, queueing, accepting matches
+- Champion select: hover, ban, lock in, role/order/champion swaps
+- Summoner spells, rune pages, recommended runes, rune editor, skins
+- Pre-game analysis (rank, form, champion performance, mastery)
+- Friends, chat, lobby chat, invitations
+- Custom game bots
+- **Autopilot**: accept / ban / pick / apply runes and spells (runs on the server,
+  even while the phone is locked)
+- A fallback web interface under `web/` that opens in the browser
 
-API ayrıntıları: [`docs/API.md`](docs/API.md). Katkı ve dal yapısı:
+API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Notlar
+## Notes
 
-- LCU, Riot'un resmi olarak desteklemediği bir yerel API'dir; istemci güncellemeleri
-  bazı uçları bozabilir.
-- Oyuncunun normalde göremeyeceği bilgiyi veren özellikler (ör. rakip bekleme süresi
-  takibi) Riot kurallarına aykırıdır ve eklenmez.
-- `debug/champselect.jsonl` şampiyon seçimi ham verisini yerel olarak kaydeder
-  (oyuncu adları içerir, paylaşmayın; depoya girmez).
+- The LCU is a local API that Riot doesn't officially support; client updates may break
+  some endpoints.
+- Features that give information a player normally can't see (e.g. tracking enemy wait
+  times) violate Riot's rules and won't be added.
+- `debug/champselect.jsonl` stores raw champion select data locally
+  (it contains player names; don't share it; it isn't committed to the repository).
+
+## What Kumanda does and doesn't do
+
+**Does:** controls the League client on your own computer from your phone — lobby and queue, accepting/declining
+matches, champion select (pick, ban, runes, spells, ARAM bench), friends and chat, invitations; in pre-game
+analysis it shows only data the client already shows (rank, recent games, mastery) for the players in your own
+match; it reads game status from Riot's official Live Client Data API, only as far as your own team can see.
+The optional autopilot works only in **client menus** (accept, preset pick/ban/runes).
+
+**Doesn't:** show hidden information (hidden names stay hidden), dodge, automate anything inside the game, or
+offer enemy spell/jungle timers. It doesn't collect any data or send it outside your network: no accounts,
+analytics, ads or cloud; everything stays on the local network between your phone and computer
+(iPhone notifications go through Apple only, with your own APNs key). It's free and ad-free.
+
+Privacy policy: [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+## Legal
+
+Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+officially involved in producing or managing Riot Games properties. Riot Games, and all associated
+properties are trademarks or registered trademarks of Riot Games, Inc.

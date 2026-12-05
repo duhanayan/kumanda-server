@@ -1,30 +1,30 @@
-# Katkı rehberi
+# Contributing guide
 
-## Dal yapısı
+## Branch structure
 
-| Dal | Amaç |
+| Branch | Purpose |
 |---|---|
-| `main` | Yayınlanmış, kararlı sürüm. Doğrudan commit yok; sadece `develop`'tan sürüm birleştirmesi. Her birleştirme `vX.Y.Z` etiketi alır. |
-| `develop` | Entegrasyon dalı. Özellik dalları buraya pull request ile birleşir. |
-| `feature/<kisa-ad>` | Yeni özellik. `develop`'tan açılır. |
-| `fix/<kisa-ad>` | Hata düzeltmesi. `develop`'tan açılır. |
-| `hotfix/<kisa-ad>` | Yayındaki acil düzeltme. `main`'den açılır, hem `main` hem `develop`'a birleşir. |
+| `main` | Released, stable version. No direct commits; only release merges from `develop`. Every merge gets a `vX.Y.Z` tag. |
+| `develop` | Integration branch. Feature branches are merged here via pull request. |
+| `feature/<short-name>` | New feature. Branched from `develop`. |
+| `fix/<short-name>` | Bug fix. Branched from `develop`. |
+| `hotfix/<short-name>` | Urgent fix to a release. Branched from `main`, merged into both `main` and `develop`. |
 
-## Commit mesajları
+## Commit messages
 
-[Conventional Commits](https://www.conventionalcommits.org/) biçimi:
+[Conventional Commits](https://www.conventionalcommits.org/) format:
 
 ```
-feat(lobby): özel oyunda bot zorluğu değiştirme
-fix(chat): lobi değişince eski sohbet odası kullanılıyordu
-docs(api): /api/bots ucunu belgele
-refactor(lcu): istek yeniden deneme mantığını ayır
+feat(lobby): change bot difficulty in custom games
+fix(chat): old chat room was used after the lobby changed
+docs(api): document the /api/bots endpoint
+refactor(lcu): split out request retry logic
 ```
 
-Türler: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `style`.
+Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `style`.
 
-## API değişiklikleri
+## API changes
 
-Mobil uygulama `docs/API.md`'deki sözleşmeye güvenir. Bir alanı kaldırmak veya anlamını
-değiştirmek **kırıcı değişikliktir**: önce yeni alanı ekleyin, uygulama güncellenince
-eskisini kaldırın. Her API değişikliği aynı PR'da `docs/API.md`'yi günceller.
+The mobile app relies on the contract in `docs/API.md`. Removing a field or changing its
+meaning is a **breaking change**: add the new field first, and remove the old one once the
+app has been updated. Every API change updates `docs/API.md` in the same PR.

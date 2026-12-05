@@ -95,18 +95,69 @@ function show(id) {
 }
 
 // İstemci kapalı (server=false) veya sunucuya ulaşılamıyor (server=true)
-function showOffline(server) {
+// [block]: {kind: "busy" | "kicked", device}: başka bir telefon bağlı ya da bağlantı bilgisayardan kesildi.
+function showOffline(server, block = null) {
   const iconBox = $("#offline-icon");
-  if (iconBox.dataset.kind !== String(server)) {
-    iconBox.dataset.kind = String(server);
+  const kind = block ? block.kind : String(server);
+  if (iconBox.dataset.kind !== kind) {
+    iconBox.dataset.kind = kind;
     iconBox.replaceChildren(svgIcon(server ? "wifiOff" : "play", 44));
   }
-  $("#offline-title").textContent = server ? t("offline.serverTitle") : t("offline.clientTitle");
-  $("#offline-text").textContent = server ? t("offline.serverText") : t("offline.clientText");
+  const device = (block && block.device) || "?";
+  $("#offline-title").textContent = block ? t(block.kind === "kicked" ? "offline.kickedTitle" : "offline.busyTitle")
+    : server ? t("offline.serverTitle") : t("offline.clientTitle");
+  $("#offline-text").textContent = block ? (block.kind === "kicked" ? t("offline.kickedText") : t("offline.busyText", { device }))
+    : server ? t("offline.serverText") : t("offline.clientText");
   $("#offline-host").textContent = location.host;
-  $("#offline-host").hidden = !server;
-  $("#offline-retry").hidden = !server;
+  $("#offline-host").hidden = !server || !!block;
+  $("#offline-retry").hidden = !server || !!block;
+  const waiting = !!accessReq;
+  $("#offline-hint").hidden = !block || (block.kind === "kicked" && !waiting);
+  $("#offline-hint").textContent = waiting ? t("offline.requestWaiting") : block ? t("offline.takeoverHint", { device }) : "";
+  $("#offline-code").hidden = !block || !waiting || !accessReq.code;
+  $("#offline-code").textContent = waiting ? accessReq.code : "";
+  $("#offline-request").hidden = !block || waiting;
+  if (!block) stopAccessRequest();
   show("v-offline");
+}
+
+// Başka telefon bağlıyken / bağlantı kesilince bilgisayardan izin isteği (QR'sız eşleşmeyle aynı onay penceresi).
+// Onaylanınca sunucu bu cihazı bağlı telefon yapar; bir sonraki sorgu normal ekrana döner.
+let accessReq = null;
+let accessTimer = null;
+function stopAccessRequest() {
+  clearTimeout(accessTimer);
+  accessReq = null;
+}
+async function requestAccess() {
+  try {
+    const r = await fetch("/api/pair-request", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Key": KEY || "" },
+      body: JSON.stringify({ device: browserDeviceName() }),
+    });
+    const res = await r.json();
+    if (!r.ok || !res.id) { toast(errorText(res)); return; }
+    accessReq = { id: res.id, code: res.code };
+    poll();
+    const check = async () => {
+      if (!accessReq) return;
+      try {
+        const st = await (await fetch(`/api/pair-request?id=${encodeURIComponent(accessReq.id)}`)).json();
+        if (st.status === "pending") { accessTimer = setTimeout(check, 1000); return; }
+        if (st.status === "approved" && st.key) { KEY = st.key; storage.set("kumanda_key", KEY); }
+        stopAccessRequest();
+        poll();
+      } catch { accessTimer = setTimeout(check, 2000); }
+    };
+    accessTimer = setTimeout(check, 1000);
+  } catch { toast(t("profile.noConnection")); }
+}
+function browserDeviceName() {
+  const ua = navigator.userAgent;
+  for (const [needle, label] of [["iPhone", "iPhone"], ["iPad", "iPad"], ["Android", "Android"]]) {
+    if (ua.includes(needle)) return label;
+  }
+  return "Web";
 }
 
 // Sorgular arasında yerelde akan sayaçlar (maç bulundu, şampiyon seçimi, oyun saati).
@@ -166,6 +217,47 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), 3000);
 }
+
+// Ceza süresi: saatten kısaysa m:ss, uzunsa s:dd:ss, günden uzunsa "1 g 3 sa"
+function penaltyTime(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  if (sec >= 86400) return t("penalty.daysHours", { days: Math.floor(sec / 86400), hours: Math.floor((sec % 86400) / 3600) });
+  if (sec >= 3600) return `${Math.floor(sec / 3600)}:${mmss(sec % 3600).padStart(5, "0")}`;
+  return mmss(sec);
+}
+
+// Sıra cezaları (sunucunun penalty alanı) → satırlar, en önemlisi önce
+function penaltyLines(p) {
+  if (!p) return [];
+  const out = [];
+  if (p.ban) out.push(p.ban.permanent ? t("penalty.banPermanent") : t("penalty.ban", { time: penaltyTime(p.ban.seconds) }));
+  const lo = p.queueLockout;
+  if (lo && lo.seconds > 0) {
+    out.push(lo.mine || !lo.name ? t("penalty.lockoutMine", { time: penaltyTime(lo.seconds) })
+      : t("penalty.lockoutOther", { name: lo.name, time: penaltyTime(lo.seconds) }));
+  }
+  const lp = p.lowPriority;
+  if (lp && lp.seconds > 0) {
+    out.push(lp.mine || !(lp.names || []).length ? t("penalty.lowPriorityMine", { time: penaltyTime(lp.seconds) })
+      : t("penalty.lowPriorityOther", { names: lp.names.join(", "), time: penaltyTime(lp.seconds) }));
+  }
+  const games = (p.rankedRestriction || {}).games || 0;
+  if (games > 0) out.push(t("penalty.ranked", { n: games }));
+  if ((p.warnings || []).length) out.push(t("penalty.warning"));
+  return out;
+}
+
+function renderPenalty(p) {
+  const lines = penaltyLines(p);
+  for (const id of ["#home-penalty", "#lobby-penalty"]) {
+    const box = $(id);
+    box.hidden = !lines.length;
+    box.replaceChildren(...lines.map((line) => el("span", {}, line)));
+  }
+}
+
+// Sıra yasağı veya hesap yasağı varken sıraya girilemez
+const penaltyBlocksQueue = (p) => !!p && (!!p.ban || ((p.queueLockout || {}).seconds || 0) > 0);
 
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, sec) % 60).padStart(2, "0")}`;
 
@@ -333,6 +425,7 @@ function checkVersion(v) {
 function render(st) {
   checkVersion(st.webVersion);
   lastState = st;
+  if (st.locale) I18N.noteClientLocale(st.locale);
   $("#dot").classList.toggle("on", !!st.connected);
   $("#conn-text").textContent = st.connected ? t("profile.connected") : t("profile.notFound");
   document.body.classList.toggle("focus", !!st.connected && st.phase === "ReadyCheck");
@@ -347,6 +440,7 @@ function render(st) {
 
   renderSocialSummary(st.social);
   renderAutoIndicator(st);
+  renderPenalty(st.penalty);
   const s = st.summoner || {};
   $("#who").textContent = s.name ? `${s.name}${s.tag ? " #" + s.tag : ""}` : "";
   drawProfileAvatar(s);
@@ -532,7 +626,8 @@ function renderLobby(lb, search) {
     (lobbyPos.p1 === "UNSELECTED" || (lobbyPos.p1 !== "FILL" && lobbyPos.p2 === "UNSELECTED"));
   // İstemcinin kısıtlamaları (aynı birincil rol, ceza, takım boyutu…): varsa sıraya girilemez
   const restrictions = lb.restrictions || [];
-  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0;
+  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0 ||
+    penaltyBlocksQueue((lastState || {}).penalty);
   // Sıra aranırken alt not gizli (uygulamadaki gibi)
   $("#lobby-note").textContent = search ? "" :
     restrictions.length ? restrictions.map(restrictionText).join(" ") :
@@ -1809,12 +1904,16 @@ function renderProfileInfo(st) {
   $("#profile-version").textContent = st.serverVersion || "–";
 }
 
-// Dil seçme paneli: "Otomatik (telefonun dili)" ilk sırada, seçili altın
+// Dil seçme paneli (uygulamadaki gibi): "Telefonun dili", "İstemci dili", sonra diller; seçili altın
+function languageLabel() {
+  if (I18N.followClient) return t("profile.languageClient");
+  return I18N.saved ? I18N.LOCALES[I18N.saved] : t("profile.languageAuto");
+}
 function openLanguagePicker() {
-  const cur = I18N.saved || "";
-  const opts = [["", t("profile.languageAuto")], ...Object.entries(I18N.LOCALES)];
+  const cur = I18N.followClient ? I18N.CLIENT : I18N.saved || "";
+  const opts = [["", t("profile.languageAuto")], [I18N.CLIENT, t("profile.languageClient")], ...Object.entries(I18N.LOCALES)];
   openSheet("language", t("profile.language"), [el("div", { class: "opt-list" }, ...opts.map(([code, name]) =>
-    el("button", { class: "opt lang" + (code === cur ? " sel" : ""), lang: code ? code.replace("_", "-") : null,
+    el("button", { class: "opt lang" + (code === cur ? " sel" : ""), lang: I18N.LOCALES[code] ? code.replace("_", "-") : null,
       "aria-current": code === cur ? "true" : null,
       onclick: () => { closeSheet(); if (code !== cur) I18N.setLocale(code || null); } },
       el("span", {}, name))))]);
@@ -2355,6 +2454,7 @@ $("#btn-invite").onclick = openInvitePanel;
 
 
 $("#offline-retry").onclick = () => poll();
+$("#offline-request").onclick = requestAccess;
 
 $("#key-save").onclick = () => {
   KEY = $("#key-input").value.trim();
@@ -2384,7 +2484,14 @@ async function poll() {
   if (!polling) {
     polling = true;
     try {
-      render(await api("/api/state"));
+      const st = await api("/api/state");
+      if (st && (st.code === "PHONE_BUSY" || st.code === "PHONE_KICKED")) {
+        $("#dot").classList.remove("on");
+        showOffline(true, { kind: st.code === "PHONE_KICKED" ? "kicked" : "busy", device: st.params && st.params.device });
+      } else {
+        stopAccessRequest();
+        render(st);
+      }
     } catch (e) {
       if (needKey) { polling = false; return poll(); }
       $("#dot").classList.remove("on");
@@ -2428,6 +2535,9 @@ function demoState(kind) {
     return { ...base, phase: "None" };
   }
   if (kind === "lobby") return { ...base, phase: "Lobby", lobby };
+  if (kind === "penalty") return { ...base, phase: "Lobby", lobby, penalty: {
+    queueLockout: { seconds: 272, reason: "QUEUE_DODGER", mine: false, name: lobby.members[1] ? lobby.members[1].name : "" },
+    rankedRestriction: { games: 2 }, warnings: [{ type: "PunishmentIncurred", games: 0 }] } };
   if (kind === "queue") return { ...base, phase: "Matchmaking", lobby, search: { timeInQueue: 83, estimate: 140 } };
   if (kind === "ready") return { ...base, phase: "ReadyCheck", lobby, readyCheck: { response: "None", timer: 3 } };
   if (kind === "skin") return {
@@ -2515,7 +2625,7 @@ function demoState(kind) {
 
 // Profil > Ayarlar > Dil satırında seçili dilin adı ("Otomatik" = telefonun dili)
 function buildLangPicker() {
-  $("#profile-lang").textContent = I18N.saved ? I18N.LOCALES[I18N.saved] : t("profile.languageAuto");
+  $("#profile-lang").textContent = languageLabel();
 }
 
 // Dil dosyası yüklenince metinleri yerleştir ve başla

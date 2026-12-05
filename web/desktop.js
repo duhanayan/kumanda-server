@@ -23,11 +23,6 @@
     return r.json();
   }
 
-  function phaseName(phase) {
-    const key = `gamePhase.${phase}`;
-    return I18N.has(key) ? t(key) : phase;
-  }
-
   let lastWebUrl;
 
   async function copyWebUrl() {
@@ -85,14 +80,87 @@
       lastWebUrl = d.webUrl;
     }
 
-    $("#manual-addr").textContent = d.hosts && d.hosts.length ? d.hosts.map((h) => `${h}:${d.port}`).join("  ·  ") : "—";
-    $("#manual-key").textContent = d.key || "—";
-
-    $("#st-client").textContent = t(d.connected ? "desktop.clientConnected" : "desktop.clientClosed");
+    const s = d.connected ? d.summoner : null;
+    statusLine($("#st-client"), d.connected ? (s ? "desktop.clientConnectedAs" : "desktop.clientConnected") : "desktop.clientClosed",
+      s && s.name, s && s.tag ? `#${s.tag}` : "");
     $("#st-client-dot").className = "dot " + (d.connected ? "on" : "off");
-    $("#st-phones").textContent = d.phones > 0 ? t("desktop.phones", { n: d.phones }) : t("desktop.noPhones");
-    $("#st-phones-dot").className = "dot " + (d.phones > 0 ? "on" : "dim");
-    $("#st-phase").textContent = d.connected ? phaseName(d.phase || "None") : "—";
+    const ph = d.phone;
+    statusLine($("#st-phones"), ph ? "desktop.phoneConnected" : "desktop.noPhones",
+      ph && ph.name, ph && ph.web ? `(${t("desktop.browser")})` : "");
+    $("#st-phones-dot").className = "dot " + (ph ? "on" : "dim");
+    $("#btn-disconnect").hidden = !ph;
+    renderPairRequest(d.pairRequests || []);
+    $("#push").hidden = !d.pushUi;
+  }
+
+  // "Etiket: <b>ad</b> ek" (ad yoksa yalnız etiket); metinler textContent ile, HTML olarak değil.
+  function statusLine(el, key, name, extra) {
+    el.textContent = t(key);
+    if (!name) return;
+    el.append(": ");
+    const b = document.createElement("b");
+    b.textContent = name;
+    el.append(b);
+    if (extra) {
+      const m = document.createElement("span");
+      m.className = "muted-2";
+      m.textContent = ` ${extra}`;
+      el.append(m);
+    }
+  }
+
+  // Telefondan eşleşme isteği: en eski bekleyen istek gösterilir; karar verilince sıradaki gelir.
+  let pairReqId = null;
+
+  function renderPairRequest(list) {
+    const r = list[0];
+    const box = $("#pair-req");
+    if (!r) {
+      box.hidden = true;
+      pairReqId = null;
+      return;
+    }
+    if (r.id === pairReqId && $("#pair-req-replaces").textContent === (r.replaces ? t("desktop.pairReq.replaces", { device: r.replaces }) : "")) return;
+    pairReqId = r.id;
+    const text = $("#pair-req-text");
+    text.textContent = "";
+    const name = document.createElement("b");
+    name.textContent = r.device;
+    const [before, after] = t("desktop.pairReq.text", { device: "\u0000" }).split("\u0000");
+    text.append(before || "", name, after || "");
+    $("#pair-req-code").textContent = r.code;
+    // Eşleşmiş telefon yalnız yer değiştirmek istiyor: kod karşılaştırması yok, tek soruluk onay.
+    $("#pair-req-code").hidden = !r.code;
+    $("#pair-req-check").hidden = !r.code;
+    const rep = $("#pair-req-replaces");
+    rep.hidden = !r.replaces;
+    rep.textContent = r.replaces ? t("desktop.pairReq.replaces", { device: r.replaces }) : "";
+    box.hidden = false;
+    $("#pair-req-yes").focus();
+  }
+
+  async function disconnectPhone() {
+    busy = true;
+    try {
+      render(await api("POST", "/api/desktop/phone-disconnect", {}));
+      toast(t("desktop.disconnected"));
+    } catch { /* bir sonraki yoklamada güncellenir */ }
+    busy = false;
+  }
+
+  async function decidePair(allow) {
+    if (!pairReqId) return;
+    const id = pairReqId;
+    $("#pair-req").hidden = true;
+    busy = true;
+    try {
+      render(await api("POST", "/api/desktop/pair-decide", { id, allow }));
+      toast(t(allow ? "desktop.pairReq.allowed" : "desktop.pairReq.denied"));
+    } catch {
+      toast(t("desktop.pairReq.expired"));
+    } finally {
+      busy = false;
+    }
   }
 
   async function poll() {
@@ -132,7 +200,8 @@
 
   function buildLangPicker() {
     const sel = $("#lang-select");
-    const opts = [new Option(t("desktop.languageAuto"), "")];
+    // "Otomatik (Türkçe)": sistem dilinin kendi adıyla
+    const opts = [new Option(t("desktop.languageAuto", { lang: I18N.LOCALES[I18N.auto] || I18N.auto }), "")];
     for (const [code, name] of Object.entries(I18N.LOCALES)) {
       const o = new Option(name, code);
       o.lang = code.replace("_", "-");
@@ -238,7 +307,7 @@
   }
 
   function pushLoop() {
-    pushRefresh();
+    if (!$("#push").hidden) pushRefresh(); // gizliyken (normal kullanıcı) sorgulama yok
     // Kapalıyken sadece başlıktaki durum için seyrek; açıkken cihaz listesi için daha sık
     setTimeout(pushLoop, $("#push").open ? PUSH_POLL_MS : PUSH_POLL_MS * 3);
   }
@@ -321,6 +390,36 @@
     pushLoop();
   }
 
+  // Masaüstü penceresi içeriğe göre boyutlanır (pywebview); tarayıcıda hiçbir şey yapmaz.
+  let fitQueued = false;
+  let lastFit = 0;
+  function fitWindow() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+      fitQueued = false;
+      const api = window.pywebview && window.pywebview.api;
+      if (!api || !api.fit) return;
+      // Doğal yükseklik: gövdenin "en az ekran boyu" kuralı geçici olarak kaldırılıp ölçülür.
+      const body = document.body;
+      body.style.minHeight = "0";
+      const content = Math.ceil(body.getBoundingClientRect().height);
+      body.style.minHeight = "";
+      if (Math.abs(content - lastFit) < 2 && Math.abs(content - window.innerHeight) < 2) return;
+      lastFit = content;
+      api.fit(content, window.innerHeight);
+    });
+  }
+  window.addEventListener("pywebviewready", fitWindow);
+  window.addEventListener("resize", fitWindow);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(fitWindow);
+    document.addEventListener("DOMContentLoaded", () => {
+      for (const el of document.querySelectorAll(".desk-head, .desk-main > *")) ro.observe(el);
+    });
+  }
+  document.addEventListener("toggle", fitWindow, true);
+
   I18N.ready.then(() => {
     I18N.apply();
     buildLangPicker();
@@ -331,6 +430,9 @@
     $("#confirm").onclick = (e) => { if (e.target.id === "confirm") confirmBox(false); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
     $("#btn-copy-web").onclick = copyWebUrl;
+    $("#pair-req-yes").onclick = () => decidePair(true);
+    $("#btn-disconnect").onclick = disconnectPhone;
+    $("#pair-req-no").onclick = () => decidePair(false);
     // "Tarayıcıdan bağlan" açık/kapalı durumu hatırlanır
     const web = $("#web");
     try { web.open = localStorage.getItem("kumanda.webOpen") === "1"; } catch (e) { /* depolama yok */ }
@@ -338,5 +440,6 @@
       try { localStorage.setItem("kumanda.webOpen", web.open ? "1" : "0"); } catch (e) { /* depolama yok */ }
     });
     poll();
+    fitWindow();
   });
 })();

@@ -51,6 +51,7 @@ body.desk {
 .status li { display: flex; align-items: center; gap: 10px; padding: 10px 0; color: var(--text-2); }
 .status li + li { border-top: 1px solid var(--line); }
 .status b { color: var(--text); font-weight: 600; }
+.status .muted-2 { color: var(--muted-2); }
 .dot { width: 9px; height: 9px; transform: rotate(45deg); background: var(--muted-2); flex: none; }
 .dot.on { background: var(--green); box-shadow: 0 0 8px rgba(111, 211, 168, 0.6); }
 .dot.off { background: var(--copper); }
@@ -62,10 +63,6 @@ body.desk {
 
 .manual { border: 1px solid var(--line); background: var(--bg-2); padding: 10px 14px; }
 .manual summary { cursor: pointer; color: var(--muted); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
-.manual dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 2px; font-size: 13px; }
-.manual dt { color: var(--muted-2); }
-.manual dd { margin: 0; color: var(--text-2); font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; user-select: text; -webkit-user-select: text; }
-[dir="rtl"] .manual dd { text-align: right; }
 
 /* ---------- Onay ve bildirim ---------- */
 .confirm-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
@@ -116,3 +113,17 @@ body.desk {
   border: 1px solid var(--line-2); padding: 6px 8px; word-break: break-all; user-select: text; -webkit-user-select: text;
 }
 .web-text .outline-btn { height: 36px; align-self: flex-start; padding: 0 14px; }
+
+/* ---------- Telefondan eşleşme isteği ---------- */
+.pair-req { text-align: center; }
+.pair-req .confirm-actions { justify-content: center; }
+.pair-req-text { margin: 0; color: var(--text); }
+.pair-req-text b { color: var(--gold-hi); font-weight: 600; }
+.pair-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 40px; letter-spacing: 0.35em; padding-left: 0.35em;
+  color: var(--gold-hi); background: var(--bg-2); border: 1px solid var(--edge-2); padding-block: 10px;
+}
+
+/* ---------- Bağlı telefon: bağlantıyı kes / yer değiştirme isteği ---------- */
+.status .outline-btn.mini { margin-left: auto; height: 28px; padding: 0 12px; font-size: 12px; width: auto; flex: none; }
+.pair-req-replaces { margin: 10px 0 0; font-size: 13px; color: var(--copper-hi); }

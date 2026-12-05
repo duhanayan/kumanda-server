@@ -18,12 +18,18 @@ with open(os.path.join(ROOT, "kumanda_desktop.py"), encoding="utf-8") as f:
 a = Analysis(
     [os.path.join(ROOT, "kumanda_desktop.py")],
     pathex=[ROOT],
-    datas=[(os.path.join(ROOT, "web"), "web")],
+    datas=[(os.path.join(ROOT, "web"), "web"),
+           # tepsi / menü çubuğu simgesi
+           (os.path.join(ICON_DIR, "kumanda.png"), os.path.join("assets", "icon")),
+           (os.path.join(ICON_DIR, "kumanda.ico"), os.path.join("assets", "icon"))],
     # server içe aktarmaları dinamik değil ama kumanda_desktop server'ı fonksiyon içinde aktarıyor.
     # httpx/h2/cryptography: bildirimler (kumanda_apns bunları ilk gönderimde içe aktarır).
     hiddenimports=["server", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
-                   "kumanda_apns", "segno", "httpx", "h2", "hpack", "hyperframe", "certifi",
-                   "cryptography.hazmat.primitives.asymmetric.ec"],
+                   "kumanda_apns", "kumanda_discovery", "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
+                   "cryptography.hazmat.primitives.asymmetric.ec", "kumanda_tray"]
+                  # Tepsi: Windows'ta pystray (arka ucu çalışma anında seçiliyor), macOS'te PyObjC.
+                  + (["kumanda_tray_win", "pystray._win32", "PIL.Image"] if sys.platform == "win32" else [])
+                  + (["kumanda_tray_mac", "PyObjCTools.AppHelper"] if sys.platform == "darwin" else []),
     excludes=["tkinter"],
     noarchive=False,
 )

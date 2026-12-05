@@ -1,0 +1,154 @@
+"""Yerel ağda bulunma: onaylı eşleşme istekleri ve kod istemeyen uçlar."""
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from urllib.error import HTTPError
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("KUMANDA_DATA_DIR", tempfile.mkdtemp())
+
+import kumanda_discovery as discovery  # noqa: E402
+import server  # noqa: E402
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+class PairRequestsTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.reqs = discovery.PairRequests(clock=self.clock)
+
+    def test_key_only_after_approval_and_only_once(self):
+        rid, code = self.reqs.create("Duhan'ın iPhone'u", "192.168.1.5")
+        self.assertRegex(code, r"^\d{4}$")
+        self.assertEqual(self.reqs.status(rid, "192.168.1.5", lambda: "KEY"), {"status": "pending"})
+        self.assertEqual(self.reqs.pending()[0]["device"], "Duhan'ın iPhone'u")
+        self.assertTrue(self.reqs.decide(rid, True))
+        self.assertEqual(self.reqs.status(rid, "192.168.1.5", lambda: "KEY"), {"status": "approved", "key": "KEY"})
+        self.assertEqual(self.reqs.status(rid, "192.168.1.5", lambda: "KEY"), {"status": "expired"})
+
+    def test_other_ip_cannot_collect_key(self):
+        rid, _ = self.reqs.create("Telefon", "192.168.1.5")
+        self.reqs.decide(rid, True)
+        self.assertEqual(self.reqs.status(rid, "192.168.1.9", lambda: "KEY"), {"status": "expired"})
+
+    def test_denied(self):
+        rid, _ = self.reqs.create("Telefon", "1.1.1.1")
+        self.reqs.decide(rid, False)
+        self.assertEqual(self.reqs.status(rid, "1.1.1.1", lambda: "KEY"), {"status": "denied"})
+
+    def test_expires(self):
+        rid, _ = self.reqs.create("Telefon", "1.1.1.1")
+        self.clock.now += discovery.PAIR_REQUEST_TTL + 1
+        self.assertEqual(self.reqs.pending(), [])
+        self.assertFalse(self.reqs.decide(rid, True))
+
+    def test_limits_and_same_ip_replaces(self):
+        first, _ = self.reqs.create("A", "10.0.0.1")
+        self.reqs.create("A again", "10.0.0.1")
+        self.assertEqual([r["device"] for r in self.reqs.pending()], ["A again"])
+        self.assertEqual(self.reqs.status(first, "10.0.0.1", lambda: "K"), {"status": "expired"})
+        for i in range(2, discovery.MAX_PENDING + 1):
+            self.assertIsNotNone(self.reqs.create("X", f"10.0.0.{i}"))
+        self.assertIsNone(self.reqs.create("Y", "10.0.0.99"))
+
+    def test_device_name_cleaned(self):
+        rid, _ = self.reqs.create("  çok\n\tuzun " + "x" * 100, "1.1.1.1")
+        name = self.reqs.pending()[0]["device"]
+        self.assertTrue(name.startswith("çok uzun x"))
+        self.assertLessEqual(len(name), discovery.DEVICE_NAME_MAX)
+        self.reqs.create("", "1.1.1.2")
+        self.assertEqual(self.reqs.pending()[1]["device"], "Telefon")
+
+
+class EndpointsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import socket
+
+        with socket.socket() as sock:  # gerçek uygulamanın 8765'ine dokunmamak için boş port
+            sock.bind(("127.0.0.1", 0))
+            free = sock.getsockname()[1]
+        cls.old_port = server.PORT
+        cls.httpd = server.make_server(port=free, host="127.0.0.1")
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        server.PORT = cls.old_port
+
+    def call(self, method, path, body=None, headers=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method,
+                                     headers={"Content-Type": "application/json", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def test_push_ui_hidden_for_regular_users(self):
+        from unittest import mock
+
+        with mock.patch.object(server.PUSH.config, "is_set", return_value=False), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("KUMANDA_DEV", None)
+            self.assertFalse(server.push_ui_visible())
+            os.environ["KUMANDA_DEV"] = "1"
+            self.assertTrue(server.push_ui_visible())
+        with mock.patch.object(server.PUSH.config, "is_set", return_value=True):
+            self.assertTrue(server.push_ui_visible())
+
+    def test_hello_has_no_secret(self):
+        status, body = self.call("GET", "/api/hello")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["app"], "kumanda")
+        self.assertNotIn(server.ACCESS_KEY, json.dumps(body))
+
+    def test_hello_summoner_and_icon(self):
+        from unittest import mock
+
+        class FakeLCU:
+            def get(self, path, timeout=5):
+                return {"gameName": "Duhan", "tagLine": "EUW", "profileIconId": 29}
+
+            def request(self, method, path, body=None, raw=False, timeout=5):
+                return (200, b"JPEG") if path.endswith("/profile-icons/29.jpg") else (404, b"")
+
+        with mock.patch.object(server, "lcu", FakeLCU()):
+            server._cache["icons"].clear()
+            self.assertEqual(self.call("GET", "/api/hello")[1]["summoner"], {"name": "Duhan", "tag": "EUW", "icon": 29})
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/hello/icon", timeout=5) as r:
+                self.assertEqual(r.read(), b"JPEG")
+        server._cache["icons"].clear()
+
+    def test_full_flow_needs_desktop_approval(self):
+        status, body = self.call("POST", "/api/pair-request", {"device": "Test iPhone"})
+        self.assertEqual(status, 201)
+        rid = body["id"]
+        self.assertEqual(self.call("GET", f"/api/pair-request?id={rid}")[1], {"status": "pending"})
+        # Masaüstü başlığı olmadan karar verilemez
+        status, _ = self.call("POST", "/api/desktop/pair-decide", {"id": rid, "allow": True})
+        self.assertEqual(status, 403)
+        desk = {"X-Kumanda-Desktop": "1"}
+        status, info = self.call("POST", "/api/desktop/pair-decide", {"id": rid, "allow": True}, desk)
+        self.assertEqual(status, 200)
+        self.assertEqual(info["pairRequests"], [])
+        self.assertEqual(self.call("GET", f"/api/pair-request?id={rid}")[1],
+                         {"status": "approved", "key": server.ACCESS_KEY})
+
+
+if __name__ == "__main__":
+    unittest.main()

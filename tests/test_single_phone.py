@@ -1,0 +1,128 @@
+"""Aynı anda tek telefon; masaüstünde telefonun adı."""
+
+import unittest
+
+import server
+
+
+def reset():
+    server._phone.update(ip=None, seen=0.0, name=None, web=False)
+    server._kicked.clear()
+
+
+class DeviceNameTest(unittest.TestCase):
+    def test_app_header(self):
+        self.assertEqual(server.device_from_headers({"X-Kumanda-Device": " iPhone  11 "}), ("iPhone 11", False))
+
+    def test_browser_user_agent(self):
+        ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
+        self.assertEqual(server.device_from_headers({"User-Agent": ua}), ("iPhone", True))
+        self.assertEqual(server.device_from_headers({"User-Agent": "Mozilla/5.0 (Linux; Android 14)"}),
+                         ("Android", True))
+        self.assertEqual(server.device_from_headers({}), (None, True))
+
+
+class ClaimPhoneTest(unittest.TestCase):
+    def setUp(self):
+        reset()
+
+    tearDown = setUp
+
+    def test_first_phone_connects_and_is_named(self):
+        self.assertIsNone(server.claim_phone("10.0.0.2", "iPhone 11", False, now=100))
+        self.assertEqual(server.connected_phone(now=105), {"name": "iPhone 11", "web": False})
+        self.assertEqual(server.phone_count(now=105), 1)
+
+    def test_second_phone_is_refused_while_first_is_active(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        self.assertEqual(server.claim_phone("10.0.0.3", "Pixel 8", False, now=105), "iPhone 11")
+        self.assertEqual(server.connected_phone(now=105)["name"], "iPhone 11")
+
+    def test_slot_frees_after_window(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        later = 100 + server.PHONE_WINDOW + 1
+        self.assertIsNone(server.connected_phone(now=later))
+        self.assertIsNone(server.claim_phone("10.0.0.3", "Pixel 8", False, now=later))
+        self.assertEqual(server.connected_phone(now=later)["name"], "Pixel 8")
+
+    def test_force_replaces_current_phone(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        self.assertIsNone(server.claim_phone("10.0.0.3", None, True, now=101, force=True))
+        self.assertEqual(server.claim_phone("10.0.0.2", "iPhone 11", False, now=102), "?")
+
+    def test_same_phone_keeps_name_on_unnamed_request(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        server.claim_phone("10.0.0.2", None, True, now=101)
+        self.assertEqual(server.connected_phone(now=101), {"name": "iPhone 11", "web": False})
+
+    def test_own_lan_address_is_not_a_phone(self):
+        server._hosts_cache.update(at=10**12, hosts=["10.0.0.9"])
+        try:
+            server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+            self.assertIsNone(server.claim_phone("10.0.0.9", "Mac", True, now=101))
+            self.assertEqual(server.connected_phone(now=101)["name"], "iPhone 11")
+        finally:
+            server._hosts_cache.update(at=0.0, hosts=[])
+
+    def test_local_browser_is_not_a_phone(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        self.assertIsNone(server.claim_phone("127.0.0.1", None, True, now=101))
+        self.assertEqual(server.connected_phone(now=101)["name"], "iPhone 11")
+
+
+class DisconnectTest(unittest.TestCase):
+    def setUp(self):
+        reset()
+
+    tearDown = setUp
+
+    def test_disconnect_frees_slot_and_blocks_the_phone(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False)
+        server.disconnect_phone()
+        self.assertIsNone(server.connected_phone())
+        self.assertTrue(server.phone_kicked("10.0.0.2"))
+        self.assertIsNone(server.claim_phone("10.0.0.3", "Pixel 8", False))
+
+    def test_approved_takeover_kicks_old_phone_and_unblocks_new(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        server._kicked.add("10.0.0.3")
+        server.claim_phone("10.0.0.3", None, False, now=101, force=True)
+        self.assertFalse(server.phone_kicked("10.0.0.3"))
+        self.assertTrue(server.phone_kicked("10.0.0.2"))
+
+    def test_pending_requests_say_who_will_be_replaced(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False)
+        rid, _ = server.PAIR_REQUESTS.create("Pixel 8", "10.0.0.3")
+        try:
+            r = next(x for x in server.pending_pair_requests() if x["id"] == rid)
+            self.assertEqual(r["replaces"], "iPhone 11")
+            server.disconnect_phone()
+            r = next(x for x in server.pending_pair_requests() if x["id"] == rid)
+            self.assertIsNone(r["replaces"])
+        finally:
+            server.PAIR_REQUESTS.decide(rid, False)
+
+
+class TakeoverRequestTest(unittest.TestCase):
+    def test_paired_phone_gets_no_compare_code(self):
+        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.7", authed=True)
+        try:
+            self.assertEqual(status, 201)
+            self.assertEqual(body["code"], "")
+            self.assertTrue(body["takeover"])
+            r = next(x for x in server.PAIR_REQUESTS.pending() if x["id"] == body["id"])
+            self.assertTrue(r["takeover"])
+        finally:
+            server.PAIR_REQUESTS.decide(body["id"], False)
+
+    def test_new_device_still_gets_a_code(self):
+        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.8")
+        try:
+            self.assertEqual(len(body["code"]), 4)
+            self.assertFalse(body["takeover"])
+        finally:
+            server.PAIR_REQUESTS.decide(body["id"], False)
+
+
+if __name__ == "__main__":
+    unittest.main()
