@@ -95,21 +95,69 @@ function show(id) {
 }
 
 // İstemci kapalı (server=false) veya sunucuya ulaşılamıyor (server=true)
-// [busy]: başka bir telefon bağlı (PHONE_BUSY), değeri o telefonun adı.
-function showOffline(server, busy = null) {
+// [block]: {kind: "busy" | "kicked", device}: başka bir telefon bağlı ya da bağlantı bilgisayardan kesildi.
+function showOffline(server, block = null) {
   const iconBox = $("#offline-icon");
-  const kind = busy != null ? "busy" : String(server);
+  const kind = block ? block.kind : String(server);
   if (iconBox.dataset.kind !== kind) {
     iconBox.dataset.kind = kind;
     iconBox.replaceChildren(svgIcon(server ? "wifiOff" : "play", 44));
   }
-  $("#offline-title").textContent = busy != null ? t("offline.busyTitle") : server ? t("offline.serverTitle") : t("offline.clientTitle");
-  $("#offline-text").textContent = busy != null ? t("offline.busyText", { device: busy || "?" })
+  const device = (block && block.device) || "?";
+  $("#offline-title").textContent = block ? t(block.kind === "kicked" ? "offline.kickedTitle" : "offline.busyTitle")
+    : server ? t("offline.serverTitle") : t("offline.clientTitle");
+  $("#offline-text").textContent = block ? (block.kind === "kicked" ? t("offline.kickedText") : t("offline.busyText", { device }))
     : server ? t("offline.serverText") : t("offline.clientText");
   $("#offline-host").textContent = location.host;
-  $("#offline-host").hidden = !server || busy != null;
-  $("#offline-retry").hidden = !server || busy != null;
+  $("#offline-host").hidden = !server || !!block;
+  $("#offline-retry").hidden = !server || !!block;
+  const waiting = !!accessReq;
+  $("#offline-hint").hidden = !block || (block.kind === "kicked" && !waiting);
+  $("#offline-hint").textContent = waiting ? t("offline.requestWaiting") : block ? t("offline.takeoverHint", { device }) : "";
+  $("#offline-code").hidden = !block || !waiting || !accessReq.code;
+  $("#offline-code").textContent = waiting ? accessReq.code : "";
+  $("#offline-request").hidden = !block || waiting;
+  if (!block) stopAccessRequest();
   show("v-offline");
+}
+
+// Başka telefon bağlıyken / bağlantı kesilince bilgisayardan izin isteği (QR'sız eşleşmeyle aynı onay penceresi).
+// Onaylanınca sunucu bu cihazı bağlı telefon yapar; bir sonraki sorgu normal ekrana döner.
+let accessReq = null;
+let accessTimer = null;
+function stopAccessRequest() {
+  clearTimeout(accessTimer);
+  accessReq = null;
+}
+async function requestAccess() {
+  try {
+    const r = await fetch("/api/pair-request", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Key": KEY || "" },
+      body: JSON.stringify({ device: browserDeviceName() }),
+    });
+    const res = await r.json();
+    if (!r.ok || !res.id) { toast(errorText(res)); return; }
+    accessReq = { id: res.id, code: res.code };
+    poll();
+    const check = async () => {
+      if (!accessReq) return;
+      try {
+        const st = await (await fetch(`/api/pair-request?id=${encodeURIComponent(accessReq.id)}`)).json();
+        if (st.status === "pending") { accessTimer = setTimeout(check, 1000); return; }
+        if (st.status === "approved" && st.key) { KEY = st.key; storage.set("kumanda_key", KEY); }
+        stopAccessRequest();
+        poll();
+      } catch { accessTimer = setTimeout(check, 2000); }
+    };
+    accessTimer = setTimeout(check, 1000);
+  } catch { toast(t("profile.noConnection")); }
+}
+function browserDeviceName() {
+  const ua = navigator.userAgent;
+  for (const [needle, label] of [["iPhone", "iPhone"], ["iPad", "iPad"], ["Android", "Android"]]) {
+    if (ua.includes(needle)) return label;
+  }
+  return "Web";
 }
 
 // Sorgular arasında yerelde akan sayaçlar (maç bulundu, şampiyon seçimi, oyun saati).
@@ -2401,6 +2449,7 @@ $("#btn-invite").onclick = openInvitePanel;
 
 
 $("#offline-retry").onclick = () => poll();
+$("#offline-request").onclick = requestAccess;
 
 $("#key-save").onclick = () => {
   KEY = $("#key-input").value.trim();
@@ -2431,10 +2480,11 @@ async function poll() {
     polling = true;
     try {
       const st = await api("/api/state");
-      if (st && st.code === "PHONE_BUSY") {
+      if (st && (st.code === "PHONE_BUSY" || st.code === "PHONE_KICKED")) {
         $("#dot").classList.remove("on");
-        showOffline(true, (st.params && st.params.device) || "");
+        showOffline(true, { kind: st.code === "PHONE_KICKED" ? "kicked" : "busy", device: st.params && st.params.device });
       } else {
+        stopAccessRequest();
         render(st);
       }
     } catch (e) {

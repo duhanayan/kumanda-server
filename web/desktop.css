@@ -123,3 +123,7 @@ body.desk {
   font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 40px; letter-spacing: 0.35em; padding-left: 0.35em;
   color: var(--gold-hi); background: var(--bg-2); border: 1px solid var(--edge-2); padding-block: 10px;
 }
+
+/* ---------- Bağlı telefon: bağlantıyı kes / yer değiştirme isteği ---------- */
+.status .outline-btn.mini { margin-left: auto; height: 28px; padding: 0 12px; font-size: 12px; width: auto; flex: none; }
+.pair-req-replaces { margin: 10px 0 0; font-size: 13px; color: var(--copper-hi); }

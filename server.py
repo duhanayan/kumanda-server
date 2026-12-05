@@ -103,6 +103,8 @@ def rotate_access_key():
     global ACCESS_KEY
     with _key_lock:
         ACCESS_KEY = paths.rotate_key(KEY_FILE, ACCESS_KEY)
+    with _phones_lock:
+        _kicked.clear()  # yeni kodla herkes yeniden eşleşir
     print("  Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.")
     return ACCESS_KEY
 
@@ -2615,6 +2617,9 @@ def pair_url():
 # cihaz o sürede gelirse PHONE_BUSY (409) alır. Bu bilgisayardaki tarayıcı sayılmaz. Bilgisayarda onaylanan
 # yeni eşleşme eski telefonun yerini alır.
 _phone = {"ip": None, "seen": 0.0, "name": None, "web": False}
+# Bilgisayardan "Bağlantıyı kes" denen ya da onaylı yeni telefonla yer değiştiren cihazlar: kendiliğinden geri
+# bağlanamaz (PHONE_KICKED); bilgisayarda yeniden izin verilince ya da Kumanda yeniden açılınca açılır.
+_kicked = set()
 
 
 def device_from_headers(headers):
@@ -2637,12 +2642,41 @@ def claim_phone(ip, name=None, web=False, now=None, force=False):
     now = now or time.time()
     with _phones_lock:
         cur = _phone["ip"]
+        if force:
+            _kicked.discard(ip)
+            if cur and cur != ip and now - _phone["seen"] <= PHONE_WINDOW:
+                _kicked.add(cur)  # yerini yeni telefona bıraktı
         if cur and cur != ip and not force and now - _phone["seen"] <= PHONE_WINDOW:
             return _phone["name"] or "?"
         if cur != ip or name:
             _phone.update(name=name or (_phone["name"] if cur == ip else None), web=web)
         _phone.update(ip=ip, seen=now)
     return None
+
+
+def phone_kicked(ip):
+    with _phones_lock:
+        return ip in _kicked
+
+
+def disconnect_phone():
+    """Bilgisayardan "Bağlantıyı kes": bağlı telefon düşer ve izin istemeden geri bağlanamaz."""
+    with _phones_lock:
+        if _phone["ip"]:
+            _kicked.add(_phone["ip"])
+        _phone.update(ip=None, seen=0.0, name=None, web=False)
+
+
+def pending_pair_requests(now=None):
+    """Bekleyen istekler; bağlı başka bir telefon varsa onun adı `replaces` (izin verilirse bağlantısı kesilir)."""
+    now = now or time.time()
+    with _phones_lock:
+        active = _phone["ip"] if _phone["ip"] and now - _phone["seen"] <= PHONE_WINDOW else None
+        name = _phone["name"]
+    items = PAIR_REQUESTS.pending()
+    for r in items:
+        r["replaces"] = (name or "?") if active and active != r["ip"] else None
+    return items
 
 
 def connected_phone(now=None):
@@ -2747,7 +2781,7 @@ def desktop_info():
         "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(), "phone": connected_phone(),
         "summoner": hello_summoner() if connected else None,
-        "pairRequests": PAIR_REQUESTS.pending(),
+        "pairRequests": pending_pair_requests(),
         "pushUi": push_ui_visible(),
     }
 
@@ -2805,13 +2839,14 @@ def hello_icon():
     return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
 
 
-def pair_request_create(body, ip):
-    created = PAIR_REQUESTS.create(body.get("device"), ip)
+def pair_request_create(body, ip, authed=False):
+    """[authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon yer değiştirmek istiyor): kodsuz onay."""
+    created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
     if not created:
         return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
     rid, code = created
-    print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor (kod {code})")
-    return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL}
+    print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor" + (f" (kod {code})" if code else " (eşleşmiş telefon)"))
+    return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL, "takeover": authed}
 
 
 def pair_request_device(rid):
@@ -2854,8 +2889,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _phone_ok(self):
         """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
+        ip = self.client_address[0]
+        if phone_kicked(ip):
+            self._send(409, err("PHONE_KICKED", "Bağlantı bilgisayardan kesildi"))
+            return False
         name, web = device_from_headers(self.headers)
-        busy = claim_phone(self.client_address[0], name, web)
+        busy = claim_phone(ip, name, web)
         if busy is None:
             return True
         self._send(409, err("PHONE_BUSY", f"Başka bir telefon bağlı: {busy}", device=busy))
@@ -2897,6 +2936,10 @@ class Handler(BaseHTTPRequestHandler):
             if not PAIR_REQUESTS.decide(str(body.get("id") or ""), bool(body.get("allow"))):
                 return self._send(404, err("PAIR_EXPIRED", "İstek bulunamadı ya da süresi doldu"))
             print("  eşleşme: " + ("izin verildi" if body.get("allow") else "reddedildi"))
+            return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/phone-disconnect":
+            disconnect_phone()
+            print("  telefonun bağlantısı kesildi")
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
@@ -3036,7 +3079,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body(max_len=4096)
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
-            return self._send(*pair_request_create(body, self.client_address[0]))
+            return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):

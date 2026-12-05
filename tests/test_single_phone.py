@@ -7,6 +7,7 @@ import server
 
 def reset():
     server._phone.update(ip=None, seen=0.0, name=None, web=False)
+    server._kicked.clear()
 
 
 class DeviceNameTest(unittest.TestCase):
@@ -67,6 +68,60 @@ class ClaimPhoneTest(unittest.TestCase):
         server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
         self.assertIsNone(server.claim_phone("127.0.0.1", None, True, now=101))
         self.assertEqual(server.connected_phone(now=101)["name"], "iPhone 11")
+
+
+class DisconnectTest(unittest.TestCase):
+    def setUp(self):
+        reset()
+
+    tearDown = setUp
+
+    def test_disconnect_frees_slot_and_blocks_the_phone(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False)
+        server.disconnect_phone()
+        self.assertIsNone(server.connected_phone())
+        self.assertTrue(server.phone_kicked("10.0.0.2"))
+        self.assertIsNone(server.claim_phone("10.0.0.3", "Pixel 8", False))
+
+    def test_approved_takeover_kicks_old_phone_and_unblocks_new(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+        server._kicked.add("10.0.0.3")
+        server.claim_phone("10.0.0.3", None, False, now=101, force=True)
+        self.assertFalse(server.phone_kicked("10.0.0.3"))
+        self.assertTrue(server.phone_kicked("10.0.0.2"))
+
+    def test_pending_requests_say_who_will_be_replaced(self):
+        server.claim_phone("10.0.0.2", "iPhone 11", False)
+        rid, _ = server.PAIR_REQUESTS.create("Pixel 8", "10.0.0.3")
+        try:
+            r = next(x for x in server.pending_pair_requests() if x["id"] == rid)
+            self.assertEqual(r["replaces"], "iPhone 11")
+            server.disconnect_phone()
+            r = next(x for x in server.pending_pair_requests() if x["id"] == rid)
+            self.assertIsNone(r["replaces"])
+        finally:
+            server.PAIR_REQUESTS.decide(rid, False)
+
+
+class TakeoverRequestTest(unittest.TestCase):
+    def test_paired_phone_gets_no_compare_code(self):
+        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.7", authed=True)
+        try:
+            self.assertEqual(status, 201)
+            self.assertEqual(body["code"], "")
+            self.assertTrue(body["takeover"])
+            r = next(x for x in server.PAIR_REQUESTS.pending() if x["id"] == body["id"])
+            self.assertTrue(r["takeover"])
+        finally:
+            server.PAIR_REQUESTS.decide(body["id"], False)
+
+    def test_new_device_still_gets_a_code(self):
+        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.8")
+        try:
+            self.assertEqual(len(body["code"]), 4)
+            self.assertFalse(body["takeover"])
+        finally:
+            server.PAIR_REQUESTS.decide(body["id"], False)
 
 
 if __name__ == "__main__":

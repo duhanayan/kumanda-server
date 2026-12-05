@@ -697,3 +697,4 @@ html.i18n-loading body { visibility: hidden; }
   background: var(--copper-bg, #24141A); border: 1px solid var(--copper-edge, #6A3A30); color: var(--copper-hi); font-size: 13px; line-height: 1.3;
 }
 .penalty-banner[hidden] { display: none; }
+.offline-code { font: 600 34px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 12px; color: var(--gold-hi); margin: 14px 0 4px; }

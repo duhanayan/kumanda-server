@@ -2,6 +2,8 @@
 
 ## Yayınlanmamış
 
+- Masaüstü: "Kumanda bağlı" satırında "Bağlantıyı kes" düğmesi. Bağlantısı kesilen telefon kendiliğinden geri bağlanamaz (`409 PHONE_KICKED`); telefonda "Bilgisayardan izin iste" ile yeniden bağlanır (`POST /api/desktop/phone-disconnect`)
+- Başka telefon bağlıyken "Bilgisayardan izin iste": bilgisayarda onay penceresi çıkar ("şu an bağlı olan cihazın bağlantısı kesilir: …"); izin verilince eski telefon düşer, yenisi bağlanır. Eşleşmiş telefon (erişim kodunu biliyor) için kod karşılaştırması yok; hiç eşleşmemiş yeni cihazlarda 4 haneli kod sürüyor. Bilgisayarın kendi LAN adresinden açılan tarayıcı telefon sayılmıyor
 - Aynı anda tek telefon: bir telefon bağlıyken başka bir telefon bağlanamaz (`409 PHONE_BUSY`, telefonda "Başka bir telefon bağlı: iPhone 11"). Bağlı telefon 10 sn istek göndermezse yer boşalır; bilgisayarda onaylanan yeni eşleşme eskisinin yerini alır. Uygulama cihaz adını `X-Kumanda-Device` başlığıyla gönderir, tarayıcıda ad User-Agent'tan tahmin edilir
 - Masaüstü penceresi: "League istemcisine bağlı: Fosforlu Kilot #EUW" (oturumdaki oyuncu), bağlı telefon sayısı yerine "Kumanda bağlı: iPhone 11". "Oyun durumu" satırı ve "Elle bağlanma" bölümü kaldırıldı. Dil seçicide "Otomatik (sistem dili)" yerine sistem dilinin adı yazıyor: "Otomatik (Türkçe)", "Automatic (English)"…
 - **Düzeltme:** Türkçe Windows'ta Kumanda açılırken "Kumanda başlatılamadı" diye çöküyordu (konsol cp1254 kodlamasında açılış bilgisi yazılamıyordu, `UnicodeEncodeError`). Çıktı her durumda UTF-8'e çevriliyor; açılış bilgisi yazılamasa bile uygulama açılıyor

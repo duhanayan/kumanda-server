@@ -39,8 +39,12 @@ class PairRequests:
         text = " ".join(str(name or "").split())[:DEVICE_NAME_MAX]
         return "".join(ch for ch in text if ch.isprintable()) or "Telefon"
 
-    def create(self, device, ip):
-        """Yeni istek: (id, kod) veya sınır doluysa None. Aynı IP'nin eski bekleyen isteği silinir."""
+    def create(self, device, ip, takeover=False):
+        """Yeni istek: (id, kod) veya sınır doluysa None. Aynı IP'nin eski bekleyen isteği silinir.
+
+        [takeover]: istek zaten erişim kodunu bilen (eşleşmiş) bir telefondan; yalnız bağlı telefonun yerini
+        almak için izin ister. Yeni yetki verilmediği için karşılaştırma kodu gerekmez (kod "" döner).
+        """
         with self._lock:
             self._prune()
             for rid in [rid for rid, r in self._items.items() if r["ip"] == ip and r["status"] == "pending"]:
@@ -48,9 +52,9 @@ class PairRequests:
             if sum(1 for r in self._items.values() if r["status"] == "pending") >= MAX_PENDING:
                 return None
             rid = secrets.token_urlsafe(16)
-            code = f"{secrets.randbelow(10000):04d}"
+            code = "" if takeover else f"{secrets.randbelow(10000):04d}"
             self._items[rid] = {"id": rid, "code": code, "device": self.clean_name(device), "ip": ip,
-                                "status": "pending", "created": self._clock()}
+                                "takeover": bool(takeover), "status": "pending", "created": self._clock()}
             return rid, code
 
     def pending(self):
@@ -58,7 +62,8 @@ class PairRequests:
         with self._lock:
             self._prune()
             items = sorted((r for r in self._items.values() if r["status"] == "pending"), key=lambda r: r["created"])
-            return [{"id": r["id"], "device": r["device"], "code": r["code"], "ip": r["ip"]} for r in items]
+            return [{"id": r["id"], "device": r["device"], "code": r["code"], "ip": r["ip"],
+                     "takeover": r.get("takeover", False)} for r in items]
 
     def decide(self, rid, allow):
         """Kullanıcının kararı. İstek yoksa/süresi dolduysa False."""

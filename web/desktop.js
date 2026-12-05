@@ -88,6 +88,7 @@
     statusLine($("#st-phones"), ph ? "desktop.phoneConnected" : "desktop.noPhones",
       ph && ph.name, ph && ph.web ? `(${t("desktop.browser")})` : "");
     $("#st-phones-dot").className = "dot " + (ph ? "on" : "dim");
+    $("#btn-disconnect").hidden = !ph;
     renderPairRequest(d.pairRequests || []);
     $("#push").hidden = !d.pushUi;
   }
@@ -119,7 +120,7 @@
       pairReqId = null;
       return;
     }
-    if (r.id === pairReqId) return;
+    if (r.id === pairReqId && $("#pair-req-replaces").textContent === (r.replaces ? t("desktop.pairReq.replaces", { device: r.replaces }) : "")) return;
     pairReqId = r.id;
     const text = $("#pair-req-text");
     text.textContent = "";
@@ -128,8 +129,23 @@
     const [before, after] = t("desktop.pairReq.text", { device: "\u0000" }).split("\u0000");
     text.append(before || "", name, after || "");
     $("#pair-req-code").textContent = r.code;
+    // Eşleşmiş telefon yalnız yer değiştirmek istiyor: kod karşılaştırması yok, tek soruluk onay.
+    $("#pair-req-code").hidden = !r.code;
+    $("#pair-req-check").hidden = !r.code;
+    const rep = $("#pair-req-replaces");
+    rep.hidden = !r.replaces;
+    rep.textContent = r.replaces ? t("desktop.pairReq.replaces", { device: r.replaces }) : "";
     box.hidden = false;
     $("#pair-req-yes").focus();
+  }
+
+  async function disconnectPhone() {
+    busy = true;
+    try {
+      render(await api("POST", "/api/desktop/phone-disconnect", {}));
+      toast(t("desktop.disconnected"));
+    } catch { /* bir sonraki yoklamada güncellenir */ }
+    busy = false;
   }
 
   async function decidePair(allow) {
@@ -415,6 +431,7 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
     $("#btn-copy-web").onclick = copyWebUrl;
     $("#pair-req-yes").onclick = () => decidePair(true);
+    $("#btn-disconnect").onclick = disconnectPhone;
     $("#pair-req-no").onclick = () => decidePair(false);
     // "Tarayıcıdan bağlan" açık/kapalı durumu hatırlanır
     const web = $("#web");
