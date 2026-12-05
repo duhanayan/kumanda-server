@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- Şampiyon seçimi: başlığın alt çizgisi kalan süreyle ortaya doğru kısalır (yasak sırasında kırmızı). Sunucu aşamanın toplam süresini `timeTotal` olarak gönderiyor; eski sunucularda uygulama toplamı süre sıçramalarından tahmin ediyor
 - ARAM şampiyon seçimi: üstte "Kullanılabilir şampiyonlar" şeridi (bank; öncelikli olanlar vurgulu, boş yuvalar 10'a kadar kesikli). Şampiyonu kilitledikten sonra banktaki bir şampiyona dokununca takas edilir. Sunucu `bench` alanını ve `bench_swap` komutunu (`POST /lol-champ-select/v1/session/bench/swap/{id}`) ekledi; bankta olmayan şampiyon için `BENCH_CHAMPION_UNAVAILABLE`
 - Yeni ARAM: seçim başında sunulan 2–3 şampiyon, şampiyon ızgarası yerine büyük kartlar olarak gösterilir; karta dokunmak seçer (istemcideki gibi). Sunucu `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) ve `rerollsRemaining` alanlarını, `reroll` komutunu (`POST /lol-champ-select/v1/session/my-selection/reroll`) ekledi; hak yoksa `REROLL_NOT_ALLOWED`
 - Web arayüzü: `?demo=aram` önizlemesi

@@ -259,6 +259,10 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 /* ---------- Şampiyon seçimi ---------- */
 #v-champ { height: calc(100dvh - var(--tab-h) - env(safe-area-inset-bottom)); min-height: 600px; }
 .cs-top { height: 46px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; padding-top: env(safe-area-inset-top); background: var(--head); border-bottom: 1px solid var(--line-2); box-sizing: content-box; }
+.cs-top { position: relative; }
+.cs-timebar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; }
+.cs-timebar i { display: block; height: 100%; background: var(--gold); transform-origin: center; transform: scaleX(0); transition: transform 1s linear, background-color 0.22s ease; }
+.ban-turn .cs-timebar i { background: var(--ban-red-hi); }
 .cs-top .diamond { width: 26px; height: 26px; }
 .cs-top .diamond span { font-size: 13px; }
 .cs-mode { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
@@ -358,7 +362,7 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .quit-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .quit-btns button { min-width: 96px; height: 40px; }
 @media (prefers-reduced-motion: reduce) {
-  .cs-top, .cs-top .diamond, .cs-top .diamond span, .trow, .champ img, #btn-lock, #cs-action::before { transition: none; }
+  .cs-timebar i, .cs-top, .cs-top .diamond, .cs-top .diamond span, .trow, .champ img, #btn-lock, #cs-action::before { transition: none; }
 }
 .cs-list h3 { font-family: var(--serif); font-size: 15px; letter-spacing: 0.08em; color: var(--gold-soft); text-transform: uppercase; }
 #cs-skins h3 { font-size: 17px; }
