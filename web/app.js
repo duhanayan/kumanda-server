@@ -46,7 +46,8 @@ let needKey = false;
 async function api(path, opts = {}) {
   const r = await fetch(path, {
     ...opts,
-    headers: { "X-Key": KEY || "", "Content-Type": "application/json" },
+    // Dil: sunucu mod adlarını bu dilde verir (istemci başka dilde olsa da)
+    headers: { "X-Key": KEY || "", "Content-Type": "application/json", "X-Kumanda-Lang": I18N.locale },
   });
   if (r.status === 401) {
     needKey = true;
