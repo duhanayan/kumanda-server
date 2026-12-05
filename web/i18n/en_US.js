@@ -155,6 +155,7 @@ I18N.register("en_US", {
   "restriction.PlayerDodgeRestriction": "A player has a dodge penalty.",
   "restriction.TeamMaxSizeRestriction": "The party is too large for this mode.",
   "restriction.TeamMinSizeRestriction": "The party is too small for this mode.",
+  "restriction.PlayersNotReady": "Some players haven't returned to the lobby yet.",
   "restriction.TeamSizeRestriction": "This party size can't queue for this mode (e.g. 4 players in Flex).",
   "restriction.TeamHighMMRMaxSizeRestriction": "At high ranks you can't queue with this many players.",
   "restriction.TeamDivisionRestriction": "The rank gap between players is too large for this mode.",

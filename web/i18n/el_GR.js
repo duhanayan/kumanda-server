@@ -155,6 +155,7 @@ I18N.register("el_GR", {
   "restriction.PlayerDodgeRestriction": "Ένας παίκτης έχει ποινή αποχώρησης από την επιλογή.",
   "restriction.TeamMaxSizeRestriction": "Η ομάδα είναι πολύ μεγάλη για αυτή τη λειτουργία.",
   "restriction.TeamMinSizeRestriction": "Η ομάδα είναι πολύ μικρή για αυτή τη λειτουργία.",
+  "restriction.PlayersNotReady": "Κάποιοι παίκτες δεν έχουν επιστρέψει ακόμα στο λόμπι.",
   "restriction.TeamSizeRestriction": "Αυτό το μέγεθος ομάδας δεν μπορεί να μπει σε αυτή τη λειτουργία (π.χ. 4 παίκτες στο Ευέλικτο).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Σε υψηλές κατατάξεις δεν μπορείς να μπεις σε ουρά με τόσους παίκτες.",
   "restriction.TeamDivisionRestriction": "Η διαφορά κατάταξης μεταξύ των παικτών είναι πολύ μεγάλη για αυτή τη λειτουργία.",

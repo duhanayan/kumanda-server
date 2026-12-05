@@ -155,6 +155,7 @@ I18N.register("es_MX", {
   "restriction.PlayerDodgeRestriction": "Un jugador tiene una penalización por abandonar la selección.",
   "restriction.TeamMaxSizeRestriction": "El grupo es demasiado grande para este modo.",
   "restriction.TeamMinSizeRestriction": "El grupo es demasiado pequeño para este modo.",
+  "restriction.PlayersNotReady": "Algunos jugadores todavía no regresan a la sala.",
   "restriction.TeamSizeRestriction": "Este tamaño de grupo no puede entrar a la cola de este modo (p. ej., 4 jugadores en Flexible).",
   "restriction.TeamHighMMRMaxSizeRestriction": "En rangos altos no puedes entrar a la cola con tantos jugadores.",
   "restriction.TeamDivisionRestriction": "La diferencia de rango entre los jugadores es demasiado grande para este modo.",

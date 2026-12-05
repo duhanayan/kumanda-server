@@ -156,6 +156,7 @@ I18N.register("tr_TR", {
   "restriction.PlayerDodgeRestriction": "Bir oyuncunun maçtan kaçma cezası var.",
   "restriction.TeamMaxSizeRestriction": "Lobi bu mod için fazla kalabalık.",
   "restriction.TeamMinSizeRestriction": "Lobi bu mod için yeterince kalabalık değil.",
+  "restriction.PlayersNotReady": "Bazı oyuncular henüz lobiye dönmedi.",
   "restriction.TeamSizeRestriction": "Lobideki oyuncu sayısı bu modda oynanamaz (ör. Esnek'te 4 kişi).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Yüksek ligde bu kadar kişiyle sıraya girilemez.",
   "restriction.TeamDivisionRestriction": "Oyuncuların ligleri arasındaki fark bu mod için çok büyük.",

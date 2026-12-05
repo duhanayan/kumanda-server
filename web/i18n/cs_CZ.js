@@ -155,6 +155,7 @@ I18N.register("cs_CZ", {
   "restriction.PlayerDodgeRestriction": "Jeden z hráčů má trest za opuštění výběru.",
   "restriction.TeamMaxSizeRestriction": "Skupina je pro tento režim příliš velká.",
   "restriction.TeamMinSizeRestriction": "Skupina je pro tento režim příliš malá.",
+  "restriction.PlayersNotReady": "Někteří hráči se ještě nevrátili do lobby.",
   "restriction.TeamSizeRestriction": "S takto velkou skupinou nelze do tohoto režimu (např. 4 hráči ve Flex).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Na vysokých úrovních nelze jít do fronty s tolika hráči.",
   "restriction.TeamDivisionRestriction": "Rozdíl v hodnocení mezi hráči je pro tento režim příliš velký.",

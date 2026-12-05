@@ -2263,6 +2263,19 @@ def bot_update(a):
     return bot_add({**a, "botUuid": ""})
 
 
+def not_ready_restriction(lb, phase):
+    """Lobiye henüz dönmemiş oyuncular (ör. maç sonu ekranında kalan arkadaş).
+
+    İstemci onları `ready: false` gösterir ama kısıtlama listesine koymaz; sıraya girmek o zaman
+    INVALID_PLAYER hatası verir. Bunu sahte bir kısıtlama olarak bildiriyoruz ki düğme kapansın.
+    Yalnız Lobby aşamasında ve kendimiz hazırken (sırada herkes `ready: false` görünür).
+    """
+    if phase != "Lobby" or not (lb.get("localMember") or {}).get("ready"):
+        return []
+    waiting = [m.get("puuid") or "" for m in lb.get("members") or [] if not m.get("isBot") and not m.get("ready")]
+    return [{"code": "PlayersNotReady", "puuids": waiting, "args": {}}] if waiting else []
+
+
 def lobby_members(lb, gc, is_custom):
     """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
     me = (lb.get("localMember") or {}).get("puuid")
@@ -2340,7 +2353,8 @@ def build_state():
                 "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
                 # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
                 "restrictions": [{"code": r.get("restrictionCode") or "", "puuids": r.get("puuids") or [],
-                                  "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []],
+                                  "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []]
+                                + not_ready_restriction(lb, phase),
                 # İstemci rolleri burada büyük harfle veriyor (MIDDLE); boşsa seçilmemiş
                 "members": lobby_members(lb, gc, is_custom),
                 "maxTeam": gc.get("maxTeamSize") or 5,

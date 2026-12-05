@@ -155,6 +155,7 @@ I18N.register("ro_RO", {
   "restriction.PlayerDodgeRestriction": "Un jucător are o penalizare pentru părăsirea selecției.",
   "restriction.TeamMaxSizeRestriction": "Grupul este prea mare pentru acest mod.",
   "restriction.TeamMinSizeRestriction": "Grupul este prea mic pentru acest mod.",
+  "restriction.PlayersNotReady": "Unii jucători nu s-au întors încă în lobby.",
   "restriction.TeamSizeRestriction": "Un grup de această mărime nu poate intra în coada acestui mod (ex.: 4 jucători la Flex).",
   "restriction.TeamHighMMRMaxSizeRestriction": "La ranguri înalte nu poți intra în coadă cu atât de mulți jucători.",
   "restriction.TeamDivisionRestriction": "Diferența de rang dintre jucători este prea mare pentru acest mod.",

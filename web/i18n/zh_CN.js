@@ -155,6 +155,7 @@ I18N.register("zh_CN", {
   "restriction.PlayerDodgeRestriction": "有玩家处于秒退惩罚中。",
   "restriction.TeamMaxSizeRestriction": "队伍人数过多，无法进行此模式。",
   "restriction.TeamMinSizeRestriction": "队伍人数不足，无法进行此模式。",
+  "restriction.PlayersNotReady": "部分玩家尚未返回房间。",
   "restriction.TeamSizeRestriction": "该队伍人数无法排队此模式（例如灵活排位 4 人）。",
   "restriction.TeamHighMMRMaxSizeRestriction": "高段位下无法以此人数组队排队。",
   "restriction.TeamDivisionRestriction": "玩家之间段位差距过大，无法进行此模式。",

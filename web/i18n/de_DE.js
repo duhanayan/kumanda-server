@@ -155,6 +155,7 @@ I18N.register("de_DE", {
   "restriction.PlayerDodgeRestriction": "Ein Spieler hat eine Dodge-Strafe.",
   "restriction.TeamMaxSizeRestriction": "Die Gruppe ist für diesen Modus zu groß.",
   "restriction.TeamMinSizeRestriction": "Die Gruppe ist für diesen Modus zu klein.",
+  "restriction.PlayersNotReady": "Einige Spieler sind noch nicht in die Lobby zurückgekehrt.",
   "restriction.TeamSizeRestriction": "Mit dieser Gruppengröße kann man diesen Modus nicht spielen (z. B. 4 Spieler in Flex).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Auf hohen Rängen kannst du nicht mit so vielen Spielern suchen.",
   "restriction.TeamDivisionRestriction": "Der Rangunterschied zwischen den Spielern ist für diesen Modus zu groß.",

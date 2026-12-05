@@ -155,6 +155,7 @@ I18N.register("vi_VN", {
   "restriction.PlayerDodgeRestriction": "Một người chơi đang bị phạt do né trận.",
   "restriction.TeamMaxSizeRestriction": "Nhóm quá đông cho chế độ này.",
   "restriction.TeamMinSizeRestriction": "Nhóm quá ít người cho chế độ này.",
+  "restriction.PlayersNotReady": "Một số người chơi chưa quay lại sảnh.",
   "restriction.TeamSizeRestriction": "Số người trong nhóm này không thể tìm trận ở chế độ này (vd. 4 người ở Linh Hoạt).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Ở rank cao, bạn không thể tìm trận với số người này.",
   "restriction.TeamDivisionRestriction": "Chênh lệch rank giữa các người chơi quá lớn cho chế độ này.",
