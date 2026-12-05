@@ -1,6 +1,6 @@
 # Değişiklik günlüğü
 
-## Yayınlanmamış
+## 1.3.0 — 2026-12-05
 
 - **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar
 - **Düzeltme:** telefonda okunan sohbetler istemcide okunmamış kalıyordu (rozet kaybolmuyordu). Sohbet açılınca istemcide kısa süre etkin yapılıp okundu işaretleniyor; PC'de açık bir sohbet varsa ona geri dönülüyor
