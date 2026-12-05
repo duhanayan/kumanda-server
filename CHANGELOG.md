@@ -2,6 +2,8 @@
 
 ## Yayınlanmamış
 
+- Aynı anda tek telefon: bir telefon bağlıyken başka bir telefon bağlanamaz (`409 PHONE_BUSY`, telefonda "Başka bir telefon bağlı: iPhone 11"). Bağlı telefon 10 sn istek göndermezse yer boşalır; bilgisayarda onaylanan yeni eşleşme eskisinin yerini alır. Uygulama cihaz adını `X-Kumanda-Device` başlığıyla gönderir, tarayıcıda ad User-Agent'tan tahmin edilir
+- Masaüstü penceresi: "League istemcisine bağlı: Fosforlu Kilot #EUW" (oturumdaki oyuncu), bağlı telefon sayısı yerine "Kumanda bağlı: iPhone 11". "Oyun durumu" satırı ve "Elle bağlanma" bölümü kaldırıldı. Dil seçicide "Otomatik (sistem dili)" yerine sistem dilinin adı yazıyor: "Otomatik (Türkçe)", "Automatic (English)"…
 - **Düzeltme:** Türkçe Windows'ta Kumanda açılırken "Kumanda başlatılamadı" diye çöküyordu (konsol cp1254 kodlamasında açılış bilgisi yazılamıyordu, `UnicodeEncodeError`). Çıktı her durumda UTF-8'e çevriliyor; açılış bilgisi yazılamasa bile uygulama açılıyor
 - Masaüstü penceresi yüksekliğini içeriğe göre ayarlıyor: boşluk ya da kesik kalmıyor, "Tarayıcıdan bağlan" / "Elle bağlanma" açılınca büyüyor, kapanınca küçülüyor (ekrana sığmazsa sayfa kayar)
 - Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü normal kullanıcıdan gizlendi: yalnız anahtar zaten kuruluysa ya da `KUMANDA_DEV=1` ile açılınca görünür (`/api/desktop/info` → `pushUi`)

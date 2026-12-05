@@ -43,7 +43,7 @@ diğerleri `403 LOCAL_ONLY` alır. `desktop.*` dosyaları da ağdan istenirse `4
 
 | Uç | Dönen |
 |---|---|
-| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phones`: son 10 sn'de `/api/state` soran farklı uzak IP sayısı. `phase`: istemci kapalıysa `null`. |
+| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi}`. `qrSvg`: segno ile çizilmiş satır içi SVG (segno yoksa `null`). `phone`: bağlı telefon `{name, web}` ya da `null` (bkz. "Tek telefon"); `phones`: 0/1 (eski alan). `summoner`: istemcide oturum açmış oyuncu `{name, tag, icon}` ya da `null`. `phase`: istemci kapalıysa `null`. |
 | `POST /api/desktop/rotate-key` | Yeni kod üretir; yanıt yeni `info`. |
 | `GET /api/desktop/push` | Bildirim durumu: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. Özel anahtarın içeriği ve cihaz belirteçleri **dönmez**; `id` belirtecin özetinin ilk 12 hanesi. |
 | `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → yeni durum. `p8`: .p8 dosyasının metni (≤ 16 KB); verilmezse kayıtlı anahtar kalır, sadece kimlikler değişir. Hata: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
@@ -451,3 +451,9 @@ Aşağıdaki uçlar **kod istemez**:
 - `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; `approved` iken bir kez `"key"` döner
   (yalnız isteği açan IP'ye). İstekler 120 sn sonra düşer.
 - Masaüstü (yalnız bu bilgisayar): `/api/desktop/info` → `pairRequests: [{id, device, code, ip}]`; `POST /api/desktop/pair-decide {id, allow}`.
+
+## Tek telefon
+
+Aynı anda yalnız bir telefon bağlanabilir. Son 10 sn içinde kodlu bir `/api/*` isteği (GET uçları ve `POST /api/action`) gönderen uzak cihaz "bağlı telefon"dur; o sürede başka bir IP'den gelen istekler `409 {code: "PHONE_BUSY", params: {device}}` alır (`device`: bağlı telefonun adı). Bağlı telefon 10 sn istek göndermezse yer boşalır. Bu bilgisayardaki tarayıcı (127.0.0.1) sayılmaz; görseller (`/icon`, `/asset`) ve bildirim kaydı (`/api/push/*`) bu kurala girmez. Bilgisayarda onaylanan QR'sız eşleşme (`GET /api/pair-request` → `approved`) eski telefonun yerini alır.
+
+Cihaz adı: uygulama her istekte `X-Kumanda-Device: iPhone 11` başlığını gönderir (ASCII, en çok 40 karakter). Başlık yoksa ad User-Agent'tan tahmin edilir (`iPhone`, `Android`…) ve `web: true` olur.

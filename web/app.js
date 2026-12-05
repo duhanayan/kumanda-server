@@ -95,17 +95,20 @@ function show(id) {
 }
 
 // İstemci kapalı (server=false) veya sunucuya ulaşılamıyor (server=true)
-function showOffline(server) {
+// [busy]: başka bir telefon bağlı (PHONE_BUSY), değeri o telefonun adı.
+function showOffline(server, busy = null) {
   const iconBox = $("#offline-icon");
-  if (iconBox.dataset.kind !== String(server)) {
-    iconBox.dataset.kind = String(server);
+  const kind = busy != null ? "busy" : String(server);
+  if (iconBox.dataset.kind !== kind) {
+    iconBox.dataset.kind = kind;
     iconBox.replaceChildren(svgIcon(server ? "wifiOff" : "play", 44));
   }
-  $("#offline-title").textContent = server ? t("offline.serverTitle") : t("offline.clientTitle");
-  $("#offline-text").textContent = server ? t("offline.serverText") : t("offline.clientText");
+  $("#offline-title").textContent = busy != null ? t("offline.busyTitle") : server ? t("offline.serverTitle") : t("offline.clientTitle");
+  $("#offline-text").textContent = busy != null ? t("offline.busyText", { device: busy || "?" })
+    : server ? t("offline.serverText") : t("offline.clientText");
   $("#offline-host").textContent = location.host;
-  $("#offline-host").hidden = !server;
-  $("#offline-retry").hidden = !server;
+  $("#offline-host").hidden = !server || busy != null;
+  $("#offline-retry").hidden = !server || busy != null;
   show("v-offline");
 }
 
@@ -2427,7 +2430,13 @@ async function poll() {
   if (!polling) {
     polling = true;
     try {
-      render(await api("/api/state"));
+      const st = await api("/api/state");
+      if (st && st.code === "PHONE_BUSY") {
+        $("#dot").classList.remove("on");
+        showOffline(true, (st.params && st.params.device) || "");
+      } else {
+        render(st);
+      }
     } catch (e) {
       if (needKey) { polling = false; return poll(); }
       $("#dot").classList.remove("on");
