@@ -98,3 +98,10 @@ class SpellsModeTest(HandlerErrorTest):
             self.assertEqual(self.request("/api/spells?mode=CLASSIC")[1], [{"mode": "CLASSIC"}])
             self.assertEqual(self.request("/api/spells")[1], [{"mode": "SWARM"}])
             self.assertEqual(self.request("/api/spells?mode=../x")[1], [{"mode": "SWARM"}])
+
+
+class PickTypeResponseTest(HandlerErrorTest):
+    def test_bots_missing_passed_through(self):
+        with mock.patch.object(server, "do_action", return_value=(200, {"botsMissing": 2})):
+            status, body = self.request("/api/action", {"type": "change_pick_type", "pickType": "draft"})
+        self.assertEqual((status, body["ok"], body["botsMissing"]), (200, True, 2))
