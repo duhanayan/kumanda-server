@@ -230,6 +230,9 @@ button.mcard.bot:active { border-color: var(--gold); }
 .pos-select .tx small { font-size: 10px; color: #B49A66; letter-spacing: 0.1em; }
 .pos-select .tx b { font-weight: 600; font-size: 14px; }
 .pos-select:disabled { opacity: 0.45; }
+#pick-type-btn { width: 100%; }
+#pick-type-btn small { text-transform: uppercase; }
+#pick-type-btn:disabled { opacity: 1; }
 /* Rol seçim paneli */
 .role-list { display: flex; flex-direction: column; gap: 6px; }
 .role-opt { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px; background: var(--panel-2); border: 1px solid var(--edge); text-align: start; }

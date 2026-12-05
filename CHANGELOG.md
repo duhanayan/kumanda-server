@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Custom games: pick type (Blind Pick, Draft Mode, All Random, Tournament Draft) for Summoner's Rift custom games. Asked when creating the game (`create_custom` → `pickType`, `/api/queues` → `pickTypes`) and shown in the lobby (`lobby.pickType` / `pickTypes`). The leader can change it in the lobby (`change_pick_type`): the client can't change a created lobby, so it is reopened with the same mode and the bots are added back; other players leave (the picker warns first)
 - **Fix:** the Auto mode spell picker showed the spells of whatever mode the client had selected (for example only Flee and Flash); it now always lists Summoner's Rift spells (`/api/spells?mode=CLASSIC`)
 - Auto mode: jungle picks with spells must include Smite (`AUTOPILOT_JUNGLE_NEEDS_SMITE`); the web picker keeps Smite in one of the slots
 - Auto mode: old settings are no longer copied into every role; roles start empty (only the on/off and auto-accept switches carry over)

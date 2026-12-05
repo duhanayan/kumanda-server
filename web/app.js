@@ -421,8 +421,40 @@ function renderQueues(qs) {
 }
 
 function chooseMode(q, btn) {
+  // Seçim türü olan özel modda (Sihirdar Vadisi) önce tür sorulur
+  if (q.custom && (q.pickTypes || []).length) {
+    return openPickTypeSheet(q.pickTypes, null, "", (pick) => {
+      pickingMode = false;
+      busy(btn, act("create_custom", { preset: q.custom, pickType: pick }));
+    });
+  }
   pickingMode = false;
   busy(btn, q.custom ? act("create_custom", { preset: q.custom }) : act("create_lobby", { queueId: q.id }));
+}
+
+// Özel oyunda seçim türü: blind | draft | allRandom | tournament
+const pickTypeName = (code) => t(`pick.${["draft", "allRandom", "tournament"].includes(code) ? code : "blind"}`);
+
+function openPickTypeSheet(types, current, note, onPick) {
+  openSheet("picktype", t("pick.title"), [
+    note ? el("p", { class: "muted small" }, note) : "",
+    el("div", { class: "opt-list" }, ...types.map((v) =>
+      el("button", { class: "opt" + (v === current ? " sel" : ""), onclick: () => { closeSheet(); if (v !== current) onPick(v); } },
+        el("span", {}, pickTypeName(v))))),
+  ]);
+}
+
+// Lobide seçim türünü değiştir: istemci kurulu lobide değiştirmediği için sunucu lobiyi
+// aynı mod ve botlarla yeniden açar; başka oyuncu varsa panel onların çıkacağını söyler
+function changePickType(lb) {
+  const others = (lb.members || []).some((m) => !m.bot && !m.isMe);
+  openPickTypeSheet(lb.pickTypes, lb.pickType, t(others ? "pick.recreatePlayersNote" : "pick.recreateNote"), async (pick) => {
+    const btn = $("#pick-type-btn");
+    btn.disabled = true;
+    const res = await act("change_pick_type", { pickType: pick });
+    btn.disabled = false;
+    if (res.ok && res.botsMissing > 0) toast(t("pick.botsMissing", { count: res.botsMissing }));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -630,6 +662,16 @@ function renderLobby(lb, search) {
   } else {
     $("#lobby-count").textContent = t("lobby.teamCount", { n: members.length, max: perRow });
     $("#lobby-members").replaceChildren(el("div", { class: "mrow" }, ...fill(members).map((m) => memberCard(m, lb))));
+  }
+
+  const pt = $("#pick-type");
+  pt.hidden = !(lb.isCustom && lb.pickType);
+  if (!pt.hidden) {
+    const can = lb.isLeader && (lb.pickTypes || []).length > 1 && !(lastState && lastState.search);
+    $("#pick-type-name").textContent = pickTypeName(lb.pickType);
+    $("#pick-type-chev").style.visibility = can ? "" : "hidden";
+    $("#pick-type-btn").disabled = !can;
+    $("#pick-type-btn").onclick = () => changePickType(lb);
   }
 
   const box = $("#positions");

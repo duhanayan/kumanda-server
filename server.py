@@ -320,6 +320,36 @@ CUSTOM_PRESETS = {
 for _p in CUSTOM_PRESETS.values():
     _p.update(name=CUSTOM_NAMES[_p["nameCode"]], group=GROUP_NAMES["custom"], groupCode="custom")
 
+# Özel oyunda seçim türü → istemcinin "mutator" kimliği. Lobi kurulduktan sonra istemci bunu
+# değiştirmiyor; değiştirmek için lobi aynı mod ve botlarla yeniden açılır (change_pick_type).
+PICK_TYPES = {"blind": 1, "draft": 2, "allRandom": 4, "tournament": 6}
+# Seçim türü seçilebilen özel modlar (ARAM ve antrenman aracı bugünkü gibi tek türle açılır)
+PRESET_PICK_TYPES = {"sr": ["blind", "draft", "allRandom", "tournament"]}
+for _k, _p in CUSTOM_PRESETS.items():
+    _p["pickTypes"] = PRESET_PICK_TYPES.get(_k, [])
+
+
+def pick_type_of(gc):
+    """Lobinin seçim türü (gameConfig.pickType, ör. "DraftModeSinglePickStrategy") → kodumuz."""
+    v = str(gc.get("pickType") or "").lower()
+    if not v:
+        return None
+    if "tournament" in v:
+        return "tournament"
+    if "draft" in v:
+        return "draft"
+    if "random" in v:
+        return "allRandom"
+    return "blind"
+
+
+def custom_preset_of(gc):
+    """Özel lobinin hazır ayarı ("sr", "aram", "practice") ya da None."""
+    if not gc.get("isCustom"):
+        return None
+    mode, map_id = (gc.get("gameMode") or "").upper(), gc.get("mapId")
+    return next((k for k, p in CUSTOM_PRESETS.items() if p["gameMode"] == mode and p["mapId"] == map_id), None)
+
 
 def queue_group(q):
     """Modun grubu (kod): ranked | normal | aram | arena | bots"""
@@ -390,7 +420,7 @@ def localized_queue_names(wait=0.0):
 def mode_list():
     """Telefonda gösterilecek tüm modlar: sıralı modlar + özel oyun/antrenman."""
     customs = [{"custom": k, "name": v["name"], "nameCode": v["nameCode"], "group": v["group"],
-                "groupCode": v["groupCode"]} for k, v in CUSTOM_PRESETS.items()]
+                "groupCode": v["groupCode"], "pickTypes": v["pickTypes"]} for k, v in CUSTOM_PRESETS.items()]
     names = localized_queue_names(wait=4) or {}
     return [dict(q, name=names.get(q["id"], q["name"])) for q in queues()] + customs
 
@@ -2442,6 +2472,9 @@ def build_state():
                 "queueNameCode": qcode,      # ad sunucuda üretildiyse dolu (ör. custom_sr), yoksa None
                 "queueNameParams": qparams,
                 "isCustom": is_custom,
+                # Özel oyunda seçim türü ve değiştirilebilecek türler (lider değiştirebilir)
+                "pickType": pick_type_of(gc) if is_custom else None,
+                "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
                 "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
                 "pos1": lm.get("firstPositionPreference", ""),
                 "pos2": lm.get("secondPositionPreference", ""),
@@ -2504,6 +2537,60 @@ def quit_champ_select():
     return lcu.request("POST", "/lol-lobby/v1/lobby/custom/cancel-champ-select")
 
 
+def create_custom_lobby(p, pick="blind"):
+    return lcu.request("POST", "/lol-lobby/v2/lobby", {
+        "isCustom": True,
+        "queueId": p["queueId"],
+        "customGameLobby": {
+            "lobbyName": f"Kumanda {secrets.randbelow(9000) + 1000}",
+            "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
+            "configuration": {
+                "gameMode": p["gameMode"],
+                "mapId": p["mapId"],
+                "teamSize": p["teamSize"],
+                "mutators": {"id": PICK_TYPES.get(pick, 1)},
+                "spectatorPolicy": "NotAllowed",
+                "gameMutator": "",
+                "gameServerRegion": "",
+            },
+        },
+    })
+
+
+def change_pick_type(pick):
+    """Özel lobinin seçim türünü değiştirir: istemci kurulu lobide değiştirmediği için lobi aynı
+    modla yeniden açılır ve botlar geri eklenir. Diğer oyuncular lobiden çıkar (telefon önceden uyarır)."""
+    lb = lcu.get("/lol-lobby/v2/lobby") or {}
+    gc = lb.get("gameConfig") or {}
+    key = custom_preset_of(gc)
+    if not key:
+        return 409, err("NOT_CUSTOM_LOBBY", "Özel oyun lobisinde değilsin")
+    if not (lb.get("localMember") or {}).get("isLeader"):
+        return 403, err("NOT_LEADER", "Yalnızca lobi lideri değiştirebilir")
+    preset = CUSTOM_PRESETS[key]
+    if pick not in preset["pickTypes"]:
+        return 400, err("UNKNOWN_PICK_TYPE", "Bu modda bu seçim türü yok")
+    old = pick_type_of(gc) or "blind"
+    if pick == old:
+        return 200, {"botsMissing": 0}
+    bots = [(m, team) for team in ("100", "200") for m in gc.get(f"customTeam{team}") or [] if m.get("isBot")]
+    status, data = lcu.request("DELETE", "/lol-lobby/v2/lobby")
+    if status >= 400:
+        return status, data
+    status, data = create_custom_lobby(preset, pick)
+    if status >= 400:
+        create_custom_lobby(preset, old)  # lobisiz kalma
+        return status, data
+    missing = 0
+    for m, team in bots:
+        position = (m.get("botPosition") or "").upper()
+        params = {"championId": m.get("botChampionId") or 0, "botDifficulty": m.get("botDifficulty") or "RSINTERMEDIATE",
+                  "teamId": team, "position": position if position in BOT_LANES else "MIDDLE", "botUuid": ""}
+        if lcu.request("POST", "/lol-lobby/v1/lobby/custom/bots", params)[0] >= 400:
+            missing += 1
+    return 200, {"botsMissing": missing}
+
+
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
@@ -2512,23 +2599,12 @@ def do_action(a):
         p = CUSTOM_PRESETS.get(a.get("preset"))
         if not p:
             return 400, err("UNKNOWN_CUSTOM_MODE", "Bilinmeyen özel mod")
-        return lcu.request("POST", "/lol-lobby/v2/lobby", {
-            "isCustom": True,
-            "queueId": p["queueId"],
-            "customGameLobby": {
-                "lobbyName": f"Kumanda {secrets.randbelow(9000) + 1000}",
-                "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
-                "configuration": {
-                    "gameMode": p["gameMode"],
-                    "mapId": p["mapId"],
-                    "teamSize": p["teamSize"],
-                    "mutators": {"id": 1},  # 1 = kapalı seçim (blind pick)
-                    "spectatorPolicy": "NotAllowed",
-                    "gameMutator": "",
-                    "gameServerRegion": "",
-                },
-            },
-        })
+        pick = a.get("pickType") or "blind"
+        if pick != "blind" and pick not in p["pickTypes"]:
+            return 400, err("UNKNOWN_PICK_TYPE", "Bu modda bu seçim türü yok")
+        return create_custom_lobby(p, pick)
+    if t == "change_pick_type":
+        return change_pick_type(a.get("pickType"))
     if t == "start_custom":
         return lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
     if t == "leave_lobby":
@@ -3216,6 +3292,8 @@ class Handler(BaseHTTPRequestHandler):
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
                # Sadece sunucunun kendi ürettiği mesajlarda dolu; istemci (LCU) mesajlarında None
                "code": data.get("code") if isinstance(data, Err) else None}
+        if ok and isinstance(data, dict) and "botsMissing" in data:
+            res["botsMissing"] = data["botsMissing"]  # change_pick_type: geri eklenemeyen bot sayısı
         if isinstance(data, Err):
             if data.get("params"):
                 res["params"] = data["params"]
