@@ -254,7 +254,6 @@ I18N.register("ko_KR", {
   "cs.spell1": "주문 1",
   "cs.spell2": "주문 2",
   "cs.runePage": "룬 페이지",
-  "cs.locked": "{champion} 선택 완료",
   "cs.finalizing": "선택이 끝났습니다. 곧 게임이 시작됩니다.",
   "cs.pickToShow": "팀에게 보여줄 챔피언을 선택하세요",
   "cs.pickToBan": "금지할 챔피언을 선택하세요",

@@ -254,7 +254,6 @@ I18N.register("pl_PL", {
   "cs.spell1": "Czar 1",
   "cs.spell2": "Czar 2",
   "cs.runePage": "STRONA RUN",
-  "cs.locked": "Zatwierdzono: {champion}",
   "cs.finalizing": "Wybór zakończony. Gra wkrótce się rozpocznie.",
   "cs.pickToShow": "Wybierz bohatera, którego chcesz pokazać drużynie",
   "cs.pickToBan": "Wybierz bohatera do zablokowania",

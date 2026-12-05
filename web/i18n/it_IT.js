@@ -254,7 +254,6 @@ I18N.register("it_IT", {
   "cs.spell1": "Incantesimo 1",
   "cs.spell2": "Incantesimo 2",
   "cs.runePage": "PAGINA DELLE RUNE",
-  "cs.locked": "{champion} confermato",
   "cs.finalizing": "Le scelte sono concluse. La partita inizierà a breve.",
   "cs.pickToShow": "Scegli un campione da mostrare alla squadra",
   "cs.pickToBan": "Scegli un campione da esiliare",

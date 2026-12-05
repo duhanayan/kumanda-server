@@ -255,7 +255,6 @@ I18N.register("tr_TR", {
   "cs.spell1": "1. büyü",
   "cs.spell2": "2. büyü",
   "cs.runePage": "RÜN SAYFASI",
-  "cs.locked": "{champion} kilitlendi",
   "cs.finalizing": "Seçimler tamam. Maç birazdan başlıyor.",
   "cs.pickToShow": "Takımına göstermek istediğin şampiyonu seç",
   "cs.pickToBan": "Yasaklanacak şampiyonu seç",

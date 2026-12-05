@@ -254,7 +254,6 @@ I18N.register("zh_TW", {
   "cs.spell1": "技能 1",
   "cs.spell2": "技能 2",
   "cs.runePage": "符文頁",
-  "cs.locked": "已鎖定 {champion}",
   "cs.finalizing": "選角已完成，遊戲即將開始。",
   "cs.pickToShow": "選擇要讓隊友看到的英雄",
   "cs.pickToBan": "選擇要禁用的英雄",

@@ -885,13 +885,9 @@ function renderChampSelect(cs) {
     csActionId = null;
     $("#btn-lock").hidden = true;
     $("#btn-skip-ban").hidden = true;
-    const locked = me.locked && me.championId;
-    $("#cs-locked").hidden = !locked;
-    if (locked) $("#cs-locked-text").textContent = t("cs.locked", { champion: champName[me.championId] || t("common.champion") });
     $("#cs-wait").textContent = cs.timerPhase === "FINALIZATION" ? t("cs.finalizing") : t("cs.waitTurn");
     return;
   }
-  $("#cs-locked").hidden = true;
   $("#btn-lock").hidden = false;
 
   // Yeni ARAM: sunulan 2–3 şampiyon ızgaranın yerine kart olarak; karta dokunmak seçer (istemcideki gibi)

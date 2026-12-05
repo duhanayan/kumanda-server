@@ -254,7 +254,6 @@ I18N.register("zh_CN", {
   "cs.spell1": "技能 1",
   "cs.spell2": "技能 2",
   "cs.runePage": "符文页",
-  "cs.locked": "已锁定 {champion}",
   "cs.finalizing": "选择已完成，游戏即将开始。",
   "cs.pickToShow": "选择要展示给队友的英雄",
   "cs.pickToBan": "选择要禁用的英雄",

@@ -254,7 +254,6 @@ I18N.register("ro_RO", {
   "cs.spell1": "Vraja 1",
   "cs.spell2": "Vraja 2",
   "cs.runePage": "PAGINĂ DE RUNE",
-  "cs.locked": "{champion} confirmat",
   "cs.finalizing": "Alegerile s-au încheiat. Jocul începe în curând.",
   "cs.pickToShow": "Alege un campion pe care să-l arăți echipei",
   "cs.pickToBan": "Alege un campion de interzis",

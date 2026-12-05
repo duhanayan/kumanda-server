@@ -254,7 +254,6 @@ I18N.register("cs_CZ", {
   "cs.spell1": "Kouzlo 1",
   "cs.spell2": "Kouzlo 2",
   "cs.runePage": "RUNOVÁ STRÁNKA",
-  "cs.locked": "{champion} potvrzen",
   "cs.finalizing": "Výběr je hotový. Hra brzy začne.",
   "cs.pickToShow": "Vyber šampiona, kterého ukážeš týmu",
   "cs.pickToBan": "Vyber šampiona k zakázání",

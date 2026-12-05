@@ -254,7 +254,6 @@ I18N.register("es_MX", {
   "cs.spell1": "Hechizo 1",
   "cs.spell2": "Hechizo 2",
   "cs.runePage": "PÁGINA DE RUNAS",
-  "cs.locked": "{champion} fijado",
   "cs.finalizing": "La selección terminó. La partida comenzará en breve.",
   "cs.pickToShow": "Elige un campeón para mostrarle a tu equipo",
   "cs.pickToBan": "Elige un campeón para prohibir",
