@@ -16,6 +16,7 @@ Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
 
 import base64
 import codecs
+import contextvars
 import io
 import json
 import os
@@ -38,6 +39,7 @@ import kumanda_pairing as pairing
 import kumanda_paths as paths
 import kumanda_push as push_mod
 import kumanda_push_events as push_events
+import kumanda_queue_names as queue_names
 
 # Windows konsolu (cp1252, Türkçe Windows'ta cp1254 vb.) Türkçe karakterleri ve çizgileri yazamaz; print()
 # uygulamayı çökertmesin diye çıktı UTF-8'e çevrilir, yazılamayan karakter "?" olur. Pencereli pakette stdout
@@ -364,11 +366,32 @@ def queues():
         return _cache["queues"] or []
 
 
+# İsteği yapan telefonun dili (X-Kumanda-Lang başlığı veya ?lang=); mod adları bu dilde verilir.
+_request_lang = contextvars.ContextVar("request_lang", default=None)
+QUEUE_NAMES = queue_names.QueueNames()
+
+
+def localized_queue_names(wait=0.0):
+    """Telefonun dilindeki resmi mod adları {id: ad}; telefon istemciyle aynı dildeyse veya adlar
+    henüz yoksa None (o zaman istemcinin adları kullanılır)."""
+    loc = queue_names.riot_locale(_request_lang.get())
+    if not loc:
+        return None
+    try:
+        client = queue_names.riot_locale(client_locale())
+    except LCUOffline:
+        client = None
+    if loc == client:
+        return None
+    return QUEUE_NAMES.get(loc, wait=wait)
+
+
 def mode_list():
     """Telefonda gösterilecek tüm modlar: sıralı modlar + özel oyun/antrenman."""
     customs = [{"custom": k, "name": v["name"], "nameCode": v["nameCode"], "group": v["group"],
                 "groupCode": v["groupCode"]} for k, v in CUSTOM_PRESETS.items()]
-    return queues() + customs
+    names = localized_queue_names(wait=4) or {}
+    return [dict(q, name=names.get(q["id"], q["name"])) for q in queues()] + customs
 
 
 def all_queue_names():
@@ -387,15 +410,16 @@ def all_queue_names():
 def queue_label(queue_id):
     """Sıranın adı: (ad, kod, parametreler). Kod sadece ad sunucuda üretildiyse dolu;
     istemciden gelen (zaten istemci dilinde olan) adlarda None."""
+    local = localized_queue_names() or {}
     for q in queues():
         if q["id"] == queue_id:
-            return q["name"], None, None
+            return local.get(queue_id, q["name"]), None, None
     code = CUSTOM_QUEUE_CODES.get(queue_id)
     if code:
         return CUSTOM_NAMES[code], code, None
     name = all_queue_names().get(queue_id)
     if name:
-        return name, None, None
+        return local.get(queue_id, name), None, None
     return f"Mod {queue_id}", "queue_unknown", {"id": queue_id}
 
 
@@ -3000,12 +3024,18 @@ class Handler(BaseHTTPRequestHandler):
 
     MAX_BODY = 64 * 1024
 
+    def _note_lang(self):
+        lang = self.headers.get("X-Kumanda-Lang") or parse_qs(urlparse(self.path).query).get("lang", [None])[0]
+        _request_lang.set(lang[:16] if lang else None)
+
     def do_GET(self):
         self._responded = False
+        self._note_lang()
         self._guarded(self._do_get)
 
     def do_POST(self):
         self._responded = False
+        self._note_lang()
         # Gövdeyi baştan oku: yanıt gövde okunmadan gönderilip bağlantı kapanırsa Windows bağlantıyı
         # sıfırlar (RST) ve telefon yanıtı (ör. 409, 401) değil "sunucuya ulaşılamadı" görür.
         length = int(self.headers.get("Content-Length") or 0)
