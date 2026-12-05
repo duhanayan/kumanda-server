@@ -93,6 +93,46 @@
     $("#st-phones").textContent = d.phones > 0 ? t("desktop.phones", { n: d.phones }) : t("desktop.noPhones");
     $("#st-phones-dot").className = "dot " + (d.phones > 0 ? "on" : "dim");
     $("#st-phase").textContent = d.connected ? phaseName(d.phase || "None") : "—";
+    renderPairRequest(d.pairRequests || []);
+  }
+
+  // Telefondan eşleşme isteği: en eski bekleyen istek gösterilir; karar verilince sıradaki gelir.
+  let pairReqId = null;
+
+  function renderPairRequest(list) {
+    const r = list[0];
+    const box = $("#pair-req");
+    if (!r) {
+      box.hidden = true;
+      pairReqId = null;
+      return;
+    }
+    if (r.id === pairReqId) return;
+    pairReqId = r.id;
+    const text = $("#pair-req-text");
+    text.textContent = "";
+    const name = document.createElement("b");
+    name.textContent = r.device;
+    const [before, after] = t("desktop.pairReq.text", { device: "\u0000" }).split("\u0000");
+    text.append(before || "", name, after || "");
+    $("#pair-req-code").textContent = r.code;
+    box.hidden = false;
+    $("#pair-req-yes").focus();
+  }
+
+  async function decidePair(allow) {
+    if (!pairReqId) return;
+    const id = pairReqId;
+    $("#pair-req").hidden = true;
+    busy = true;
+    try {
+      render(await api("POST", "/api/desktop/pair-decide", { id, allow }));
+      toast(t(allow ? "desktop.pairReq.allowed" : "desktop.pairReq.denied"));
+    } catch {
+      toast(t("desktop.pairReq.expired"));
+    } finally {
+      busy = false;
+    }
   }
 
   async function poll() {
@@ -331,6 +371,8 @@
     $("#confirm").onclick = (e) => { if (e.target.id === "confirm") confirmBox(false); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
     $("#btn-copy-web").onclick = copyWebUrl;
+    $("#pair-req-yes").onclick = () => decidePair(true);
+    $("#pair-req-no").onclick = () => decidePair(false);
     // "Tarayıcıdan bağlan" açık/kapalı durumu hatırlanır
     const web = $("#web");
     try { web.open = localStorage.getItem("kumanda.webOpen") === "1"; } catch (e) { /* depolama yok */ }

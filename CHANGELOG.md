@@ -2,6 +2,8 @@
 
 ## Yayınlanmamış
 
+- Yerel ağda kendiliğinden bulunma: sunucu kendini Bonjour ile (`_kumanda._tcp`) duyurur, telefon uygulaması bilgisayarı QR okutmadan bulur. Bağlanmak isteyen telefonun adı ve 4 haneli kod bilgisayar penceresinde çıkar; "İzin ver" denmeden erişim kodu verilmez (`/api/hello`, `/api/pair-request`, `/api/desktop/pair-decide`). Yeni bağımlılık: `zeroconf`
+- Riot yasal notu (README, web arayüzünde Profil → altta, 22 dil), `docs/PRIVACY.md` gizlilik politikası (İngilizce + Türkçe) ve Riot Developer Portal başvuru metinleri (`docs/RIOT_APPLICATION.md`); README'ye "Kumanda ne yapar, ne yapmaz" bölümü
 - Masaüstü: pencere kapatılınca (Windows'ta küçültülünce de) Kumanda kapanmıyor, tepside (macOS'te menü çubuğunda) çalışmaya devam ediyor; oturumdaki ilk gizlemede bunu söyleyen bir bildirim çıkıyor. Simgeye tıklamak pencereyi geri getirir; menüde "Kumanda'yı aç", "Bilgisayar açılınca başlat" ve "Çıkış" var (macOS'te ⌘Q da tamamen kapatır, Dock simgesine tıklamak pencereyi açar)
 - Masaüstü: Kumanda bilgisayar açılınca arka planda (penceresiz) başlıyor; ilk açılışta açık, menüden kapatılabilir ve seçim saklanır. Windows'ta `HKCU\…\Run`, macOS'te `~/Library/LaunchAgents/com.kumanda.server.plist`; yalnız paketlenmiş uygulamada. Yeni `--background` bayrağı
 - Masaüstü: Kumanda ikinci kez açılamıyor; açılmaya çalışılınca çalışan pencere öne geliyor ("Kumanda zaten çalışıyor olabilir" penceresi yerine)

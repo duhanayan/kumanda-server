@@ -129,6 +129,19 @@
       </div>
     </div>
   </div>
+  <!-- Telefondan eşleşme isteği (yerel ağda bulunan Kumanda'ya QR'sız bağlanma) -->
+  <div id="pair-req" class="confirm-bg" hidden>
+    <div class="confirm pair-req" role="alertdialog" aria-modal="true" aria-labelledby="pair-req-title">
+      <h3 id="pair-req-title" data-i18n="desktop.pairReq.title">Bağlanma isteği</h3>
+      <p id="pair-req-text" class="pair-req-text"></p>
+      <div class="pair-code" id="pair-req-code" dir="ltr">0000</div>
+      <p class="muted small" data-i18n="desktop.pairReq.check">Bu kod telefonundakiyle aynıysa izin ver.</p>
+      <div class="confirm-actions">
+        <button id="pair-req-no" class="outline-btn copper" data-i18n="desktop.pairReq.deny">Reddet</button>
+        <button id="pair-req-yes" class="primary" data-i18n="desktop.pairReq.allow">İzin ver</button>
+      </div>
+    </div>
+  </div>
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="desktop.js"></script>
