@@ -2632,7 +2632,7 @@ def device_from_headers(headers):
 
 def claim_phone(ip, name=None, web=False, now=None, force=False):
     """[ip]'yi bağlı telefon yapar; başka bir telefon bağlıysa onun adını döner (istek reddedilir)."""
-    if ip in LOCAL_IPS:
+    if ip in LOCAL_IPS or ip in lan_hosts():  # bu bilgisayarın kendisi (LAN adresiyle açılan tarayıcı dahil)
         return None
     now = now or time.time()
     with _phones_lock:

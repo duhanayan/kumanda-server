@@ -54,6 +54,15 @@ class ClaimPhoneTest(unittest.TestCase):
         server.claim_phone("10.0.0.2", None, True, now=101)
         self.assertEqual(server.connected_phone(now=101), {"name": "iPhone 11", "web": False})
 
+    def test_own_lan_address_is_not_a_phone(self):
+        server._hosts_cache.update(at=10**12, hosts=["10.0.0.9"])
+        try:
+            server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
+            self.assertIsNone(server.claim_phone("10.0.0.9", "Mac", True, now=101))
+            self.assertEqual(server.connected_phone(now=101)["name"], "iPhone 11")
+        finally:
+            server._hosts_cache.update(at=0.0, hosts=[])
+
     def test_local_browser_is_not_a_phone(self):
         server.claim_phone("10.0.0.2", "iPhone 11", False, now=100)
         self.assertIsNone(server.claim_phone("127.0.0.1", None, True, now=101))
