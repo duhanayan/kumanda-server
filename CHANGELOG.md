@@ -7,6 +7,9 @@
 - **Fix (Windows):** an action could succeed but the phone still showed "Couldn't reach the server". Request bodies are now always read before replying (Windows reset the connection when a reply was sent first), and an unexpected error in an endpoint returns `500 INTERNAL` instead of dropping the connection. Details go to `error.log` in the data folder (no access key in it)
 - Web: when the computer disconnects this phone (for example another phone was approved), the page goes back to the start screen with a "Disconnected from the computer" notice instead of staying on the old screen
 - Desktop: a new pairing request opens the window and brings it to the front, even when Kumanda is minimized to the tray / menu bar
+- Web lobby: the member and invite boxes all have the same width again (a chat CSS class with the same name overrode the team row's grid)
+- Web: no toast after adding, changing or removing a bot; the Auto mode "Recent" log was removed; the Auto mode champion picker uses the same role icons + search row as champion select
+- Web profile: the Connection section (computer name, server address) and the "same Wi-Fi" note were removed
 
 ## 1.4.0 — 2026-12-05
 

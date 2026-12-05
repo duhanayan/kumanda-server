@@ -1320,16 +1320,20 @@ function champSlots(key) {
 function openAutoChampPicker(key) {
   const other = key === "picks" ? auto.s.bans : auto.s.picks;
   let role = "";
-  const search = el("input", { type: "search", placeholder: t("auto.searchChampion"), autocomplete: "off" });
+  const search = el("input", { type: "search", placeholder: t("cs.search"), autocomplete: "off" });
   const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
   const grid = el("div", { class: "grid", style: "padding-bottom:0" });
-  const roles = el("div", { class: "role-filter" }, ...["", ...LANES]
-    .map((r) => [r, r ? t(`roleShort.${r}`) : t("roleShort.ALL")])
-    .map(([r, label]) => el("button", { class: r ? "" : "sel", onclick: (e) => {
-      role = r;
-      roles.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b === e.currentTarget));
+  // Şampiyon seçimiyle aynı düzen: solda rol simgeleri (aynı düğmeler), sağda arama.
+  const roles = $("#cs-roles").cloneNode(true);
+  roles.removeAttribute("id");
+  roles.querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("sel", b.dataset.role === "");
+    b.onclick = () => {
+      role = b.dataset.role;
+      roles.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
       draw();
-    } }, label)));
+    };
+  });
   const draw = () => {
     const term = fold(search.value.trim());
     const list = champList
@@ -1342,7 +1346,7 @@ function openAutoChampPicker(key) {
   };
   search.oninput = draw;
   openSheet("autochamp", key === "picks" ? t("auto.pickTitle") : t("auto.banTitle"),
-    [searchBox, roles, key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
+    [el("div", { class: "search-row" }, roles, searchBox), key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
   draw();
 }
 
@@ -1428,13 +1432,7 @@ function drawAuto() {
 
     el("div", { class: "auto-sec" },
       el("h4", {}, t("auto.runes")),
-      runeBtn),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.recent")),
-      auto.data.events.length
-        ? el("div", { class: "auto-log" }, ...auto.data.events.slice(0, 12).map((e) => el("div", {}, el("time", {}, e.time), autoEventText(e))))
-        : el("p", { class: "muted small" }, t("auto.noEvents"))));
+      runeBtn));
   $("#auto-body").scrollTop = scroll;
 }
 
@@ -1457,10 +1455,6 @@ function renderAutoIndicator(st) {
   banner.hidden = !show;
   if (show) {
     banner.replaceChildren(t("auto.bannerOn"), a.last ? el("span", {}, `· ${autoEventText(a.last)}`) : "");
-  }
-  // Panel açıksa son işlemleri canlı tut
-  if (auto.open && auto.data && a.last && (!auto.data.events[0] || auto.data.events[0].time !== a.last.time || auto.data.events[0].text !== a.last.text)) {
-    api("/api/autopilot").then((d) => { auto.data = d; if (auto.open && !sheetKind) drawAuto(); }).catch(() => {});
   }
 }
 
@@ -1699,7 +1693,7 @@ function msgBubble(m, group) {
     m.body,
     el("span", { class: "mtime" }, fmtTime(m.time)));
   if (!group || m.mine) return bubble;
-  return el("div", { class: "mrow" },
+  return el("div", { class: "msg-row" },
     el("span", { class: "msav" }, profileIcon(m.fromIcon) ? img(profileIcon(m.fromIcon)) : (m.from || "?").slice(0, 1).toUpperCase()),
     bubble);
 }
@@ -1916,12 +1910,9 @@ $("#tab-profile").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Profil: Bağlantı (bilgisayar, sunucu), Ayarlar (dil), Uygulama (sürüm, lisanslar)
+// Profil: Ayarlar (dil), Uygulama (sürüm, lisanslar)
 // ---------------------------------------------------------------------------
 function renderProfileInfo(st) {
-  const name = st.serverName || "";
-  $("#prow-computer").hidden = !name;
-  $("#profile-computer").textContent = name;
   $("#profile-version").textContent = st.serverVersion || "–";
 }
 
@@ -1959,7 +1950,6 @@ async function openLicenses() {
       el("details", {}, el("summary", {}, x.license), el("pre", {}, x.text)))));
 }
 
-$("#profile-server").textContent = location.host;
 $("#prow-lang").onclick = openLanguagePicker;
 $("#prow-licenses").onclick = openLicenses;
 
@@ -2423,10 +2413,9 @@ async function openBotPicker({ team, bot }) {
     grid.replaceChildren(...list
       .map((c) => el("button", { class: "champ" + (bot && bot.champion === c.id ? " sel" : ""), onclick: async () => {
         closeSheet();
-        const res = bot
-          ? await act("bot_update", { botUuid: bot.botUuid, internalName: bot.internalName, team: bot.team, championId: c.id, difficulty: bot.difficulty, position: bot.botPosition })
-          : await act("bot_add", { team, championId: c.id, difficulty: botDifficulty, position: botRole });
-        if (res.ok) toast(bot ? t("bot.updated") : t("bot.added", { champion: c.name }));
+        await (bot
+          ? act("bot_update", { botUuid: bot.botUuid, internalName: bot.internalName, team: bot.team, championId: c.id, difficulty: bot.difficulty, position: bot.botPosition })
+          : act("bot_add", { team, championId: c.id, difficulty: botDifficulty, position: botRole }));
       } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
   };
   search.oninput = draw;
@@ -2447,21 +2436,18 @@ function openBotPanel(m) {
     difficultyRow(m.difficulty, async (d) => {
       if (d === m.difficulty) return;
       closeSheet();
-      const res = await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: d, position: b.botPosition });
-      if (res.ok) toast(t("bot.difficultySet", { difficulty: diffLabel(d) }));
+      await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: d, position: b.botPosition });
     }),
     el("h4", {}, t("bot.role")),
     botRoleRow(m.botPosition, async (r) => {
       if (r === m.botPosition) return;
       closeSheet();
-      const res = await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: b.difficulty, position: r });
-      if (res.ok) toast(t("bot.roleSet", { role: posLabel(r) }));
+      await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: b.difficulty, position: r });
     }),
     el("button", { class: "outline-btn", style: "height:46px", onclick: () => openBotPicker({ bot: b }) }, t("bot.changeChampion")),
     el("button", { class: "outline-btn copper", style: "height:46px", onclick: async () => {
       closeSheet();
-      const res = await act("bot_remove", { botUuid: b.botUuid, internalName: b.internalName, team: b.team });
-      if (res.ok) toast(t("bot.removed"));
+      await act("bot_remove", { botUuid: b.botUuid, internalName: b.internalName, team: b.team });
     } }, t("bot.remove")),
   ]);
 }
