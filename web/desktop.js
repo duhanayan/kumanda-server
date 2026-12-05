@@ -94,6 +94,7 @@
     $("#st-phones-dot").className = "dot " + (d.phones > 0 ? "on" : "dim");
     $("#st-phase").textContent = d.connected ? phaseName(d.phase || "None") : "—";
     renderPairRequest(d.pairRequests || []);
+    $("#push").hidden = !d.pushUi;
   }
 
   // Telefondan eşleşme isteği: en eski bekleyen istek gösterilir; karar verilince sıradaki gelir.
@@ -278,7 +279,7 @@
   }
 
   function pushLoop() {
-    pushRefresh();
+    if (!$("#push").hidden) pushRefresh(); // gizliyken (normal kullanıcı) sorgulama yok
     // Kapalıyken sadece başlıktaki durum için seyrek; açıkken cihaz listesi için daha sık
     setTimeout(pushLoop, $("#push").open ? PUSH_POLL_MS : PUSH_POLL_MS * 3);
   }
