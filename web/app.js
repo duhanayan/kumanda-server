@@ -1114,6 +1114,9 @@ function renderSpellSlots() {
 function renderRuneButton() {
   const cur = runes && runes.pages.find((p) => p.current);
   $("#rune-key").replaceChildren(...(cur && cur.keystone ? [img(cur.keystone)] : []));
+  // İkincil ağaç ana rünün köşesinde (oyundaki oyuncu kartlarındaki gibi)
+  $("#rune-sec").hidden = !(cur && cur.secondary);
+  $("#rune-sec").replaceChildren(...(cur && cur.secondary ? [img(cur.secondary)] : []));
   $("#rune-name").textContent = cur ? cur.name : t("runes.selectPage");
 }
 
