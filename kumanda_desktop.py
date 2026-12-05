@@ -318,6 +318,7 @@ def main(argv=None):
     api.attach(window)
     window.events.shown += lambda: lock_window(window)
     instance = setup_tray(window, server.DATA_DIR, args.background)
+    updater = start_updater(server, window)
     # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
     try:
         webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
@@ -325,7 +326,36 @@ def main(argv=None):
         run_in_browser(args.port, __import__("traceback").format_exc())
     if instance is not None:
         instance.close()
+    if updater is not None:
+        updater.stop()
     return shutdown(httpd)
+
+
+# Set by setup_tray: how to quit for real (the tray turns the window's X into "hide").
+_quit_app = None
+_window_hidden = None
+
+
+def start_updater(server, window):
+    """Background update checks for the packaged app (see kumanda_update)."""
+    import kumanda_paths
+    import kumanda_update
+    if not kumanda_update.enabled(kumanda_paths.is_frozen()):
+        return None
+    try:
+        current = os.environ.get("KUMANDA_FAKE_VERSION") or __version__  # dev testing only
+        updater = kumanda_update.Updater(
+            current, server.DATA_DIR,
+            phase_and_phone=server.update_gate,
+            quit_app=_quit_app or window.destroy,
+            window_hidden=_window_hidden or (lambda: False),
+        )
+        server.updater = updater
+        updater.start()
+        return updater
+    except Exception:  # noqa: BLE001 - updates are optional; never block startup
+        write_crash_log()
+        return None
 
 
 def setup_tray(window, data_dir, background):
@@ -354,6 +384,9 @@ def setup_tray(window, data_dir, background):
             else:
                 backend.install(controller)
             on_show = controller.show
+            global _quit_app, _window_hidden
+            _quit_app = controller.quit
+            _window_hidden = lambda: not controller.visible
         # Telefondan eşleşme isteği gelince onay penceresi görünsün (tepsideyse aç, öne getir).
         sys.modules["server"].on_pair_request = on_show
         instance = kumanda_tray.InstanceServer(data_dir, on_show)

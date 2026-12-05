@@ -91,6 +91,18 @@
     $("#btn-disconnect").hidden = !ph;
     renderPairRequest(d.pairRequests || []);
     $("#push").hidden = !d.pushUi;
+    renderVersion(d);
+  }
+
+  // Küçük sürüm satırı; güncelleme indirildiyse / kuruluyorsa kısa durum.
+  function renderVersion(d) {
+    const u = d.update;
+    const note = !u || !u.version ? ""
+      : u.state === "ready" ? t("desktop.updateReady", { version: u.version })
+        : u.state === "installing" ? t("desktop.updating", { version: u.version })
+          : u.state === "available" ? t("desktop.updateAvailable", { version: u.version })
+            : "";
+    $("#app-version").textContent = d.version ? `v${d.version}` + (note ? ` · ${note}` : "") : "";
   }
 
   // "Etiket: <b>ad</b> ek" (ad yoksa yalnız etiket); metinler textContent ile, HTML olarak değil.
