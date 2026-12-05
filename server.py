@@ -1405,6 +1405,22 @@ def translate_notice(text):
     return parse_notice(text)[0]
 
 
+def mark_read(conv_id):
+    """Telefonda açılan sohbeti istemcide okundu yapar.
+
+    İstemcide okundu işaretinin tek yolu sohbeti etkin (açık) yapmak; unreadMessageCount'u PUT etmek
+    işe yaramıyor. Sonra PC'de açık sohbet neyse ona dönülür, yoksa etkinlik bırakılır.
+    """
+    before = (lcu.get("/lol-chat/v1/conversations/active") or {}).get("id")
+    if before == conv_id:
+        return
+    lcu.request("PUT", "/lol-chat/v1/conversations/active", {"id": conv_id})
+    if before:
+        lcu.request("PUT", "/lol-chat/v1/conversations/active", {"id": before})
+    else:
+        lcu.request("DELETE", "/lol-chat/v1/conversations/active")
+
+
 def messages_state(conv_id):
     me = my_chat_id()
     flist = friends_state()
@@ -1412,6 +1428,8 @@ def messages_state(conv_id):
     known = friend_icons(flist)
     msgs = lcu.get(f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages") or []
     conv = next((c for c in lcu.get("/lol-chat/v1/conversations") or [] if c.get("id") == conv_id), {})
+    if conv.get("unreadMessageCount"):
+        mark_read(conv_id)
     group = conv.get("type", "chat") != "chat"
     out = []
     for m in msgs[-100:]:
