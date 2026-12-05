@@ -155,6 +155,7 @@ I18N.register("ja_JP", {
   "restriction.PlayerDodgeRestriction": "ドッジペナルティ中のプレイヤーがいます。",
   "restriction.TeamMaxSizeRestriction": "このモードにはパーティーの人数が多すぎます。",
   "restriction.TeamMinSizeRestriction": "このモードにはパーティーの人数が足りません。",
+  "restriction.PlayersNotReady": "まだロビーに戻っていないプレイヤーがいます。",
   "restriction.TeamSizeRestriction": "この人数ではこのモードのキューに入れません（例: フレックスで4人）。",
   "restriction.TeamHighMMRMaxSizeRestriction": "高ランク帯ではこの人数でキューに入れません。",
   "restriction.TeamDivisionRestriction": "このモードにはプレイヤー間のランク差が大きすぎます。",

@@ -155,6 +155,7 @@ I18N.register("ar_AE", {
   "restriction.PlayerDodgeRestriction": "أحد اللاعبين عليه عقوبة تهرّب.",
   "restriction.TeamMaxSizeRestriction": "المجموعة كبيرة جدًا لهذا النمط.",
   "restriction.TeamMinSizeRestriction": "المجموعة صغيرة جدًا لهذا النمط.",
+  "restriction.PlayersNotReady": "بعض اللاعبين لم يعودوا إلى الردهة بعد.",
   "restriction.TeamSizeRestriction": "لا يمكن لمجموعة بهذا الحجم البحث في هذا النمط (مثل 4 لاعبين في المصنّف المرن).",
   "restriction.TeamHighMMRMaxSizeRestriction": "في المراتب العالية لا يمكنك البحث مع هذا العدد من اللاعبين.",
   "restriction.TeamDivisionRestriction": "فارق المرتبة بين اللاعبين كبير جدًا لهذا النمط.",

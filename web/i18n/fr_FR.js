@@ -155,6 +155,7 @@ I18N.register("fr_FR", {
   "restriction.PlayerDodgeRestriction": "Un joueur a une pénalité d'esquive.",
   "restriction.TeamMaxSizeRestriction": "Le groupe est trop grand pour ce mode.",
   "restriction.TeamMinSizeRestriction": "Le groupe est trop petit pour ce mode.",
+  "restriction.PlayersNotReady": "Certains joueurs ne sont pas encore revenus dans le salon.",
   "restriction.TeamSizeRestriction": "Ce mode n'est pas accessible avec cette taille de groupe (ex. 4 joueurs en Flexible).",
   "restriction.TeamHighMMRMaxSizeRestriction": "À haut rang, vous ne pouvez pas lancer de recherche avec autant de joueurs.",
   "restriction.TeamDivisionRestriction": "L'écart de rang entre les joueurs est trop grand pour ce mode.",

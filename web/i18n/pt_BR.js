@@ -155,6 +155,7 @@ I18N.register("pt_BR", {
   "restriction.PlayerDodgeRestriction": "Um jogador tem uma penalidade por abandono de seleção.",
   "restriction.TeamMaxSizeRestriction": "O grupo é grande demais para este modo.",
   "restriction.TeamMinSizeRestriction": "O grupo é pequeno demais para este modo.",
+  "restriction.PlayersNotReady": "Alguns jogadores ainda não voltaram ao lobby.",
   "restriction.TeamSizeRestriction": "Este tamanho de grupo não pode entrar na fila deste modo (ex.: 4 jogadores na Flexível).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Em elos altos não é possível entrar na fila com tantos jogadores.",
   "restriction.TeamDivisionRestriction": "A diferença de elo entre os jogadores é grande demais para este modo.",

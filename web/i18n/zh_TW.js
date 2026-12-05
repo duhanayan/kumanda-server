@@ -155,6 +155,7 @@ I18N.register("zh_TW", {
   "restriction.PlayerDodgeRestriction": "有玩家正受到逃跑懲罰。",
   "restriction.TeamMaxSizeRestriction": "隊伍人數過多，無法進行此模式。",
   "restriction.TeamMinSizeRestriction": "隊伍人數不足，無法進行此模式。",
+  "restriction.PlayersNotReady": "部分玩家尚未返回房間。",
   "restriction.TeamSizeRestriction": "此隊伍人數無法排此模式（例如彈性積分 4 人）。",
   "restriction.TeamHighMMRMaxSizeRestriction": "高牌位時無法以此人數組隊排隊。",
   "restriction.TeamDivisionRestriction": "玩家之間的牌位差距過大，無法進行此模式。",

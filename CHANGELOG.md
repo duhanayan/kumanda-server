@@ -2,6 +2,7 @@
 
 ## Yayınlanmamış
 
+- **Düzeltme:** maç sonrası lobiye henüz dönmemiş bir arkadaş varken "Sıraya gir" etkin görünüyor, basınca INVALID_PLAYER hatası veriyordu. Sunucu bu oyuncuları `PlayersNotReady` kısıtlaması olarak bildiriyor: düğme kapanır, bekleyen oyuncu kırmızı işaretlenir, altta "Bazı oyuncular henüz lobiye dönmedi." yazar
 - **Düzeltme:** telefonda okunan sohbetler istemcide okunmamış kalıyordu (rozet kaybolmuyordu). Sohbet açılınca istemcide kısa süre etkin yapılıp okundu işaretleniyor; PC'de açık bir sohbet varsa ona geri dönülüyor
 - Maç öncesi analiz: istemci bazen bir oyuncuyu takım listesinden atlıyordu (analizde 5'e 4); eksik oyuncu şampiyon seçimleri listesinden tamamlanıyor, takımı oyun içi veriden (yoksa eksik kalan takımdan) bulunuyor
 - Maç öncesi analiz hızlandı: takım arkadaşları şampiyon seçimi sırasında önceden çekiliyor; oyun başlar başlamaz analiz telefonu beklemeden başlıyor; oyuncu verisi 10 dk hatırlanıyor (kendin ve premade arkadaşın anında gelir); istek zaman aşımı 25 sn'den 8 sn'ye indi, zaman aşımına uğrayan oyuncular herkes bittikten sonra bir kez daha deneniyor; biten oyuncular hemen gösteriliyor (bekleyenler `pending: true`). Arka plan analizi yalnız Kumanda son 15 dk içinde kullanıldıysa veya bildirim açıksa çalışır

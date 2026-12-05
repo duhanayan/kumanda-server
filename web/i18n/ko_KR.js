@@ -155,6 +155,7 @@ I18N.register("ko_KR", {
   "restriction.PlayerDodgeRestriction": "닷지 페널티를 받은 플레이어가 있습니다.",
   "restriction.TeamMaxSizeRestriction": "이 모드에 비해 파티 인원이 너무 많습니다.",
   "restriction.TeamMinSizeRestriction": "이 모드에 비해 파티 인원이 너무 적습니다.",
+  "restriction.PlayersNotReady": "아직 로비로 돌아오지 않은 플레이어가 있습니다.",
   "restriction.TeamSizeRestriction": "이 파티 인원으로는 이 모드 대기열에 들어갈 수 없습니다 (예: 자유 랭크 4인).",
   "restriction.TeamHighMMRMaxSizeRestriction": "높은 티어에서는 이 인원으로 대기열에 들어갈 수 없습니다.",
   "restriction.TeamDivisionRestriction": "이 모드에 비해 플레이어 간 티어 차이가 너무 큽니다.",

@@ -155,6 +155,7 @@ I18N.register("ru_RU", {
   "restriction.PlayerDodgeRestriction": "У одного из игроков штраф за выход из выбора чемпионов.",
   "restriction.TeamMaxSizeRestriction": "Группа слишком большая для этого режима.",
   "restriction.TeamMinSizeRestriction": "Группа слишком маленькая для этого режима.",
+  "restriction.PlayersNotReady": "Некоторые игроки ещё не вернулись в лобби.",
   "restriction.TeamSizeRestriction": "С группой такого размера нельзя играть в этом режиме (например, 4 игрока в гибкой очереди).",
   "restriction.TeamHighMMRMaxSizeRestriction": "На высоком рейтинге нельзя искать игру с таким количеством игроков.",
   "restriction.TeamDivisionRestriction": "Разница в рейтинге между игроками слишком велика для этого режима.",

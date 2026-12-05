@@ -155,6 +155,7 @@ I18N.register("th_TH", {
   "restriction.PlayerDodgeRestriction": "ผู้เล่นบางคนติดโทษการดอดจ์",
   "restriction.TeamMaxSizeRestriction": "ปาร์ตี้มีสมาชิกมากเกินไปสำหรับโหมดนี้",
   "restriction.TeamMinSizeRestriction": "ปาร์ตี้มีสมาชิกน้อยเกินไปสำหรับโหมดนี้",
+  "restriction.PlayersNotReady": "ผู้เล่นบางคนยังไม่กลับมาที่ล็อบบี้",
   "restriction.TeamSizeRestriction": "จำนวนสมาชิกปาร์ตี้นี้ค้นหาแมตช์ในโหมดนี้ไม่ได้ (เช่น 4 คนใน Flex)",
   "restriction.TeamHighMMRMaxSizeRestriction": "ในแรงก์สูง คุณไม่สามารถค้นหาแมตช์กับผู้เล่นจำนวนนี้ได้",
   "restriction.TeamDivisionRestriction": "แรงก์ของผู้เล่นห่างกันมากเกินไปสำหรับโหมดนี้",

@@ -155,6 +155,7 @@ I18N.register("pl_PL", {
   "restriction.PlayerDodgeRestriction": "Jeden z graczy ma karę za opuszczenie wyboru bohaterów.",
   "restriction.TeamMaxSizeRestriction": "Drużyna jest za duża na ten tryb.",
   "restriction.TeamMinSizeRestriction": "Drużyna jest za mała na ten tryb.",
+  "restriction.PlayersNotReady": "Niektórzy gracze jeszcze nie wrócili do poczekalni.",
   "restriction.TeamSizeRestriction": "Drużyna tej wielkości nie może dołączyć do kolejki w tym trybie (np. 4 graczy w elastycznej).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Na wysokich rangach nie można dołączyć do kolejki z tyloma graczami.",
   "restriction.TeamDivisionRestriction": "Różnica rang między graczami jest za duża na ten tryb.",

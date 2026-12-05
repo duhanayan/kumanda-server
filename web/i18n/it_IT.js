@@ -155,6 +155,7 @@ I18N.register("it_IT", {
   "restriction.PlayerDodgeRestriction": "Un giocatore ha una penalità per abbandono della selezione.",
   "restriction.TeamMaxSizeRestriction": "Il gruppo è troppo numeroso per questa modalità.",
   "restriction.TeamMinSizeRestriction": "Il gruppo è troppo piccolo per questa modalità.",
+  "restriction.PlayersNotReady": "Alcuni giocatori non sono ancora tornati nella lobby.",
   "restriction.TeamSizeRestriction": "Con questo numero di giocatori non puoi entrare in coda per questa modalità (es. 4 in Flessibile).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Ai ranghi alti non puoi metterti in coda con così tanti giocatori.",
   "restriction.TeamDivisionRestriction": "La differenza di rango tra i giocatori è troppo grande per questa modalità.",

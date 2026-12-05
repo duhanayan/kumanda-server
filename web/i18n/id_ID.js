@@ -155,6 +155,7 @@ I18N.register("id_ID", {
   "restriction.PlayerDodgeRestriction": "Seorang pemain terkena penalti dodge.",
   "restriction.TeamMaxSizeRestriction": "Party terlalu besar untuk mode ini.",
   "restriction.TeamMinSizeRestriction": "Party terlalu kecil untuk mode ini.",
+  "restriction.PlayersNotReady": "Beberapa pemain belum kembali ke lobi.",
   "restriction.TeamSizeRestriction": "Jumlah anggota party ini tidak bisa mengantre di mode ini (mis. 4 pemain di Flex).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Di rank tinggi kamu tidak bisa mengantre dengan pemain sebanyak ini.",
   "restriction.TeamDivisionRestriction": "Selisih rank antarpemain terlalu jauh untuk mode ini.",

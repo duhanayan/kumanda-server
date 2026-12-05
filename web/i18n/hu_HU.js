@@ -155,6 +155,7 @@ I18N.register("hu_HU", {
   "restriction.PlayerDodgeRestriction": "Egy játékos lelépési büntetés alatt áll.",
   "restriction.TeamMaxSizeRestriction": "A csapat túl nagy ehhez a módhoz.",
   "restriction.TeamMinSizeRestriction": "A csapat túl kicsi ehhez a módhoz.",
+  "restriction.PlayersNotReady": "Néhány játékos még nem tért vissza a váróba.",
   "restriction.TeamSizeRestriction": "Ekkora csapattal nem lehet sorba állni ebben a módban (pl. 4 fő Rugalmasban).",
   "restriction.TeamHighMMRMaxSizeRestriction": "Magas rangon nem állhatsz sorba ennyi játékossal.",
   "restriction.TeamDivisionRestriction": "Túl nagy a rangkülönbség a játékosok között ehhez a módhoz.",

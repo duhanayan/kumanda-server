@@ -197,6 +197,8 @@ toplu istek kullanır.
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobi sohbet odası (sohbet id'si bununla başlar)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
+                                     // + Kumanda'nın kendi "PlayersNotReady" kodu: Lobby aşamasında lobiye henüz
+                                     //   dönmemiş (ready: false) oyuncular; sıraya girmek INVALID_PLAYER verirdi
     "members": [{
       "name", "icon", "puuid", "isMe", "isLeader", "pos1", "pos2",
       "team": 100 | 200 | null,      // özel oyunda takım
