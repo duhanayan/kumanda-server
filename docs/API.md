@@ -429,3 +429,16 @@ Davet: `fromCode: "unknown_friend"` → ad bulunamadı ("Bir arkadaşın").
 | `error` | Hata: … | `error` |
 
 `champion` istemci dilindeki addır; çeviride `championId` ile kendi şampiyon listenizden ad alın.
+
+
+## Yerel ağda bulunma ve onaylı eşleşme
+
+Sunucu kendini Bonjour/mDNS ile `_kumanda._tcp.local.` olarak duyurur (TXT: `v=1`, `name`, `ver`; erişim kodu duyurulmaz).
+Aşağıdaki uçlar **kod istemez**:
+
+- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true}`: adresin Kumanda olduğunu doğrulamak için.
+- `POST /api/pair-request` `{"device": "Duhan'ın iPhone'u"}` → `201 {"id", "code", "name", "ttl"}`. Bilgisayar penceresinde cihaz adı ve
+  4 haneli `code` ile "İzin ver / Reddet" sorulur. Aynı anda en fazla 4 bekleyen istek (`429 PAIR_BUSY`); aynı IP'nin eski isteği düşer.
+- `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; `approved` iken bir kez `"key"` döner
+  (yalnız isteği açan IP'ye). İstekler 120 sn sonra düşer.
+- Masaüstü (yalnız bu bilgisayar): `/api/desktop/info` → `pairRequests: [{id, device, code, ip}]`; `POST /api/desktop/pair-decide {id, allow}`.

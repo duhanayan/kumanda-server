@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 import kumanda_apns as apns
+import kumanda_discovery as discovery
 import kumanda_pairing as pairing
 import kumanda_paths as paths
 import kumanda_push as push_mod
@@ -2635,7 +2636,41 @@ def desktop_info():
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
         "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(),
+        "pairRequests": PAIR_REQUESTS.pending(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Yerel ağda bulunma ve onaylı eşleşme (kumanda_discovery)
+# ---------------------------------------------------------------------------
+PAIR_REQUESTS = discovery.PairRequests()
+_advertiser = None
+
+
+def start_discovery():
+    """Bonjour duyurusunu (bir kez) başlatır. make_server'dan ayrı: testler ağda duyuru yapmasın."""
+    global _advertiser
+    if _advertiser is None and discovery.available():
+        _advertiser = discovery.Advertiser(SERVER_NAME, PORT, server_version(), lan_hosts).start()
+    return _advertiser
+
+
+def hello():
+    """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu ve adını öğrenir. Sır içermez."""
+    return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True}
+
+
+def pair_request_create(body, ip):
+    created = PAIR_REQUESTS.create(body.get("device"), ip)
+    if not created:
+        return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
+    rid, code = created
+    print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor (kod {code})")
+    return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL}
+
+
+def pair_request_device(rid):
+    return next((r["device"] for r in PAIR_REQUESTS.pending() if r["id"] == rid), "?")
 
 
 # ---------------------------------------------------------------------------
@@ -2700,6 +2735,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
             return self._send(200, desktop_info())
+        if method == "POST" and path == "/api/desktop/pair-decide":
+            try:
+                body = self._json_body()
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            if not PAIR_REQUESTS.decide(str(body.get("id") or ""), bool(body.get("allow"))):
+                return self._send(404, err("PAIR_EXPIRED", "İstek bulunamadı ya da süresi doldu"))
+            print("  eşleşme: " + ("izin verildi" if body.get("allow") else "reddedildi"))
+            return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())
@@ -2735,6 +2779,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path.startswith("/api/desktop/"):
             return self._desktop("GET", u.path)
+
+        if u.path == "/api/hello":
+            return self._send(200, hello())
+        if u.path == "/api/pair-request":
+            rid = qs.get("id", [""])[0]
+            return self._send(200, PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY))
 
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
@@ -2817,6 +2867,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path.startswith("/api/desktop/"):
             return self._desktop("POST", u.path)
+        if u.path == "/api/pair-request":
+            try:
+                body = self._json_body(max_len=4096)
+            except (ValueError, TypeError):
+                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            return self._send(*pair_request_create(body, self.client_address[0]))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
@@ -2930,6 +2986,7 @@ def main(argv=None):
         if not configure_apns_cli(args.apns_key, args.apns_key_id, args.apns_team_id):
             return 2
     server = make_server(args.port)
+    start_discovery()
     print_banner(qr=not args.no_qr)
     try:
         server.serve_forever()
