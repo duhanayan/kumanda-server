@@ -54,7 +54,8 @@ Prebuilt binaries: GitHub Releases (built by
 3. Done. If the address changes (Wi-Fi ↔ cable), the app tries the other addresses from the QR code on its own.
 
 **Generate new code** invalidates the old code immediately; phones need to scan the QR code again.
-If the QR code can't be scanned, "Manual connection" at the bottom of the window shows the address and code.
+If the QR code can't be scanned, the phone app also finds the computer on the local network on its own: tap
+"Pair" next to it and click "Allow" on the computer.
 Contract: [`docs/API.md` → Pairing via QR code](docs/API.md#pairing-via-qr-code).
 
 ### iPhone notifications

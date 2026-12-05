@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-05
+
+- Web: the language picker matches the phone app — "Phone language", "Client language" (follows the League client's
+  language, remembered while the client is closed) and the individual languages
+- README, CHANGELOG and docs are now in English
 
 - Desktop: "Disconnect" button on the "Kumanda connected" row. A disconnected phone can't reconnect on its own (`409 PHONE_KICKED`); it reconnects from the phone with "Ask the computer" (`POST /api/desktop/phone-disconnect`)
 - "Ask the computer" while another phone is connected: a confirmation dialog appears on the computer ("the currently connected device will be disconnected: …"); once allowed, the old phone drops and the new one connects. No code comparison for a paired phone (it knows the access key); brand-new devices that were never paired still get the 4-digit code. A browser opened from the computer's own LAN address doesn't count as a phone
