@@ -150,13 +150,13 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | Endpoint | Returns |
 |---|---|
 | `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
-| `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena bots custom`. |
+| `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
 | `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). |
 | `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
+| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
 | `/api/friends` | Friends (online first). |
 | `/api/conversations` | Chats (group chats first): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` only in group chats. `icon`: the other person's profile icon in one-on-one chats (`0` in group chats and when unknown). |
 | `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
@@ -199,6 +199,7 @@ batch request for recent players.
     "queueNameParams": null,         // {"id": 1234} for queue_unknown
     "pickType": null,                // custom games: "blind" | "draft" | "allRandom" | "tournament"
     "pickTypes": [],                 // custom games: types the leader can switch to (empty = can't change)
+    "tft": false,                    // Teamfight Tactics lobby (no roles, no champion select; up to 8 players)
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
@@ -247,7 +248,7 @@ batch request for recent players.
                                      // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
     "rerollsRemaining": 0            // rerolls left (0 if allowRerolling is off)
   },
-  "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress/Reconnect
+  "game": {"loaded": true, "gameTime": 81, "tft": false}   // GameStart/InProgress/Reconnect; tft: Teamfight Tactics game
                                      // on the loading screen: {"loaded": false, "loadingSeconds": 37}
                                      // "loaded" = the in-game "GameStart" event arrived (loading finished); loading
                                      // percentage isn't available from any local API
@@ -379,7 +380,7 @@ If `code` is null, `message` is the client's (LCU's) own message; common ones:
 ### Mode groups (`groupCode`)
 
 `ranked` Ranked · `normal` Normal · `aram` ARAM · `arena` Arena and events ·
-`bots` Versus AI · `custom` Custom games and practice
+`tft` Teamfight Tactics (normal, ranked, Hyper Roll, Double Up…; no champion select) · `bots` Versus AI · `custom` Custom games and practice
 
 ### Server mode names (`nameCode` / `queueNameCode`)
 

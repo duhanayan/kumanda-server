@@ -67,6 +67,7 @@ I18N.register("es_MX", {
   "group.normal": "Normal",
   "group.aram": "ARAM",
   "group.arena": "Arena y eventos",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Cooperativo vs. IA",
   "group.custom": "Personalizadas y práctica",
 
@@ -480,6 +481,7 @@ I18N.register("es_MX", {
   "game.analyzing": "Analizando jugadores…",
   "game.analyzingProgress": "Analizando jugadores… {done}/{total}",
   "game.noData": "No se pudo obtener la información de los jugadores.",
+  "game.tftNoAnalysis": "No hay análisis de jugadores en las partidas de Teamfight Tactics. ¡Buena suerte!",
   "game.footer": "Según las últimas 20 partidas y la maestría de campeón · puntos: últimas 10 partidas, la más reciente a la izquierda",
   "game.unranked": "Sin clasificar",
   "game.ai": "IA",

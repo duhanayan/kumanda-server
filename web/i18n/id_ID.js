@@ -67,6 +67,7 @@ I18N.register("id_ID", {
   "group.normal": "Normal",
   "group.aram": "ARAM",
   "group.arena": "Arena & event",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Co-op vs. AI",
   "group.custom": "Custom game & latihan",
 
@@ -480,6 +481,7 @@ I18N.register("id_ID", {
   "game.analyzing": "Menganalisis pemain…",
   "game.analyzingProgress": "Menganalisis pemain… {done}/{total}",
   "game.noData": "Info pemain tidak bisa didapat.",
+  "game.tftNoAnalysis": "Tidak ada analisis pemain di game Teamfight Tactics. Semoga beruntung!",
   "game.footer": "Berdasarkan 20 game terakhir dan champion mastery · titik: 10 game terakhir, terbaru di kiri",
   "game.unranked": "Unranked",
   "game.ai": "AI",

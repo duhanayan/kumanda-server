@@ -67,6 +67,7 @@ I18N.register("ja_JP", {
   "group.normal": "ノーマル",
   "group.aram": "ARAM",
   "group.arena": "アリーナ＆イベント",
+  "group.tft": "チームファイト タクティクス",
   "group.bots": "Co-op vs. AI",
   "group.custom": "カスタム＆練習",
 
@@ -480,6 +481,7 @@ I18N.register("ja_JP", {
   "game.analyzing": "プレイヤーを分析中…",
   "game.analyzingProgress": "プレイヤーを分析中… {done}/{total}",
   "game.noData": "プレイヤー情報を取得できませんでした。",
+  "game.tftNoAnalysis": "チームファイト タクティクスではプレイヤー分析はありません。幸運を祈ります！",
   "game.footer": "直近20試合とチャンピオンマスタリーに基づく · ドット: 直近10試合（左が最新）",
   "game.unranked": "ランクなし",
   "game.ai": "AI",

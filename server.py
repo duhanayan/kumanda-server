@@ -287,8 +287,13 @@ def champions():
 
 # Mod grupları: dilden bağımsız kod -> Türkçe ad (web/uygulama kodu kendi diline çevirir)
 GROUP_NAMES = {"ranked": "Dereceli", "normal": "Normal", "aram": "ARAM", "arena": "Arena ve etkinlik",
-               "bots": "Yapay zekaya karşı", "custom": "Özel oyun ve antrenman"}
-GROUP_ORDER = ["ranked", "normal", "aram", "arena", "bots"]
+               "tft": "Teamfight Tactics", "bots": "Yapay zekaya karşı", "custom": "Özel oyun ve antrenman"}
+GROUP_ORDER = ["ranked", "normal", "aram", "arena", "tft", "bots"]
+
+
+def is_tft_mode(mode):
+    """Teamfight Tactics modu mu (TFT, TFT_TURBO, TFT_DOUBLEUP…)?"""
+    return str(mode or "").upper().startswith("TFT")
 
 # Sunucunun kendi ürettiği mod adları (özel oyunlar): kod -> Türkçe ad
 CUSTOM_NAMES = {
@@ -367,9 +372,11 @@ def custom_preset_of(gc):
 
 
 def queue_group(q):
-    """Modun grubu (kod): ranked | normal | aram | arena | bots"""
+    """Modun grubu (kod): ranked | normal | aram | arena | tft | bots"""
     mode = (q.get("gameMode") or "").upper()
     qtype = (q.get("type") or "").upper()
+    if is_tft_mode(mode):
+        return "tft"  # dereceli TFT de kendi grubunda
     if "BOT" in qtype or q.get("category") == "VersusAi":
         return "bots"
     if q.get("isRanked"):
@@ -394,8 +401,9 @@ def queues():
                 mode = (q.get("gameMode") or "").upper()
                 qtype = (q.get("type") or "").upper()
                 name = q.get("description") or q.get("name") or q.get("shortName")
-                # TFT, eğitim ve Clash (kayıt gerektirir) modlarını, adsız modları atla
-                if not name or mode.startswith(("TFT", "TUTORIAL")) or "CLASH" in qtype or "Clash" in name:
+                # Eğitim ve Clash (kayıt gerektirir) modlarını, adsız modları atla (TFT eğitimi dahil)
+                if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
+                        or "Clash" in name):
                     continue
                 group = queue_group(q)
                 items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group})
@@ -1323,6 +1331,8 @@ def analysis_state(test_game=None):
     else:
         if lcu.get("/lol-gameflow/v1/gameflow-phase") not in ("GameStart", "InProgress", "Reconnect"):
             return {"status": "idle"}
+        if is_tft_mode(current_game_mode()):
+            return {"status": "unsupported"}
         key, teams = live_game_players()
     if not teams or not any(teams):
         return {"status": "nodata"}
@@ -1364,7 +1374,7 @@ def analysis_tick():
             if p.get("puuid"):
                 player_raw(p["puuid"])
     elif phase in ("GameStart", "InProgress", "Reconnect"):
-        if _analysis_auto["phase"] != "game":
+        if _analysis_auto["phase"] != "game" and not is_tft_mode(current_game_mode()):
             if analysis_state().get("status") in ("loading", "ready"):
                 _analysis_auto["phase"] = "game"
     else:
@@ -2282,6 +2292,13 @@ def game_started(events, game_time):
     return game_time >= 2
 
 
+def current_game_mode():
+    """Oynanan/kurulan oyunun modu (ör. "CLASSIC", "TFT"); bilinmiyorsa ""."""
+    gs = lcu.get("/lol-gameflow/v1/session") or {}
+    q = (gs.get("gameData") or {}).get("queue") or {}
+    return str(q.get("gameMode") or (gs.get("map") or {}).get("gameMode") or "")
+
+
 def game_status():
     """Yükleme ekranı mı, oyun mu?
 
@@ -2540,6 +2557,7 @@ def build_state():
                 "isCustom": is_custom,
                 # Özel oyunda seçim türü ve değiştirilebilecek türler (lider değiştirebilir)
                 "pickType": custom_pick_type(gc) if is_custom else None,
+                "tft": is_tft_mode(gc.get("gameMode")),  # TFT: rol seçimi ve şampiyon seçimi yok, lobi 8 kişi
                 "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
                 "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
                 "pos1": lm.get("firstPositionPreference") or "",
@@ -2580,6 +2598,7 @@ def build_state():
 
     if phase in ("GameStart", "InProgress", "Reconnect"):
         st["game"] = game_status()
+        st["game"]["tft"] = is_tft_mode(current_game_mode())
     else:
         reset_loading_timer()
 

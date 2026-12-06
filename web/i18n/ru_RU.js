@@ -67,6 +67,7 @@ I18N.register("ru_RU", {
   "group.normal": "Обычные",
   "group.aram": "ARAM",
   "group.arena": "Арена и события",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Против ИИ",
   "group.custom": "Пользовательские игры и тренировка",
 
@@ -480,6 +481,7 @@ I18N.register("ru_RU", {
   "game.analyzing": "Анализ игроков…",
   "game.analyzingProgress": "Анализ игроков… {done}/{total}",
   "game.noData": "Не удалось получить данные игроков.",
+  "game.tftNoAnalysis": "В играх Teamfight Tactics нет анализа игроков. Удачи!",
   "game.footer": "По последним 20 играм и мастерству чемпиона · точки: последние 10 игр, новые слева",
   "game.unranked": "Без ранга",
   "game.ai": "ИИ",

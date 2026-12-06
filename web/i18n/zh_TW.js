@@ -67,6 +67,7 @@ I18N.register("zh_TW", {
   "group.normal": "一般對戰",
   "group.aram": "ARAM",
   "group.arena": "競技場與活動",
+  "group.tft": "聯盟戰棋",
   "group.bots": "電腦對戰",
   "group.custom": "自訂與練習",
 
@@ -480,6 +481,7 @@ I18N.register("zh_TW", {
   "game.analyzing": "正在分析玩家…",
   "game.analyzingProgress": "正在分析玩家… {done}/{total}",
   "game.noData": "無法取得玩家資訊。",
+  "game.tftNoAnalysis": "聯盟戰棋對戰中沒有玩家分析。祝你好運！",
   "game.footer": "依據最近 20 場對戰與英雄專精 · 圓點：最近 10 場，最左為最新",
   "game.unranked": "未分級",
   "game.ai": "AI",

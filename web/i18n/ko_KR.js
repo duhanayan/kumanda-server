@@ -67,6 +67,7 @@ I18N.register("ko_KR", {
   "group.normal": "일반",
   "group.aram": "ARAM",
   "group.arena": "아레나 & 이벤트",
+  "group.tft": "전략적 팀 전투",
   "group.bots": "AI 대전",
   "group.custom": "사용자 설정 & 연습",
 
@@ -480,6 +481,7 @@ I18N.register("ko_KR", {
   "game.analyzing": "플레이어 분석 중…",
   "game.analyzingProgress": "플레이어 분석 중… {done}/{total}",
   "game.noData": "플레이어 정보를 가져오지 못했습니다.",
+  "game.tftNoAnalysis": "전략적 팀 전투 게임에서는 플레이어 분석이 제공되지 않습니다. 행운을 빌어요!",
   "game.footer": "최근 20게임과 챔피언 숙련도 기준 · 점: 최근 10게임, 왼쪽이 최신",
   "game.unranked": "언랭",
   "game.ai": "AI",

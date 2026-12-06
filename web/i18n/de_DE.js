@@ -67,6 +67,7 @@ I18N.register("de_DE", {
   "group.normal": "Normal",
   "group.aram": "ARAM",
   "group.arena": "Arena & Events",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Koop vs. KI",
   "group.custom": "Benutzerdefiniert & Training",
 
@@ -480,6 +481,7 @@ I18N.register("de_DE", {
   "game.analyzing": "Spieler werden analysiert …",
   "game.analyzingProgress": "Spieler werden analysiert … {done}/{total}",
   "game.noData": "Spielerinfos konnten nicht abgerufen werden.",
+  "game.tftNoAnalysis": "In Teamfight Tactics gibt es keine Spieleranalyse. Viel Glück!",
   "game.footer": "Basierend auf den letzten 20 Spielen und der Champion-Meisterschaft · Punkte: letzte 10 Spiele, das neueste links",
   "game.unranked": "Ohne Rang",
   "game.ai": "KI",

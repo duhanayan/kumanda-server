@@ -1253,7 +1253,7 @@ class GameStatusCombosTest(Base):
             with self.subTest(phase=phase):
                 self.use(base_routes(phase))
                 with mock.patch.object(server, "_live_json", side_effect=lambda p: {"gameTime": 100}):
-                    self.assertEqual(server.build_state()["game"], {"loaded": True, "gameTime": 100})
+                    self.assertEqual(server.build_state()["game"], {"loaded": True, "gameTime": 100, "tft": False})
         for phase in ("WaitingForStats", "PreEndOfGame", "EndOfGame"):
             with self.subTest(phase=phase):
                 self.use(base_routes(phase))
