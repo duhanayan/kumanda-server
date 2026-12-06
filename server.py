@@ -2571,6 +2571,8 @@ def build_state():
                 "tft": is_tft_mode(gc.get("gameMode")),  # TFT: rol seçimi ve şampiyon seçimi yok, lobi 8 kişi
                 "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
                 "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
+                # Swiftplay: rol tercihi yerine iki slot (rol + şampiyon); seçilebilir şampiyonlar da gelir
+                "quickPlay": bool(gc.get("showQuickPlaySlotSelection")),
                 "pos1": lm.get("firstPositionPreference") or "",
                 "pos2": lm.get("secondPositionPreference") or "",
                 "isLeader": True if lm.get("isLeader") is None else bool(lm.get("isLeader")),
@@ -2584,6 +2586,10 @@ def build_state():
                 "members": lobby_members(lb, gc, is_custom),
                 "maxTeam": gc.get("maxTeamSize") or 5,
             }
+            if st["lobby"]["quickPlay"]:
+                st["lobby"]["slots"] = [{k: v for k, v in sl.items() if k != "perks"}
+                                        for sl in quickplay_slots(lm.get("playerSlots") or lcu.get(QP_SLOTS_PATH))]
+                st["lobby"]["slotChampions"] = quickplay_champions()
 
     if phase == "Matchmaking":
         sr = lcu.get("/lol-matchmaking/v1/search") or {}
@@ -2620,6 +2626,112 @@ def build_state():
 # Telefondan gelen komutlar
 # ---------------------------------------------------------------------------
 POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "FILL", "UNSELECTED"}
+
+# Swiftplay (hızlı oyun) lobisi: rol tercihi yerine iki "slot" seçilir; her slot bir rol + o rolde
+# oynanacak şampiyon. İstemci her slota kendi önerdiği rünleri ve büyüleri koyar; biz de aynısını yaparız.
+QP_SLOTS_PATH = "/lol-lobby/v1/lobby/members/localMember/player-slots"
+QP_ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
+QP_SPELLS = {"TOP": (12, 4), "JUNGLE": (11, 4), "MIDDLE": (14, 4), "BOTTOM": (7, 4), "UTILITY": (14, 4)}
+QP_SLOT_COUNT = 2
+
+
+def _int(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def quickplay_slots(raw):
+    """İstemcinin slot listesi → [{position, championId, skinId, spell1, spell2}] (her zaman 2 slot)."""
+    out = []
+    for sl in (raw if isinstance(raw, list) else [])[:QP_SLOT_COUNT]:
+        sl = sl if isinstance(sl, dict) else {}
+        pos = str(sl.get("positionPreference") or "").upper()
+        out.append({"position": pos if pos in QP_ROLES else "", "championId": max(0, _int(sl.get("championId"))),
+                    "skinId": max(0, _int(sl.get("skinId"))), "spell1": max(0, _int(sl.get("spell1"))),
+                    "spell2": max(0, _int(sl.get("spell2"))), "perks": str(sl.get("perks") or "")})
+    while len(out) < QP_SLOT_COUNT:
+        out.append({"position": "", "championId": 0, "skinId": 0, "spell1": 0, "spell2": 0, "perks": ""})
+    return out
+
+
+_qp_owned = {"at": 0.0, "ids": []}
+
+
+def quickplay_champions():
+    """Swiftplay'de seçilebilecek şampiyonlar: sahip olunanlar, ücretsiz rotasyon ve kiralıklar (30 sn önbellek)."""
+    now = time.time()
+    if now - _qp_owned["at"] > 30 or not _qp_owned["ids"]:
+        ids = []
+        for c in lcu.get("/lol-champions/v1/owned-champions-minimal") or []:
+            own = c.get("ownership") or {}
+            if (own.get("owned") or c.get("freeToPlay") or (own.get("rental") or {}).get("rented")) and _int(c.get("id")) > 0:
+                ids.append(_int(c.get("id")))
+        _qp_owned.update(at=now, ids=sorted(set(ids)))
+    return list(_qp_owned["ids"])
+
+
+def _qp_spells(slot, pos):
+    """Rol değişince büyüler: boşsa rolün varsayılanı; ormana Çarp eklenir, ormandan çıkınca Çarp atılır."""
+    s1, s2 = slot["spell1"], slot["spell2"]
+    if not s1 or not s2 or s1 == s2:
+        return QP_SPELLS[pos]
+    has_smite = autopilot.SMITE in (s1, s2)
+    if pos == "JUNGLE" and not has_smite:
+        return QP_SPELLS["JUNGLE"]
+    if pos != "JUNGLE" and has_smite:
+        return QP_SPELLS[pos]
+    return s1, s2
+
+
+def _qp_perks(cid, pos):
+    """İstemcinin bu şampiyon + rol için önerdiği rünler (istemcinin kendi slot biçiminde, metin)."""
+    if not cid or not pos:
+        return ""
+    perks = lcu.get(f"/lol-perks/v1/quick-play-selections/champion/{cid}/position/{pos}")
+    return perks if isinstance(perks, str) else ""
+
+
+def set_quickplay_slot(a):
+    """Swiftplay slotu değiştir: `index` (0/1), `position` ve/veya `championId`.
+
+    Diğer slotta aynı rol varsa iki slotun rolleri yer değiştirir (istemci de böyle yapar); aynı şampiyon
+    iki slotta olamaz. Değişen slota istemcinin önerdiği rünler ve role uygun büyüler konur."""
+    index = a["index"]  # eksikse KeyError → 400 BAD_REQUEST
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < QP_SLOT_COUNT:
+        return 400, err("INVALID_SLOT", "Geçersiz slot")
+    pos = a.get("position")
+    cid = a.get("championId")
+    if pos is None and cid is None:
+        return 400, err("BAD_REQUEST", "Rol ya da şampiyon gerekli")
+    if pos is not None and pos not in QP_ROLES:
+        return 400, err("INVALID_POSITION", "Geçersiz rol")
+    if cid is not None and (isinstance(cid, bool) or not isinstance(cid, int) or cid <= 0):
+        return 400, err("INVALID_CHAMPION", "Geçersiz şampiyon")
+    slots = quickplay_slots(lcu.get(QP_SLOTS_PATH))
+    me, other = slots[index], slots[1 - index]
+    changed = {index}
+    if pos is not None and pos != me["position"]:
+        if other["position"] == pos:
+            other["position"] = me["position"]
+            changed.add(1 - index)
+        me["position"] = pos
+    if cid is not None and cid != me["championId"]:
+        if cid == other["championId"]:
+            return 400, err("SLOT_CHAMPION_TAKEN", "Bu şampiyon diğer slotta seçili")
+        if cid not in quickplay_champions():
+            return 400, err("CHAMPION_NOT_OWNED", "Bu şampiyon sende yok")
+        me["championId"], me["skinId"] = cid, cid * 1000
+    for i in changed:
+        sl = slots[i]
+        if sl["position"]:
+            sl["spell1"], sl["spell2"] = _qp_spells(sl, sl["position"])
+        sl["perks"] = _qp_perks(sl["championId"], sl["position"])
+    body = [{"championId": sl["championId"], "skinId": sl["skinId"], "positionPreference": sl["position"] or "UNSELECTED",
+             "perks": sl["perks"], "spell1": sl["spell1"], "spell2": sl["spell2"]} for sl in slots]
+    return lcu.request("PUT", QP_SLOTS_PATH, body)
+
 
 
 def quit_champ_select():
@@ -2716,6 +2828,8 @@ def do_action(a):
             "/lol-lobby/v2/lobby/members/localMember/position-preferences",
             {"firstPreference": p1, "secondPreference": p2},
         )
+    if t == "set_slot":
+        return set_quickplay_slot(a)
     if t == "search_start":
         return lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
     if t == "search_cancel":
