@@ -495,6 +495,11 @@ def action_routes():
     r["/lol-perks/v1/pages"] = [{"id": 5, "name": "Kumanda: Annie", "isEditable": True},
                                 {"id": 6, "name": "Default", "isEditable": False}]
     r["/lol-perks/v1/inventory"] = {"canAddCustomPage": True}
+    r["/lol-lobby/v1/lobby/members/localMember/player-slots"] = [
+        {"championId": 1, "skinId": 1000, "positionPreference": "MIDDLE", "perks": "", "spell1": 14, "spell2": 4},
+        {"championId": 0, "skinId": 0, "positionPreference": "TOP", "perks": "", "spell1": 0, "spell2": 0}]
+    r["/lol-champions/v1/owned-champions-minimal"] = [{"id": 1, "ownership": {"owned": True}},
+                                                      {"id": 103, "freeToPlay": True, "ownership": {}}]
     r["/lol-perks/v1/recommended-pages/champion/1/position/MIDDLE/map/11"] = [
         {"primaryPerkStyleId": 8000, "secondaryPerkStyleId": 8100, "perks": [{"id": i} for i in range(9)],
          "summonerSpellIds": [4, 14]}]
@@ -511,6 +516,8 @@ ACTIONS = {
     "leave_lobby": ({}, ("DELETE", "/lol-lobby/v2/lobby"), []),
     "positions": ({"first": "TOP", "second": "MIDDLE"},
                   ("PUT", "/lol-lobby/v2/lobby/members/localMember/position-preferences"), []),
+    "set_slot": ({"index": 1, "position": "JUNGLE", "championId": 103},
+                 ("PUT", "/lol-lobby/v1/lobby/members/localMember/player-slots"), ["index"]),
     "search_start": ({}, ("POST", "/lol-lobby/v2/lobby/matchmaking/search"), []),
     "search_cancel": ({}, ("DELETE", "/lol-lobby/v2/lobby/matchmaking/search"), []),
     "accept": ({}, ("POST", "/lol-matchmaking/v1/ready-check/accept"), []),
@@ -667,6 +674,12 @@ class ActionCombosTest(HttpBase):
             ({"type": "create_custom", "preset": "aram", "pickType": "draft"}, "UNKNOWN_PICK_TYPE", 400, None),
             ({"type": "create_custom", "preset": "sr", "pickType": "nope"}, "UNKNOWN_PICK_TYPE", 400, None),
             ({"type": "change_pick_type", "pickType": "nope"}, "UNKNOWN_PICK_TYPE", 400, None),
+            ({"type": "set_slot", "index": 2, "position": "TOP"}, "INVALID_SLOT", 400, None),
+            ({"type": "set_slot", "index": 0, "position": "FILL"}, "INVALID_POSITION", 400, None),
+            ({"type": "set_slot", "index": 0, "championId": 0}, "INVALID_CHAMPION", 400, None),
+            ({"type": "set_slot", "index": 1, "championId": 1}, "SLOT_CHAMPION_TAKEN", 400, None),
+            ({"type": "set_slot", "index": 1, "championId": 22}, "CHAMPION_NOT_OWNED", 400, None),
+            ({"type": "set_slot", "index": 1}, "BAD_REQUEST", 400, None),
             ({"type": "positions", "first": "MID", "second": "TOP"}, "INVALID_POSITION", 400, None),
             ({"type": "positions", "first": "top", "second": "TOP"}, "INVALID_POSITION", 400, None),
             ({"type": "spells", "spell1": 4, "spell2": 4}, "SPELLS_NOT_ALLOWED", 400, None),

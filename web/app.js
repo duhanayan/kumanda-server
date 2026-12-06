@@ -682,6 +682,7 @@ function renderLobby(lb, search) {
     $("#pick-type-btn").onclick = () => changePickType(lb);
   }
 
+  renderSlots(lb);
   const box = $("#positions");
   box.hidden = !lb.showPositions;
   // Rol düğmeleri (açılır liste yerine simgeli panel açar)
@@ -696,15 +697,17 @@ function renderLobby(lb, search) {
   // Rol zorunluluğu sadece sıralı modlarda; özel oyunda rol seçilebilir ama başlatmak için şart değil
   const needsRoles = lb.showPositions && !lb.isCustom &&
     (lobbyPos.p1 === "UNSELECTED" || (lobbyPos.p1 !== "FILL" && lobbyPos.p2 === "UNSELECTED"));
+  // Swiftplay: iki slotun da rolü ve şampiyonu seçilmeden istemci sıraya sokmaz
+  const needsSlots = !!lb.quickPlay && !slotsComplete(lb);
   // İstemcinin kısıtlamaları (aynı birincil rol, ceza, takım boyutu…): varsa sıraya girilemez
   const restrictions = lb.restrictions || [];
-  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0 ||
+  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || needsSlots || restrictions.length > 0 ||
     penaltyBlocksQueue((lastState || {}).penalty);
   // Sıra aranırken alt not gizli (uygulamadaki gibi)
   $("#lobby-note").textContent = search ? "" :
     restrictions.length ? restrictions.map(restrictionText).join(" ") :
     !lb.isLeader ? (lb.isCustom ? t("lobby.onlyOwnerStart") : t("lobby.onlyLeaderQueue")) :
-    needsRoles ? t("lobby.pickRolesFirst") : "";
+    needsRoles ? t("lobby.pickRolesFirst") : needsSlots ? t("lobby.slotsIncomplete") : "";
   $("#lobby-note").classList.toggle("warn", !search && restrictions.length > 0);
 }
 
@@ -2411,6 +2414,94 @@ $("#pos1-btn").onclick = () => openRolePicker(1);
 $("#pos2-btn").onclick = () => openRolePicker(2);
 
 // ---------------------------------------------------------------------------
+// Swiftplay: rol tercihi yerine iki slot (rol + o rolde oynanacak şampiyon)
+// ---------------------------------------------------------------------------
+let lobbySlots = [];
+let lobbySlotChampions = [];
+
+function slotsComplete(lb) {
+  const sl = lb.slots || [];
+  return sl.length >= 2 && sl.every((x) => LANES.includes(x.position) && x.championId > 0);
+}
+
+function renderSlots(lb) {
+  const box = $("#slots");
+  box.hidden = !lb.quickPlay;
+  if (!lb.quickPlay) return;
+  lobbySlots = (lb.slots || []).slice(0, 2);
+  lobbySlotChampions = lb.slotChampions || [];
+  $("#slot-rows").replaceChildren(...lobbySlots.map((sl, i) => {
+    const pos = LANES.includes(sl.position) ? sl.position : "UNSELECTED";
+    const chosen = sl.championId > 0;
+    const name = chosen ? champName[sl.championId] || "" : "";
+    return el("div", { class: "slot-row" },
+      el("button", { class: "pos-select", id: `slot-role-${i}`, onclick: () => openSlotRolePicker(i) },
+        el("span", { class: "ic" }, roleIcon(pos)),
+        el("span", { class: "tx" }, el("small", {}, t(`lobby.role${i + 1}`)), el("b", {}, posLabel(pos) || t("common.select"))),
+        chevron()),
+      el("button", { class: "pos-select slot-champ" + (chosen ? "" : " empty"), id: `slot-champ-${i}`, onclick: () => openSlotChampPicker(i) },
+        chosen ? el("img", { src: icon(sl.championId), alt: "" }) : el("span", { class: "ph" }),
+        el("span", { class: "tx" }, el("small", {}, t("common.champion")), el("b", {}, chosen ? name : t("common.select"))),
+        chevron()));
+  }));
+}
+
+function chevron() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "#A99C80", "stroke-width": 2, "stroke-linecap": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "m6 9 6 6 6-6");
+  svg.append(path);
+  return svg;
+}
+
+function openSlotRolePicker(i) {
+  const cur = (lobbySlots[i] || {}).position;
+  const other = (lobbySlots[1 - i] || {}).position;
+  openSheet("role", t(`lobby.rolePick${i + 1}`), [
+    el("div", { class: "role-list" }, ...LANES.map((r) =>
+      el("button", { class: "role-opt" + (r === cur ? " sel" : ""), onclick: () => {
+        closeSheet();
+        if (r !== cur) act("set_slot", { index: i, position: r });
+      } },
+        el("span", { class: "ri" }, roleIcon(r)),
+        el("span", { class: "rn" }, posLabel(r)),
+        r === other ? el("span", { class: "tag" }, i === 0 ? t("lobby.isRole2") : t("lobby.isRole1")) : ""))),
+  ]);
+}
+
+// Şampiyon: yalnız sahip olunanlar (ücretsiz/kiralık dahil), slotun rolüne göre süzülmüş başlar
+function openSlotChampPicker(i) {
+  const slot = lobbySlots[i] || {};
+  const taken = (lobbySlots[1 - i] || {}).championId;
+  const owned = new Set(lobbySlotChampions);
+  let role = LANES.includes(slot.position) ? slot.position : "";
+  const search = el("input", { type: "search", placeholder: t("cs.search"), autocomplete: "off" });
+  const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
+  const grid = el("div", { class: "grid", style: "padding-bottom:0" });
+  const roles = $("#cs-roles").cloneNode(true);
+  roles.removeAttribute("id");
+  const mark = () => roles.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.role === role));
+  roles.querySelectorAll("button").forEach((b) => { b.onclick = () => { role = b.dataset.role; mark(); draw(); }; });
+  mark();
+  const draw = () => {
+    const term = fold(search.value.trim());
+    const list = champList.filter((c) => c.id !== taken && (!owned.size || owned.has(c.id)) &&
+      (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
+    if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("auto.noChampionFound")));
+    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (c.id === slot.championId ? " sel" : ""), onclick: () => {
+      closeSheet();
+      if (c.id !== slot.championId) act("set_slot", { index: i, championId: c.id });
+    } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
+  };
+  search.oninput = draw;
+  openSheet("autochamp", role ? t("lobby.slotPickTitle", { role: posLabel(role) }) : t("lobby.slotChoose"),
+    [el("div", { class: "search-row" }, roles, searchBox), grid]);
+  draw();
+}
+
+// ---------------------------------------------------------------------------
 // Davet paneli: önce çevrimiçi arkadaşlar, sonra son oynananlar
 // ---------------------------------------------------------------------------
 const invited = new Set(); // bu lobide davet edilenler (düğmeyi "Davet edildi" yap)
@@ -2769,6 +2860,14 @@ function demoState(kind) {
     ...base, phase: "Lobby", lobby: { ...lobby, queueId: 1090, queueName: "Normal (TFT)", tft: true, showPositions: false,
       pos1: "", pos2: "", maxSize: 8, maxTeam: 8, restrictions: [],
       members: lobby.members.slice(0, 2).map((m) => ({ ...m, pos1: "", pos2: "" })) },
+  };
+  // Swiftplay: rol tercihi yerine iki slot (rol + şampiyon)
+  if (kind === "swiftplay") return {
+    ...base, phase: "Lobby", lobby: { ...lobby, queueId: 480, queueName: "Swiftplay", showPositions: false, quickPlay: true,
+      pos1: "", pos2: "", restrictions: [], slotChampions: [],
+      slots: [{ position: "UTILITY", championId: 145, skinId: 145000, spell1: 14, spell2: 4 },
+              { position: "JUNGLE", championId: 0, skinId: 0, spell1: 11, spell2: 4 }],
+      members: lobby.members.map((m) => ({ ...m, pos1: "", pos2: "" })) },
   };
   if (kind === "tft-game") return { ...base, phase: "InProgress", game: { loaded: true, gameTime: 754, tft: true } };
   if (kind === "end") return { ...base, phase: "EndOfGame" };

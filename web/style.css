@@ -236,6 +236,14 @@ button.mcard.bot:active { border-color: var(--gold); }
 .pos-select .tx b { font-weight: 600; font-size: 14px; }
 .pos-select .tx small, .pos-select .tx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos-select:disabled { opacity: 0.45; }
+.slot-rows { display: grid; gap: 8px; }
+.slot-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.slot-champ { padding-inline-start: 5px; gap: 7px; }
+.slot-champ img, .slot-champ .ph { width: 30px; height: 30px; flex: none; border: 1px solid #785A28; }
+.slot-champ .ph { background: var(--panel); border-color: var(--edge-2); }
+.slot-champ .tx small { text-transform: uppercase; }
+.slot-champ.empty { border-color: #785A28; }
+.slot-champ.empty .tx b { color: var(--gold-soft, #C8AA6E); }
 #pick-type-btn { width: 100%; }
 #pick-type-btn small { text-transform: uppercase; }
 #pick-type-btn:disabled { opacity: 1; }

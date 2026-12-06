@@ -201,6 +201,10 @@ batch request for recent players.
     "pickTypes": [],                 // custom games: types the leader can switch to (empty = can't change)
     "tft": false,                    // Teamfight Tactics lobby (no roles, no champion select; up to 8 players)
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
+    "quickPlay": false,              // Swiftplay: no role preference; instead two slots (role + champion), see `set_slot`
+    "slots": [{"position": "MIDDLE", "championId": 103, "skinId": 103000, "spell1": 14, "spell2": 4}, {...}],
+                                     // only when quickPlay: always 2; position "" / championId 0 = not chosen yet
+    "slotChampions": [1, 103],       // only when quickPlay: champions you can put in a slot (owned, free, rented)
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
@@ -283,6 +287,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `start_custom` | — | Start the custom game |
 | `leave_lobby` | — | |
 | `positions` | `first`, `second` | Role preference |
+| `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED` |
 | `search_start` / `search_cancel` | — | Queue |
 | `accept` / `decline` | — | Match found |
 | `hover` | `actionId`, `championId` | Hover / show |
