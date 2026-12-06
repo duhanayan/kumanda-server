@@ -77,7 +77,7 @@ class ReadyCheckTest(unittest.TestCase):
         d = ev.EventDetector()
         out = d.update("ReadyCheck", {"playerResponse": "None"},
                        autopilot={"enabled": False, "autoAccept": True}, now=NOW)
-        self.assertFalse(out[0]["auto"])
+        self.assertTrue(out[0]["auto"])  # otomatik kabul, otomatik moddan bağımsız
 
     def test_client_offline_resets(self):
         d = ev.EventDetector()

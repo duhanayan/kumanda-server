@@ -1842,14 +1842,16 @@ _push_detector = push_events.EventDetector()
 
 
 def autopilot_tick():
-    """Otomatik mod döngüsünün bir adımı: otomatik mod açıksa veya bildirim alacak cihaz varsa
-    istemciyi okur. Bildirim olayları, otomatik mod harekete geçmeden önce aynı anlık görüntüden
-    tespit edilir; gönderim kuyruğa atılır, bu döngüyü bekletmez."""
+    """Otomatik mod döngüsünün bir adımı: otomatik mod ya da otomatik kabul açıksa veya bildirim
+    alacak cihaz varsa istemciyi okur. Bildirim olayları, otomasyon harekete geçmeden önce aynı anlık
+    görüntüden tespit edilir; gönderim kuyruğa atılır, bu döngüyü bekletmez. Otomatik kabul, otomatik
+    moddan (şampiyon seçimi otomasyonu) bağımsızdır."""
     auto_on = bool(_auto.get("enabled"))
+    accept_on = bool(_auto.get("autoAccept"))
     push_on = PUSH.active()
     if not push_on:
         _push_detector.reset()
-    if not auto_on and not push_on:
+    if not auto_on and not accept_on and not push_on:
         return
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
@@ -1857,25 +1859,25 @@ def autopilot_tick():
         _push_detector.update(None)
         raise
     rc = session = None
-    if phase == "ReadyCheck" and (push_on or _auto.get("autoAccept")):
+    if phase == "ReadyCheck" and (push_on or accept_on):
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
-    elif phase == "ChampSelect":
+    elif phase == "ChampSelect" and (push_on or auto_on):
         session = lcu.get("/lol-champ-select/v1/session")
     if push_on:
         for ev in _push_detector.update(phase, rc, session, _auto):
             PUSH.notify(ev)
-    if not auto_on:
-        return
-    if phase == "ReadyCheck" and _auto.get("autoAccept"):
+    if phase == "ReadyCheck" and accept_on:
         if rc.get("playerResponse") == "None":
             st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
             if 200 <= st < 300:
                 auto_log("Maç kabul edildi", "match_accepted")
             else:
                 auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
-    elif phase == "ChampSelect":
+    if not auto_on:
+        return
+    if phase == "ChampSelect":
         _auto_champ_select(session)
-    if phase != "ChampSelect":
+    else:
         _auto_reset()  # kaçış / yeni sıra: sonraki seçim temiz başlar (oturum kimliği aynı ya da boş gelse bile)
 
 
