@@ -696,7 +696,9 @@ def recommended_pages(champion_id, position, map_id):
     return recs or []
 
 
-def runes_state():
+def runes_state(champion_id=None, position=None):
+    """Rün sayfaları ve öneriler. Şampiyon verilmezse şampiyon seçimindeki kendi şampiyonumuz için öneri
+    (lobi ve otomatik mod şampiyon + rolü kendisi verir; harita Sihirdar Vadisi)."""
     info = perk_info()
     icon = lambda pid: (info.get(pid) or {}).get("icon", "")
     name = lambda pid: (info.get(pid) or {}).get("name", "")
@@ -721,8 +723,11 @@ def runes_state():
         })
     inv = lcu.get("/lol-perks/v1/inventory") or {}
 
-    me = my_champ_info() or {}
-    _, map_id = current_map()
+    if champion_id:
+        me, map_id = {"championId": champion_id, "position": position}, 11
+    else:
+        me = my_champ_info() or {}
+        _, map_id = current_map()
     recs = []
     for i, r in enumerate(recommended_pages(me.get("championId"), me.get("position"), map_id)):
         perks = [p.get("id") for p in r.get("perks", [])]
@@ -2587,9 +2592,12 @@ def build_state():
                 "maxTeam": gc.get("maxTeamSize") or 5,
             }
             if st["lobby"]["quickPlay"]:
-                st["lobby"]["slots"] = [{k: v for k, v in sl.items() if k != "perks"}
+                st["lobby"]["slots"] = [{**{k: v for k, v in sl.items() if k != "perks"}, **quickplay_rune(sl["perks"])}
                                         for sl in quickplay_slots(lm.get("playerSlots") or lcu.get(QP_SLOTS_PATH))]
                 st["lobby"]["slotChampions"] = quickplay_champions()
+                # Öncelikli (az bulunan) roller: Swiftplay'de seçimlerden biri bunlardan olmalı
+                # (QPPlayerScarcePositionCoverageRestriction).
+                st["lobby"]["scarcePositions"] = [p for p in lb.get("scarcePositions") or [] if p in QP_ROLES]
 
     if phase == "Matchmaking":
         sr = lcu.get("/lol-matchmaking/v1/search") or {}
@@ -2656,6 +2664,20 @@ def quickplay_slots(raw):
     return out
 
 
+def quickplay_rune(perks):
+    """Slotun rünleri (istemcinin metin biçimi) → kartta gösterilecek ana rün ve ikincil ağaç simgeleri."""
+    try:
+        p = json.loads(perks) if perks else {}
+    except ValueError:
+        p = {}
+    p = p if isinstance(p, dict) else {}
+    ids = p.get("perkIds") if isinstance(p.get("perkIds"), list) else []
+    info = perk_info() if ids or p.get("perkSubStyle") else {}
+    key, sub = (ids[0] if ids else 0), p.get("perkSubStyle") or 0
+    return {"keystone": (info.get(key) or {}).get("name", ""), "keystoneIcon": (info.get(key) or {}).get("icon", ""),
+            "secondaryIcon": (info.get(sub) or {}).get("icon", "")}
+
+
 _qp_owned = {"at": 0.0, "ids": []}
 
 
@@ -2694,7 +2716,8 @@ def _qp_perks(cid, pos):
 
 
 def set_quickplay_slot(a):
-    """Swiftplay slotu değiştir: `index` (0/1), `position` ve/veya `championId`.
+    """Swiftplay slotu değiştir: `index` (0/1), `position`, `championId`, `runes` ("recommended", rün sayfası
+    kimliği ya da {perkIds, primaryStyleId, subStyleId}) ve/veya `spells` ([büyü1, büyü2]).
 
     Diğer slotta aynı rol varsa iki slotun rolleri yer değiştirir (istemci de böyle yapar); aynı şampiyon
     iki slotta olamaz. Değişen slota istemcinin önerdiği rünler ve role uygun büyüler konur."""
@@ -2703,31 +2726,60 @@ def set_quickplay_slot(a):
         return 400, err("INVALID_SLOT", "Geçersiz slot")
     pos = a.get("position")
     cid = a.get("championId")
-    if pos is None and cid is None:
-        return 400, err("BAD_REQUEST", "Rol ya da şampiyon gerekli")
+    runes = a.get("runes")
+    spells = a.get("spells")
+    if pos is None and cid is None and runes is None and spells is None:
+        return 400, err("BAD_REQUEST", "Rol, şampiyon, rün ya da büyü gerekli")
+    if isinstance(runes, dict):
+        ids, ps, ss = runes.get("perkIds"), runes.get("primaryStyleId"), runes.get("subStyleId")
+        if not (isinstance(ids, list) and 1 <= len(ids) <= 12 and all(isinstance(x, int) and not isinstance(x, bool) for x in ids)
+                and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in (ps, ss))):
+            return 400, err("INVALID_RUNES", "Geçersiz rünler")
+    elif runes is not None and runes != "recommended" and (isinstance(runes, bool) or not isinstance(runes, int)):
+        return 400, err("INVALID_RUNES", "Geçersiz rün sayfası")
+    if spells is not None and not (isinstance(spells, list) and len(spells) == 2
+                                   and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in spells)
+                                   and spells[0] != spells[1]):
+        return 400, err("INVALID_SPELLS", "Geçersiz büyüler")
     if pos is not None and pos not in QP_ROLES:
         return 400, err("INVALID_POSITION", "Geçersiz rol")
     if cid is not None and (isinstance(cid, bool) or not isinstance(cid, int) or cid <= 0):
         return 400, err("INVALID_CHAMPION", "Geçersiz şampiyon")
     slots = quickplay_slots(lcu.get(QP_SLOTS_PATH))
     me, other = slots[index], slots[1 - index]
-    changed = {index}
+    changed = set()
     if pos is not None and pos != me["position"]:
         if other["position"] == pos:
             other["position"] = me["position"]
             changed.add(1 - index)
         me["position"] = pos
+        changed.add(index)
     if cid is not None and cid != me["championId"]:
         if cid == other["championId"]:
             return 400, err("SLOT_CHAMPION_TAKEN", "Bu şampiyon diğer slotta seçili")
         if cid not in quickplay_champions():
             return 400, err("CHAMPION_NOT_OWNED", "Bu şampiyon sende yok")
         me["championId"], me["skinId"] = cid, cid * 1000
+        changed.add(index)
     for i in changed:
         sl = slots[i]
         if sl["position"]:
             sl["spell1"], sl["spell2"] = _qp_spells(sl, sl["position"])
         sl["perks"] = _qp_perks(sl["championId"], sl["position"])
+    # Oyuncunun kendi seçtiği rün sayfası / büyüler (şampiyon ve rol değişikliğinden sonra uygulanır)
+    if runes == "recommended":
+        me["perks"] = _qp_perks(me["championId"], me["position"])
+    elif isinstance(runes, dict):  # önerilen sayfalardan biri ya da düzenlenmiş rünler
+        me["perks"] = json.dumps({"perkIds": runes["perkIds"], "perkStyle": runes["primaryStyleId"],
+                                  "perkSubStyle": runes["subStyleId"]}, separators=(",", ":"))
+    elif runes is not None:
+        page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p.get("id") == runes), None)
+        if not page or not page.get("selectedPerkIds"):
+            return 404, err("RUNE_PAGE_NOT_FOUND", "Rün sayfası bulunamadı")
+        me["perks"] = json.dumps({"perkIds": page["selectedPerkIds"], "perkStyle": page.get("primaryStyleId"),
+                                  "perkSubStyle": page.get("subStyleId")}, separators=(",", ":"))
+    if spells is not None:
+        me["spell1"], me["spell2"] = spells
     body = [{"championId": sl["championId"], "skinId": sl["skinId"], "positionPreference": sl["position"] or "UNSELECTED",
              "perks": sl["perks"], "spell1": sl["spell1"], "spell2": sl["spell2"]} for sl in slots]
     return lcu.request("PUT", QP_SLOTS_PATH, body)
@@ -3419,7 +3471,12 @@ class Handler(BaseHTTPRequestHandler):
                         mode = current_map()[0]
                     return self._send(200, spells_for_mode(mode))
                 if u.path == "/api/runes":
-                    return self._send(200, runes_state())
+                    # ?champion=103&position=MIDDLE: şampiyon seçimi dışında (lobi, otomatik mod) öneriler
+                    cid = (qs.get("champion") or [""])[0]
+                    pos = (qs.get("position") or [""])[0].upper()
+                    cid = int(cid) if cid.isdigit() and 0 < int(cid) < 100000 else None
+                    pos = pos if pos in QP_ROLES else None
+                    return self._send(200, runes_state(cid, pos))
                 if u.path == "/api/autopilot":
                     return self._send(200, autopilot_state())
                 if u.path == "/api/bots":

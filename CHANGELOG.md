@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Swiftplay runes and spells:** `set_slot` takes optional `runes` (`"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`) and `spells` (`[spell1, spell2]`); changing only the spells keeps the slot's runes. `lobby.slots` gives each slot's `keystone`, `keystoneIcon` and `secondaryIcon` instead of the client's raw perk string. `/api/runes?champion=&position=` gives recommended runes for any champion and role, also outside champion select
+- **Swiftplay priority roles:** `lobby.scarcePositions` lists the roles the client wants covered (for example Support and Jungle); one of your two picks must be one of them (`QPPlayerScarcePositionCoverageRestriction`)
+- **Fix (desktop):** the status rows have a fixed height, so a long phone name and the "Disconnect" button no longer make the window grow; long names end with "…" and show in full on hover
+- Web champion select: banned champions are black and white like the client, with the ban mark in the middle
+
 ## 1.5.0 — 2026-12-06
 
 - **Swiftplay picks:** in a Swiftplay lobby the client asks for two picks, each a role and a champion for that role, instead of a role preference. `/api/state` → `lobby.quickPlay`, `lobby.slots` (2 × `{position, championId, skinId, spell1, spell2}`) and `lobby.slotChampions` (owned, free and rented champions); the new `set_slot` command sets a slot's role and/or champion. Picking the other slot's role swaps the two roles, the same champion can't be in both slots, and the changed slot gets the client's suggested runes for that champion and role plus spells for the role (Smite in the jungle). Web lobby: "Roles and champions" rows with a role picker and a champion picker that only lists your champions and starts filtered by the slot's role; Find Match waits until both picks are set. Swiftplay lobby restrictions (`QPInvalidNumberOfPlayerSlotsRestriction`, `QPNonUniquePrimarySlot*`) and the new error codes are translated
