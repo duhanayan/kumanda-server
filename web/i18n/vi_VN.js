@@ -67,6 +67,7 @@ I18N.register("vi_VN", {
   "group.normal": "Thường",
   "group.aram": "ARAM",
   "group.arena": "Đấu Trường & sự kiện",
+  "group.tft": "Đấu Trường Chân Lý",
   "group.bots": "Đấu Với Máy",
   "group.custom": "Trận tùy chỉnh & luyện tập",
 
@@ -480,6 +481,7 @@ I18N.register("vi_VN", {
   "game.analyzing": "Đang phân tích người chơi…",
   "game.analyzingProgress": "Đang phân tích người chơi… {done}/{total}",
   "game.noData": "Không lấy được thông tin người chơi.",
+  "game.tftNoAnalysis": "Không có phân tích người chơi trong trận Đấu Trường Chân Lý. Chúc may mắn!",
   "game.footer": "Dựa trên 20 trận gần nhất và điểm thông thạo tướng · chấm: 10 trận gần nhất, mới nhất ở bên trái",
   "game.unranked": "Chưa xếp hạng",
   "game.ai": "Máy",

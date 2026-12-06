@@ -321,11 +321,13 @@ const ICON_SVG = {
   robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>',
+  // Teamfight Tactics: altıgen tahta üzerinde taş
+  hex: '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M12 8.2a2 2 0 1 1 0 .01M9.5 15.5h5l-1-4.5h-3z"/>',
 };
 
 // Mod kartının simgesi: bilinen kuyruklar kimliğe göre, diğerleri gruba göre (uygulamadaki KIcons.mode).
 const MODE_ICON_BY_ID = { 420: "trophy", 440: "group", 480: "bolt", 490: "bolt", 450: "snowflake", 2400: "flame", 1700: "arena", 1710: "arena", 1750: "arena" };
-const MODE_ICON_BY_GROUP = { ranked: "trophy", normal: "swords", aram: "snowflake", bots: "robot", custom: "map" };
+const MODE_ICON_BY_GROUP = { ranked: "trophy", normal: "swords", aram: "snowflake", tft: "hex", bots: "robot", custom: "map" };
 function modeIcon(q) {
   if (q.custom) return q.custom === "practice" ? "target" : "map";
   return MODE_ICON_BY_ID[q.id] || MODE_ICON_BY_GROUP[q.groupCode] || "star";
@@ -648,7 +650,9 @@ function renderLobby(lb, search) {
   // Üyeler yan yana kartlarda: profil simgesi, isim, iki rol. Normal lobi 5'li tek satır,
   // özel oyun iki takım için 5'li iki satır.
   const members = lb.members.map((m) => (typeof m === "string" ? { name: m } : m));
-  const perRow = Math.min(lb.maxTeam || 5, 5);
+  // TFT lobisi 8 kişiye kadar (Double Up / dereceli daha az): 4'lü satırlar
+  const tftSize = lb.tft ? Math.max(1, Math.min(lb.maxSize || 8, 8)) : 0;
+  const perRow = tftSize || Math.min(lb.maxTeam || 5, 5);
   const fill = (list) => [...list.slice(0, perRow), ...Array(Math.max(0, perRow - list.length)).fill(null)];
   if (lb.isCustom && members.some((m) => m.team)) {
     const blue = members.filter((m) => m.team === 100);
@@ -661,7 +665,11 @@ function renderLobby(lb, search) {
       el("div", { class: "mrow" }, ...fill(red).map((m) => memberCard(m, lb, "200"))));
   } else {
     $("#lobby-count").textContent = t("lobby.teamCount", { n: members.length, max: perRow });
-    $("#lobby-members").replaceChildren(el("div", { class: "mrow" }, ...fill(members).map((m) => memberCard(m, lb))));
+    const cards = fill(members).map((m) => memberCard(m, lb));
+    const rows = [];
+    const width = tftSize > 5 ? 4 : perRow;
+    for (let i = 0; i < cards.length; i += width) rows.push(el("div", { class: "mrow" + (tftSize > 5 ? " four" : "") }, ...cards.slice(i, i + width)));
+    $("#lobby-members").replaceChildren(...rows);
   }
 
   const pt = $("#pick-type");
@@ -2133,6 +2141,16 @@ function playerCard(p) {
 }
 
 function renderAnalysis(res) {
+  // Teamfight Tactics: oyuncu analizi yok, yalnız kısa not
+  const tft = res.status === "unsupported";
+  $("#an-bar").parentElement.hidden = tft;
+  $("#an-footer").hidden = tft;
+  if (tft) {
+    $("#an-loading").hidden = false;
+    $("#an-status").textContent = t("game.tftNoAnalysis");
+    $("#an-teams").replaceChildren();
+    return;
+  }
   const loading = res.status === "loading";
   $("#an-loading").hidden = !loading && res.status !== "nodata";
   $("#an-status").textContent =
@@ -2158,12 +2176,13 @@ function renderAnalysis(res) {
 
 async function loadAnalysis() {
   if (analysisBusy || Date.now() < analysisNext) return;
+  if (DEMO === "tft-game") { renderAnalysis({ status: "unsupported" }); analysisReady = true; return; }
   analysisBusy = true;
   try {
     const res = await api("/api/analysis" + (TEST_GAME ? `?test=${encodeURIComponent(TEST_GAME)}` : ""));
     renderAnalysis(res);
-    analysisReady = res.status === "ready";
-    if (analysisReady) await loadChampions().then(() => renderAnalysis(res)); // şampiyon adları için
+    analysisReady = res.status === "ready" || res.status === "unsupported";
+    if (res.status === "ready") await loadChampions().then(() => renderAnalysis(res)); // şampiyon adları için
   } catch {}
   analysisBusy = false;
   // Hazır olunca da arada bir yenile: büyü/rün bilgisi oyun yüklenince gelir.
@@ -2632,7 +2651,7 @@ async function poll() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---------------------------------------------------------------------------
-// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|aram|aram-bench|game|end)
+// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|aram|aram-bench|game|end|tft|tft-game)
 // Gerçek istemciye hiçbir komut göndermez.
 // ---------------------------------------------------------------------------
 function demoState(kind) {
@@ -2654,6 +2673,7 @@ function demoState(kind) {
     renderQueues([
       { id: 420, name: "Ranked Solo/Duo", group: "Dereceli", groupCode: "ranked" }, { id: 440, name: "Ranked Flex", group: "Dereceli", groupCode: "ranked" },
       { id: 400, name: "Draft Pick", group: "Normal", groupCode: "normal" }, { id: 450, name: "ARAM", group: "ARAM", groupCode: "aram" },
+      { id: 1090, name: "Normal (TFT)", group: "Teamfight Tactics", groupCode: "tft" }, { id: 1100, name: "Ranked (TFT)", group: "Teamfight Tactics", groupCode: "tft" },
       { custom: "sr", name: "Sihirdar Vadisi — özel oyun", nameCode: "custom_sr", group: "Özel oyun ve antrenman", groupCode: "custom" },
       { custom: "practice", name: "Antrenman aracı", nameCode: "practice", group: "Özel oyun ve antrenman", groupCode: "custom" },
     ]);
@@ -2744,6 +2764,13 @@ function demoState(kind) {
     };
   }
   if (kind === "game") return { ...base, phase: "InProgress", game: { loaded: false } };
+  // Teamfight Tactics: 8 kişilik lobi (rol yok), oyunda analiz yerine kısa not
+  if (kind === "tft") return {
+    ...base, phase: "Lobby", lobby: { ...lobby, queueId: 1090, queueName: "Normal (TFT)", tft: true, showPositions: false,
+      pos1: "", pos2: "", maxSize: 8, maxTeam: 8, restrictions: [],
+      members: lobby.members.slice(0, 2).map((m) => ({ ...m, pos1: "", pos2: "" })) },
+  };
+  if (kind === "tft-game") return { ...base, phase: "InProgress", game: { loaded: true, gameTime: 754, tft: true } };
   if (kind === "end") return { ...base, phase: "EndOfGame" };
   return { connected: false };
 }

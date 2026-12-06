@@ -68,6 +68,7 @@ I18N.register("tr_TR", {
   "group.normal": "Normal",
   "group.aram": "ARAM",
   "group.arena": "Arena ve etkinlik",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Yapay zekaya karşı",
   "group.custom": "Özel oyun ve antrenman",
 
@@ -481,6 +482,7 @@ I18N.register("tr_TR", {
   "game.analyzing": "Oyuncular analiz ediliyor…",
   "game.analyzingProgress": "Oyuncular analiz ediliyor… {done}/{total}",
   "game.noData": "Oyuncu bilgisi alınamadı.",
+  "game.tftNoAnalysis": "Teamfight Tactics oyunlarında oyuncu analizi yok. İyi oyunlar!",
   "game.footer": "Son 20 maç ve şampiyon ustalığına göre · noktalar: son 10 maç, soldaki en yeni",
   "game.unranked": "Derecesiz",
   "game.ai": "Yapay zeka",

@@ -67,6 +67,7 @@ I18N.register("zh_CN", {
   "group.normal": "匹配模式",
   "group.aram": "ARAM",
   "group.arena": "斗魂竞技场与活动",
+  "group.tft": "云顶之弈",
   "group.bots": "人机对战",
   "group.custom": "自定义与训练",
 
@@ -480,6 +481,7 @@ I18N.register("zh_CN", {
   "game.analyzing": "正在分析玩家…",
   "game.analyzingProgress": "正在分析玩家… {done}/{total}",
   "game.noData": "无法获取玩家信息。",
+  "game.tftNoAnalysis": "云顶之弈对局中没有玩家分析。祝你好运！",
   "game.footer": "基于最近 20 场对局和英雄成就 · 圆点：最近 10 场，最左为最新",
   "game.unranked": "未定级",
   "game.ai": "AI",

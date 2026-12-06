@@ -67,6 +67,7 @@ I18N.register("hu_HU", {
   "group.normal": "Normál",
   "group.aram": "ARAM",
   "group.arena": "Aréna és események",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Együtt az MI ellen",
   "group.custom": "Egyéni játék és gyakorlás",
 
@@ -480,6 +481,7 @@ I18N.register("hu_HU", {
   "game.analyzing": "Játékosok elemzése…",
   "game.analyzingProgress": "Játékosok elemzése… {done}/{total}",
   "game.noData": "Nem sikerült lekérni a játékosadatokat.",
+  "game.tftNoAnalysis": "A Teamfight Tactics játékokban nincs játékoselemzés. Sok sikert!",
   "game.footer": "Az utolsó 20 meccs és a hősi jártasság alapján · pöttyök: utolsó 10 meccs, balra a legújabb",
   "game.unranked": "Besorolatlan",
   "game.ai": "MI",

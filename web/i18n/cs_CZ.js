@@ -67,6 +67,7 @@ I18N.register("cs_CZ", {
   "group.normal": "Normální",
   "group.aram": "ARAM",
   "group.arena": "Aréna a události",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Kooperace proti AI",
   "group.custom": "Vlastní hry a trénink",
 
@@ -480,6 +481,7 @@ I18N.register("cs_CZ", {
   "game.analyzing": "Analýza hráčů…",
   "game.analyzingProgress": "Analýza hráčů… {done}/{total}",
   "game.noData": "Informace o hráčích se nepodařilo získat.",
+  "game.tftNoAnalysis": "Ve hrách Teamfight Tactics není analýza hráčů k dispozici. Hodně štěstí!",
   "game.footer": "Podle posledních 20 her a mistrovství šampiona · tečky: posledních 10 her, nejnovější vlevo",
   "game.unranked": "Bez hodnocení",
   "game.ai": "AI",

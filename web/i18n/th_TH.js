@@ -67,6 +67,7 @@ I18N.register("th_TH", {
   "group.normal": "ปกติ",
   "group.aram": "ARAM",
   "group.arena": "Arena และอีเวนต์",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Co-op vs. AI",
   "group.custom": "เกมกำหนดเองและฝึกซ้อม",
 
@@ -480,6 +481,7 @@ I18N.register("th_TH", {
   "game.analyzing": "กำลังวิเคราะห์ผู้เล่น…",
   "game.analyzingProgress": "กำลังวิเคราะห์ผู้เล่น… {done}/{total}",
   "game.noData": "ดึงข้อมูลผู้เล่นไม่ได้",
+  "game.tftNoAnalysis": "เกม Teamfight Tactics ไม่มีการวิเคราะห์ผู้เล่น ขอให้โชคดี!",
   "game.footer": "อ้างอิงจาก 20 เกมล่าสุดและความชำนาญแชมเปี้ยน · จุด: 10 เกมล่าสุด ล่าสุดอยู่ซ้ายสุด",
   "game.unranked": "ไม่มีแรงก์",
   "game.ai": "AI",

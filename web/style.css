@@ -198,6 +198,8 @@ body.focus main { padding-bottom: 0; }
 #lobby-members { display: flex; flex-direction: column; gap: 6px; }
 /* Üyeler yan yana: 5'li satır (özel oyunda iki satır) */
 .mrow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.mrow.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mrow.four + .mrow.four { margin-top: 5px; }
 .mrow-label { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
 .mrow-label.blue { color: #9DB8E0; }
 .mrow-label.red { color: var(--copper-hi); }

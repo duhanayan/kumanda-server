@@ -67,6 +67,7 @@ I18N.register("ro_RO", {
   "group.normal": "Normal",
   "group.aram": "ARAM",
   "group.arena": "Arenă și evenimente",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Cooperativ vs. IA",
   "group.custom": "Jocuri personalizate și antrenament",
 
@@ -480,6 +481,7 @@ I18N.register("ro_RO", {
   "game.analyzing": "Se analizează jucătorii…",
   "game.analyzingProgress": "Se analizează jucătorii… {done}/{total}",
   "game.noData": "Informațiile despre jucători nu au putut fi obținute.",
+  "game.tftNoAnalysis": "Nu există analiza jucătorilor în meciurile Teamfight Tactics. Mult noroc!",
   "game.footer": "Pe baza ultimelor 20 de meciuri și a măiestriei cu campionul · puncte: ultimele 10 meciuri, cel mai recent în stânga",
   "game.unranked": "Neclasat",
   "game.ai": "IA",

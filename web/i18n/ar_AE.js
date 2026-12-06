@@ -67,6 +67,7 @@ I18N.register("ar_AE", {
   "group.normal": "عادي",
   "group.aram": "ARAM",
   "group.arena": "الحلبة والفعاليات",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "تعاون ضد الذكاء الاصطناعي",
   "group.custom": "المباريات المخصصة والتدريب",
 
@@ -494,6 +495,7 @@ I18N.register("ar_AE", {
   "game.analyzing": "جارٍ تحليل اللاعبين…",
   "game.analyzingProgress": "جارٍ تحليل اللاعبين… {done}/{total}",
   "game.noData": "تعذّر الحصول على معلومات اللاعبين.",
+  "game.tftNoAnalysis": "لا يوجد تحليل للاعبين في مباريات Teamfight Tactics. حظًا موفقًا!",
   "game.footer": "استنادًا إلى آخر 20 مباراة وإتقان البطل · النقاط: آخر 10 مباريات، الأحدث على اليمين",
   "game.unranked": "غير مصنّف",
   "game.ai": "ذكاء اصطناعي",

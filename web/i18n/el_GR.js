@@ -67,6 +67,7 @@ I18N.register("el_GR", {
   "group.normal": "Κανονικά",
   "group.aram": "ARAM",
   "group.arena": "Αρένα και εκδηλώσεις",
+  "group.tft": "Teamfight Tactics",
   "group.bots": "Συνεργασία εναντίον ΤΝ",
   "group.custom": "Προσαρμοσμένα και εξάσκηση",
 
@@ -480,6 +481,7 @@ I18N.register("el_GR", {
   "game.analyzing": "Ανάλυση παικτών…",
   "game.analyzingProgress": "Ανάλυση παικτών… {done}/{total}",
   "game.noData": "Δεν ήταν δυνατή η λήψη στοιχείων παικτών.",
+  "game.tftNoAnalysis": "Δεν υπάρχει ανάλυση παικτών στα παιχνίδια Teamfight Tactics. Καλή επιτυχία!",
   "game.footer": "Με βάση τους τελευταίους 20 αγώνες και τη μαεστρία πρωταθλητή · τελείες: τελευταίοι 10 αγώνες, ο νεότερος αριστερά",
   "game.unranked": "Χωρίς κατάταξη",
   "game.ai": "ΤΝ",
