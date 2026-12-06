@@ -51,14 +51,33 @@ class PickTypeTest(unittest.TestCase):
         self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_DRAFT_STD"}), "draft")
         self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_PICK_BLIND"}), "blind")
         self.assertEqual(server.pick_type_of({"pickType": ""}, 4), "allRandom")
-        self.assertIsNone(server.pick_type_of({"pickType": ""}, 18))
+        self.assertEqual(server.pick_type_of({"pickType": ""}, 18), "draft")
+        self.assertIsNone(server.pick_type_of({"pickType": ""}, 999))
+        # Güncel istemci: tür kuyruktan anlaşılır (istemcinin kendi kurduğu Draft lobisi: 3110 +
+        # customMutatorName "TeamBuilderDraftPickStrategy")
+        for qid, pick in ((3100, "blind"), (3110, "draft"), (3120, "allRandom"), (3130, "tournament")):
+            self.assertEqual(server.pick_type_of({"queueId": qid, "pickType": "", "customMutatorName": ""}), pick)
+        self.assertEqual(server.pick_type_of({"queueId": 3110, "customMutatorName": "TeamBuilderDraftPickStrategy"}), "draft")
 
     def test_create_with_pick_type(self):
+        # Her tür kendi kuyruğuyla ve o kuyruğun gameTypeConfig kimliğiyle kurulur
+        for pick, qid, mutator in (("blind", 3100, 19), ("draft", 3110, 18), ("allRandom", 3120, 21),
+                                   ("tournament", 3130, 6), (None, 3100, 19)):
+            with self.subTest(pick=pick):
+                fake = FakeLCU()
+                a = {"type": "create_custom", "preset": "sr"}
+                if pick:
+                    a["pickType"] = pick
+                self.assertEqual(self.run_action(fake, a)[0], 200)
+                body = fake.calls[0][2]
+                self.assertEqual(body["queueId"], qid)
+                self.assertEqual(body["customGameLobby"]["configuration"]["mutators"], {"id": mutator})
         fake = FakeLCU()
-        self.assertEqual(self.run_action(fake, {"type": "create_custom", "preset": "sr", "pickType": "draft"})[0], 200)
-        self.assertEqual(fake.calls[0][2]["customGameLobby"]["configuration"]["mutators"], {"id": 2})
         self.run_action(fake, {"type": "create_custom", "preset": "aram"})
-        self.assertEqual(fake.calls[1][2]["customGameLobby"]["configuration"]["mutators"], {"id": 1})
+        self.assertEqual(fake.calls[0][2]["queueId"], 3200)
+        self.assertEqual(fake.calls[0][2]["customGameLobby"]["configuration"]["mutators"], {"id": 19})
+        self.run_action(fake, {"type": "create_custom", "preset": "practice"})
+        self.assertEqual(fake.calls[1][2]["queueId"], 3140)
         status, body = self.run_action(fake, {"type": "create_custom", "preset": "aram", "pickType": "draft"})
         self.assertEqual((status, body["code"]), (400, "UNKNOWN_PICK_TYPE"))
 
@@ -69,6 +88,7 @@ class PickTypeTest(unittest.TestCase):
         self.assertEqual((status, body), (200, {"botsMissing": 0}))
         self.assertEqual([c[:2] for c in fake.calls], [("DELETE", "/lol-lobby/v2/lobby"), ("POST", "/lol-lobby/v2/lobby"),
                                                        ("POST", "/lol-lobby/v1/lobby/custom/bots")])
+        self.assertEqual(fake.calls[1][2]["queueId"], 3130)
         self.assertEqual(fake.calls[1][2]["customGameLobby"]["configuration"]["mutators"], {"id": 6})
         self.assertEqual(fake.calls[2][2], {"championId": 22, "botDifficulty": "RSBEGINNER", "teamId": "100",
                                             "position": "BOTTOM", "botUuid": ""})
@@ -77,6 +97,16 @@ class PickTypeTest(unittest.TestCase):
         fake = FakeLCU(sr_lobby(bots=[{"isBot": True, "botChampionId": 22}]),
                        fail={("POST", "/lol-lobby/v1/lobby/custom/bots")})
         self.assertEqual(self.run_action(fake, {"type": "change_pick_type", "pickType": "draft"}), (200, {"botsMissing": 1}))
+
+    def test_change_detects_type_from_queue(self):
+        # İstemcinin kurduğu Draft lobisi (3110): Draft seçmek bir şey yapmaz, Blind lobiyi 3100'le yeniden açar
+        lb = sr_lobby("")
+        lb["gameConfig"]["queueId"] = 3110
+        fake = FakeLCU(lb)
+        self.assertEqual(self.run_action(fake, {"type": "change_pick_type", "pickType": "draft"})[0], 200)
+        self.assertEqual(fake.calls, [])
+        self.run_action(fake, {"type": "change_pick_type", "pickType": "blind"})
+        self.assertEqual(fake.calls[1][2]["queueId"], 3100)
 
     def test_change_same_type_does_nothing(self):
         fake = FakeLCU(sr_lobby("DraftModeSinglePickStrategy"))

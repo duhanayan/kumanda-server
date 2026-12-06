@@ -326,22 +326,31 @@ CUSTOM_PRESETS = {
 for _p in CUSTOM_PRESETS.values():
     _p.update(name=CUSTOM_NAMES[_p["nameCode"]], group=GROUP_NAMES["custom"], groupCode="custom")
 
-# Özel oyunda seçim türü → istemcinin "mutator" kimliği. Lobi kurulduktan sonra istemci bunu
-# değiştirmiyor; değiştirmek için lobi aynı mod ve botlarla yeniden açılır (change_pick_type).
-PICK_TYPES = {"blind": 1, "draft": 2, "allRandom": 4, "tournament": 6}
-# Seçim türü seçilebilen özel modlar (ARAM ve antrenman aracı bugünkü gibi tek türle açılır)
-PRESET_PICK_TYPES = {"sr": ["blind", "draft", "allRandom", "tournament"]}
+# Özel oyunda seçim türü. İstemci türü kuyruktan alır: her türün kendi özel oyun kuyruğu var
+# (/lol-game-queues: "SR Blind Pick Custom" 3100, "SR Draft Pick Custom" 3110, "SR All Random" 3120,
+# "SR Tournament Draft" 3130). Yalnızca mutator kimliğini değiştirmek işe yaramıyor, lobi hep
+# Blind Pick kuruluyordu. Mutator kimliği kuyruğun gameTypeConfig kimliğiyle aynı gönderilir.
+# Lobi kurulduktan sonra istemci türü değiştirmiyor; değiştirmek için lobi aynı mod ve botlarla
+# yeniden açılır (change_pick_type).
+PICK_TYPES = {"blind": 19, "draft": 18, "allRandom": 21, "tournament": 6}
+# Seçim türü seçilebilen özel modlar → türün kuyruğu (ARAM ve antrenman aracı tek türle açılır)
+PICK_QUEUES = {"sr": {"blind": 3100, "draft": 3110, "allRandom": 3120, "tournament": 3130}}
 for _k, _p in CUSTOM_PRESETS.items():
-    _p["pickTypes"] = PRESET_PICK_TYPES.get(_k, [])
+    _p["key"] = _k
+    _p["pickTypes"] = list(PICK_QUEUES.get(_k, {}))
 
-
-PICK_TYPE_BY_ID = {v: k for k, v in PICK_TYPES.items()}
+PICK_TYPE_BY_QUEUE = {qid: pick for picks in PICK_QUEUES.values() for pick, qid in picks.items()}
+# Oturumdaki gameTypeConfig kimliği → tür (eski istemcilerin 1/2/4 kimlikleri de)
+PICK_TYPE_BY_ID = {**{v: k for k, v in PICK_TYPES.items()}, 1: "blind", 2: "draft", 4: "allRandom"}
 
 
 def pick_type_of(gc, config_id=None):
     """Lobinin seçim türü → kodumuz. İstemci sürümüne göre gameConfig.pickType
     (ör. "DraftModeSinglePickStrategy") ya da customMutatorName (ör. "GAME_CFG_DRAFT_STD") dolu;
     ikisi de boşsa oyun oturumundaki gameTypeConfig kimliği ([config_id], mutator kimliğiyle aynı)."""
+    by_queue = PICK_TYPE_BY_QUEUE.get(gc.get("queueId"))
+    if by_queue:
+        return by_queue
     v = str(gc.get("pickType") or gc.get("customMutatorName") or "").lower()
     if not v:
         return PICK_TYPE_BY_ID.get(config_id)
@@ -2625,7 +2634,7 @@ def quit_champ_select():
 def create_custom_lobby(p, pick="blind"):
     return lcu.request("POST", "/lol-lobby/v2/lobby", {
         "isCustom": True,
-        "queueId": p["queueId"],
+        "queueId": PICK_QUEUES.get(p["key"], {}).get(pick, p["queueId"]),
         "customGameLobby": {
             "lobbyName": f"Kumanda {secrets.randbelow(9000) + 1000}",
             "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
@@ -2633,7 +2642,7 @@ def create_custom_lobby(p, pick="blind"):
                 "gameMode": p["gameMode"],
                 "mapId": p["mapId"],
                 "teamSize": p["teamSize"],
-                "mutators": {"id": PICK_TYPES.get(pick, 1)},
+                "mutators": {"id": PICK_TYPES.get(pick, PICK_TYPES["blind"])},
                 "spectatorPolicy": "NotAllowed",
                 "gameMutator": "",
                 "gameServerRegion": "",
