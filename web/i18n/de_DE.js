@@ -177,6 +177,7 @@ I18N.register("de_DE", {
   "serverError.BAD_KEY": "Falscher Zugangscode",
   "serverError.PHONE_BUSY": "Ein anderes Handy ist verbunden: {device}",
   "serverError.PHONE_KICKED": "Vom Computer getrennt",
+  "serverError.PAIR_BUSY": "Zu viele offene Verbindungsanfragen. Versuche es gleich noch einmal.",
   "serverError.CLIENT_NOT_FOUND": "League-Client nicht gefunden",
   "serverError.BAD_REQUEST": "Ungültige Anfrage",
   "serverError.NOT_FOUND": "Nicht gefunden",

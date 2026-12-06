@@ -177,6 +177,7 @@ I18N.register("en_US", {
   "serverError.BAD_KEY": "Wrong access code",
   "serverError.PHONE_BUSY": "Another phone is connected: {device}",
   "serverError.PHONE_KICKED": "Disconnected from the computer",
+  "serverError.PAIR_BUSY": "Too many pending connection requests. Try again in a moment.",
   "serverError.CLIENT_NOT_FOUND": "League client not found",
   "serverError.BAD_REQUEST": "Bad request",
   "serverError.NOT_FOUND": "Not found",
