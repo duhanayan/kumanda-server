@@ -2,7 +2,7 @@
 
 Settings (saved to autopilot.json, sent to / received from the phone):
 
-    {"version": 2, "enabled": bool, "autoAccept": bool,
+    {"version": 3, "enabled": bool, "autoAccept": bool,
      "roles": {"TOP": {"picks": [{"id": 103, "spells": [4, 14], "runes": "recommended"}, ...],
                        "bans": [238, 157]},
                "JUNGLE": {...}, "MIDDLE": {...}, "BOTTOM": {...}, "UTILITY": {...}}}
@@ -12,7 +12,11 @@ Settings (saved to autopilot.json, sent to / received from the phone):
   include Smite (11).
 * `runes`: "none" (leave alone), "recommended" or a rune page id as a string.
 * In champion select the server uses the list of the role it was assigned; modes without assigned
-  roles (ARAM, blind pick, Arena…) only get auto-accept.
+  roles (ARAM, blind pick, Arena…) get no picks or bans.
+* `autoAccept` works on its own: it accepts found matches even while `enabled` (auto pick/ban) is off.
+  Up to version 2 it only worked with `enabled`, so older settings (from disk or from an older app,
+  which sends no `version`) carry over as `enabled and autoAccept`: nobody starts auto-accepting
+  without having asked for it.
 
 Older settings (version 1: one `picks`/`bans` list plus one `spells`/`runes` for everything) keep
 only `enabled` and `autoAccept`; every role starts empty, so nothing is picked until the user sets it.
@@ -35,8 +39,21 @@ def empty_roles():
     return {r: {"picks": [], "bans": []} for r in ROLES}
 
 
+VERSION = 3
+
+
 def defaults():
-    return {"version": 2, "enabled": False, "autoAccept": True, "roles": empty_roles()}
+    return {"version": VERSION, "enabled": False, "autoAccept": False, "roles": empty_roles()}
+
+
+def _accept(raw):
+    """`autoAccept` in the version 3 meaning (independent of `enabled`)."""
+    accept = bool(raw.get("autoAccept", True))
+    try:
+        version = int(raw.get("version") or 1)
+    except (TypeError, ValueError):
+        version = 1
+    return accept if version >= 3 else accept and bool(raw.get("enabled"))
 
 
 def _ids(v, n):
@@ -100,26 +117,26 @@ def _roles(raw, strict):
 
 
 def migrate(old):
-    """Version 1 → 2: only the switches carry over; roles start empty."""
-    return {"version": 2, "enabled": bool(old.get("enabled")), "autoAccept": bool(old.get("autoAccept", True)),
+    """Version 1 → 3: only the switches carry over; roles start empty."""
+    return {"version": VERSION, "enabled": bool(old.get("enabled")), "autoAccept": _accept(old),
             "roles": empty_roles()}
 
 
 def load(raw):
-    """Whatever is on disk → valid version 2 settings (never raises)."""
+    """Whatever is on disk → valid version 3 settings (never raises)."""
     if not isinstance(raw, dict):
         return defaults()
     if "roles" not in raw:
         return migrate(raw)
-    return {"version": 2, "enabled": bool(raw.get("enabled")), "autoAccept": bool(raw.get("autoAccept", True)),
+    return {"version": VERSION, "enabled": bool(raw.get("enabled")), "autoAccept": _accept(raw),
             "roles": _roles(raw.get("roles"), strict=False)}
 
 
 def validate(raw):
-    """Settings from the phone → valid version 2 settings. Raises InvalidSettings."""
+    """Settings from the phone → valid version 3 settings. Raises InvalidSettings."""
     if not isinstance(raw, dict) or "roles" not in raw:
         raise InvalidSettings("AUTOPILOT_OLD_APP", "Bu ayarlar eski bir uygulamadan geldi; uygulamayı güncelle")
-    return {"version": 2, "enabled": bool(raw.get("enabled")), "autoAccept": bool(raw.get("autoAccept", True)),
+    return {"version": VERSION, "enabled": bool(raw.get("enabled")), "autoAccept": _accept(raw),
             "roles": _roles(raw.get("roles"), strict=True)}
 
 

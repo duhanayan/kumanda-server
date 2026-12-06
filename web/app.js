@@ -1337,7 +1337,7 @@ async function changeAuto(fn) {
   const prev = JSON.parse(JSON.stringify(auto.s));
   fn(auto.s);
   drawAuto();
-  const res = await act("autopilot_save", { settings: auto.s });
+  const res = await act("autopilot_save", { settings: { ...auto.s, version: 3 } });
   if (!res.ok) {
     auto.s = prev;
     drawAuto();

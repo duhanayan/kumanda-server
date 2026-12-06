@@ -77,10 +77,10 @@ def my_position(session):
 def autopilot_handles(event, settings, position=None):
     """Otomatik mod bu olayı kendisi halledecek mi (ayarlara ve atanan role göre)?"""
     settings = settings or {}
+    if event == READY_CHECK:  # otomatik kabul, otomatik moddan bağımsız
+        return bool(settings.get("autoAccept"))
     if not settings.get("enabled"):
         return False
-    if event == READY_CHECK:
-        return bool(settings.get("autoAccept"))
     if "roles" in settings:
         picks, bans = auto_settings.lists_for(settings, position)
     else:  # eski tek listeli ayarlar

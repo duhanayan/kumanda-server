@@ -24,7 +24,27 @@ class SchemaTest(unittest.TestCase):
         d = ap.defaults()
         self.assertEqual(set(d["roles"]), set(ap.ROLES))
         self.assertFalse(d["enabled"])
-        self.assertTrue(d["autoAccept"])
+        self.assertFalse(d["autoAccept"])  # bağımsız otomatik kabul: yeni kurulumda kendiliğinden açılmaz
+
+    def test_auto_accept_independent_from_version_3(self):
+        roles = {"roles": ap.empty_roles()}
+        self.assertTrue(ap.validate({"version": 3, "enabled": False, "autoAccept": True, **roles})["autoAccept"])
+        self.assertTrue(ap.load({"version": 3, "enabled": False, "autoAccept": True, **roles})["autoAccept"])
+        self.assertFalse(ap.validate({"version": 3, "enabled": True, "autoAccept": False, **roles})["autoAccept"])
+
+    def test_older_settings_only_accept_with_auto_mode(self):
+        """v2 diskte / eski uygulamadan: kabul yalnız otomatik mod açıkken çalışıyordu; öyle kalsın."""
+        roles = {"roles": ap.empty_roles()}
+        for raw, want in [({"version": 2, "enabled": False, "autoAccept": True}, False),
+                          ({"version": 2, "enabled": True, "autoAccept": True}, True),
+                          ({"enabled": False, "autoAccept": True}, False),  # eski uygulama sürüm göndermez
+                          ({"enabled": True}, True),
+                          ({"version": "x", "enabled": False, "autoAccept": True}, False)]:
+            with self.subTest(raw=raw):
+                self.assertEqual(ap.load({**raw, **roles})["autoAccept"], want)
+                self.assertEqual(ap.validate({**raw, **roles})["autoAccept"], want)
+                self.assertEqual(ap.load(raw)["autoAccept"], want)  # v1 (rolsüz) göç
+                self.assertEqual(ap.load({**raw, **roles})["version"], 3)
 
     def test_old_settings_keep_switches_but_roles_start_empty(self):
         old = {"enabled": True, "autoAccept": False, "picks": [103, 7], "bans": [238],
