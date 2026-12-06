@@ -24,7 +24,7 @@ a = Analysis(
            (os.path.join(ICON_DIR, "kumanda.ico"), os.path.join("assets", "icon"))],
     # server içe aktarmaları dinamik değil ama kumanda_desktop server'ı fonksiyon içinde aktarıyor.
     # httpx/h2/cryptography: bildirimler (kumanda_apns bunları ilk gönderimde içe aktarır).
-    hiddenimports=["server", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
+    hiddenimports=["server", "kumanda_update", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
                    "kumanda_apns", "kumanda_discovery", "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
                    "cryptography.hazmat.primitives.asymmetric.ec", "kumanda_tray"]
                   # Tepsi: Windows'ta pystray (arka ucu çalışma anında seçiliyor), macOS'te PyObjC.

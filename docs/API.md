@@ -45,7 +45,7 @@ all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when reques
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi}`. `qrSvg`: inline SVG drawn with segno (`null` if segno is missing). `phone`: the connected phone `{name, web}` or `null` (see "One phone"); `phones`: 0/1 (legacy field). `summoner`: the player signed in to the client `{name, tag, icon}` or `null`. `phase`: `null` if the client is closed. |
+| `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi, version, update}`. `version`: the app version (`"1.4.0"`). `update`: `null` when automatic updates are off (running from source, `KUMANDA_NO_UPDATE=1`), otherwise `{state, version}` with `state` one of `idle`, `checking`, `downloading`, `ready` (downloaded, waiting for a good moment), `installing`, `available` (newer version exists but this copy can't replace itself) or `error`. `qrSvg`: inline SVG drawn with segno (`null` if segno is missing). `phone`: the connected phone `{name, web}` or `null` (see "One phone"); `phones`: 0/1 (legacy field). `summoner`: the player signed in to the client `{name, tag, icon}` or `null`. `phase`: `null` if the client is closed. |
 | `POST /api/desktop/rotate-key` | Generates a new key; the response is the new `info`. |
 | `GET /api/desktop/push` | Notification status: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. The private key's contents and device tokens are **not returned**; `id` is the first 12 characters of the token's hash. |
 | `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → new status. `p8`: the text of the .p8 file (≤ 16 KB); if omitted, the saved key is kept and only the IDs change. Errors: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
@@ -150,19 +150,19 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | Endpoint | Returns |
 |---|---|
 | `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
-| `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name). `groupCode`: `ranked normal aram arena bots custom`. |
+| `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
-| `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). |
+| `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). |
 | `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata", done, total, data: {teams: [...]}}`. `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
+| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
 | `/api/friends` | Friends (online first). |
 | `/api/conversations` | Chats (group chats first): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` only in group chats. `icon`: the other person's profile icon in one-on-one chats (`0` in group chats and when unknown). |
 | `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
 | `/api/recent-players` | Recently played with (for invites): `[{summonerId, name, tag, championId, icon, time}]`. `icon` is the profile icon (`0` if not found). |
 | `/api/bots` | Bots that can be added in a custom game `[{id, difficulties}]`. |
-| `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages}`. |
+| `/api/autopilot` | `{settings, events: [{time, text, code, params}], pages: [{id, name, keystone, secondary}]}` (`keystone` / `secondary`: rune icons). |
 | `/icon/<championId>` | Champion icon (PNG). |
 | `/asset?p=/lol-game-data/assets/...` | The client's game images (spells, runes, profile icons, skins). Only this prefix is accepted. |
 
@@ -179,8 +179,9 @@ batch request for recent players.
 
 ```jsonc
 {
-  "connected": true,                 // if false, only webVersion and serverName are present
+  "connected": true,                 // if false, only webVersion, serverName and serverVersion are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
+  "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
@@ -189,13 +190,21 @@ batch request for recent players.
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null
                                        "fromIcon",                         // inviter's profile icon (0 if unknown)
                                        "queue", "queueNameCode", "queueNameParams"}]},
-  "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null},
+  "autopilot": {"enabled": false, "last": {"time", "text", "code", "params"} | null,
+                "firstPicks": {"MIDDLE": 103, ...}},   // each role's first pick (lobby strip)
 
   "lobby": {                         // in Lobby/Matchmaking/ReadyCheck
     "queueId": 420, "queueName": "Ranked Solo/Duo", "isCustom": false,
     "queueNameCode": null,           // code if the name was generated by the server (e.g. "custom_sr"), null if it's the client's name
     "queueNameParams": null,         // {"id": 1234} for queue_unknown
+    "pickType": null,                // custom games: "blind" | "draft" | "allRandom" | "tournament"
+    "pickTypes": [],                 // custom games: types the leader can switch to (empty = can't change)
+    "tft": false,                    // Teamfight Tactics lobby (no roles, no champion select; up to 8 players)
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
+    "quickPlay": false,              // Swiftplay: no role preference; instead two slots (role + champion), see `set_slot`
+    "slots": [{"position": "MIDDLE", "championId": 103, "skinId": 103000, "spell1": 14, "spell2": 4}, {...}],
+                                     // only when quickPlay: always 2; position "" / championId 0 = not chosen yet
+    "slotChampions": [1, 103],       // only when quickPlay: champions you can put in a slot (owned, free, rented)
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
@@ -243,7 +252,7 @@ batch request for recent players.
                                      // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
     "rerollsRemaining": 0            // rerolls left (0 if allowRerolling is off)
   },
-  "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
+  "game": {"loaded": true, "gameTime": 81, "tft": false}   // GameStart/InProgress/Reconnect; tft: Teamfight Tactics game
                                      // on the loading screen: {"loaded": false, "loadingSeconds": 37}
                                      // "loaded" = the in-game "GameStart" event arrived (loading finished); loading
                                      // percentage isn't available from any local API
@@ -264,17 +273,21 @@ Body: `{"type": "<command>", ...}`. The response is always 200:
  "spellsCode": <spell note code | null>, "spellsParams": {...}}  // apply_runes + withSpells
 ```
 
-If the request can't be parsed: `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
+If the request can't be parsed (the body must be a JSON object), or a required field is missing or has the wrong
+type (e.g. a `null`/empty `conversationId`, `invitationId` or `botUuid`, a non-text message `body`, a bot `team` other
+than `"100"`/`"200"`): `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
 if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
 
 | type | Fields | Description |
 |---|---|---|
 | `create_lobby` | `queueId` | Create a lobby / change mode |
 | `quit_champselect` | — | Cancels champion select in a custom game; everyone returns to the lobby (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `409 QUIT_NOT_ALLOWED` if `canQuit` is false |
-| `create_custom` | `preset`: `sr`/`aram`/`practice` | Custom game / practice tool |
+| `create_custom` | `preset`: `sr`/`aram`/`practice`, optional `pickType` (one of the mode's `pickTypes`, default `blind`) | Custom game / practice tool. Bad pick type → `400 UNKNOWN_PICK_TYPE` |
+| `change_pick_type` | `pickType` | Custom lobby leader: the client can't change the pick type of a created lobby, so the lobby is closed and reopened with the same mode and the bots added back (other players leave). Response adds `botsMissing` (bots that couldn't be re-added). Errors: `NOT_CUSTOM_LOBBY`, `NOT_LEADER`, `UNKNOWN_PICK_TYPE` |
 | `start_custom` | — | Start the custom game |
 | `leave_lobby` | — | |
 | `positions` | `first`, `second` | Role preference |
+| `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED` |
 | `search_start` / `search_cancel` | — | Queue |
 | `accept` / `decline` | — | Match found |
 | `hover` | `actionId`, `championId` | Hover / show |
@@ -293,7 +306,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Custom game |
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
-| `autopilot_save` | `settings`: `{enabled, autoAccept, picks[≤3], bans[≤3], spells[0|2], runes}` | |
+| `autopilot_save` | `settings`: `{version: 3, enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. `autoAccept` accepts found matches on its own, even while `enabled` (auto pick/ban) is off; settings without `version: 3` (older apps, older saved settings) are read as `autoAccept = enabled and autoAccept`, so nobody starts auto-accepting without asking. In champion select the assigned role's lists are used; modes without roles get no picks or bans. Spells and runes are applied only after the pick is locked, for the locked champion's entry. Champions banned, picked by the enemy, or picked or hovered by a teammate are skipped (your own hover is never banned); during planning a champion is hovered only if you haven't hovered one yourself; a failed lock is retried up to 3 times; everything resets when champion select ends (also after a dodge). Jungle picks with spells must include Smite (11) → otherwise `400 AUTOPILOT_JUNGLE_NEEDS_SMITE`. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP`; old saved settings keep only `enabled`/`autoAccept` (roles start empty) | |
 | `play_again` | — | |
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
@@ -316,17 +329,26 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
 | `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |
+| `INTERNAL` | Unexpected server error (`500`; details in `error.log` in the data folder) | |
+| `PHONE_BUSY` | Another phone is connected (`409`, see [One phone](#one-phone)) | `device` |
+| `PHONE_KICKED` | This phone was disconnected from the computer (`409`) | |
+| `PAIR_BUSY` | Too many pending pairing requests (`429`) | |
+| `PAIR_EXPIRED` | Pairing request not found or expired (`404`, desktop) | |
 | `INVALID_PATH` | Invalid path | |
 | `ASSET_NOT_FOUND` | Image not found | |
 | `ICON_NOT_FOUND` | Icon not found | |
 | `UNKNOWN_COMMAND` | Unknown command: … | `type` |
 | `UNKNOWN_CUSTOM_MODE` | Unknown custom mode | |
+| `UNKNOWN_PICK_TYPE` | The custom mode doesn't have this pick type | |
+| `NOT_CUSTOM_LOBBY` | Not in a custom game lobby | |
+| `NOT_LEADER` | Only the lobby leader can do this | |
 | `INVALID_POSITION` | Invalid role | |
 | `SPELLS_NOT_ALLOWED` | These spells can't be selected in this mode | |
 | `INVALID_OP` | Invalid operation | |
 | `INVALID_SWAP` | Invalid swap request | |
 | `BENCH_CHAMPION_UNAVAILABLE` | This champion isn't on the bench | `championId` |
 | `REROLL_NOT_ALLOWED` | You have no rerolls | |
+| `QUIT_NOT_ALLOWED` | You can't quit this champion select (`409`) | |
 | `RUNES_INVALID` | Rune selection is incomplete or breaks the rules | |
 | `CANNOT_ADD_PAGE` | Can't create a new page; save to an existing page | |
 | `PAGE_NOT_EDITABLE` | This page can't be edited | |
@@ -338,6 +360,8 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `MESSAGE_TOO_LONG` | Message is too long | `max` |
 | `AUTOPILOT_INVALID_RUNES` | Invalid rune selection | |
 | `AUTOPILOT_NEED_TWO_SPELLS` | You must pick two spells | |
+| `AUTOPILOT_OLD_APP` | Settings came from an older app; update the app | |
+| `AUTOPILOT_JUNGLE_NEEDS_SMITE` | A jungle pick has two spells without Smite | |
 | `PUSH_INVALID_REGISTRATION` | Invalid notification registration | `field` |
 | `PUSH_BAD_IDS` | Key ID and Team ID must be 10 characters (uppercase letters and digits) (desktop) | |
 | `PUSH_BAD_KEY_FILE` | Invalid key file (.p8 expected) (desktop) | |
@@ -361,7 +385,7 @@ If `code` is null, `message` is the client's (LCU's) own message; common ones:
 ### Mode groups (`groupCode`)
 
 `ranked` Ranked · `normal` Normal · `aram` ARAM · `arena` Arena and events ·
-`bots` Versus AI · `custom` Custom games and practice
+`tft` Teamfight Tactics (normal, ranked, Hyper Roll, Double Up…; no champion select) · `bots` Versus AI · `custom` Custom games and practice
 
 ### Server mode names (`nameCode` / `queueNameCode`)
 

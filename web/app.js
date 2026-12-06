@@ -24,6 +24,7 @@ const queueTitle = (name, code, params) => codeText("queueName.", code, params, 
 const storage = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  remove(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
 const url = new URL(location.href);
@@ -45,7 +46,8 @@ let needKey = false;
 async function api(path, opts = {}) {
   const r = await fetch(path, {
     ...opts,
-    headers: { "X-Key": KEY || "", "Content-Type": "application/json" },
+    // Dil: sunucu mod adlarını bu dilde verir (istemci başka dilde olsa da)
+    headers: { "X-Key": KEY || "", "Content-Type": "application/json", "X-Kumanda-Lang": I18N.locale },
   });
   if (r.status === 401) {
     needKey = true;
@@ -307,7 +309,29 @@ const ICON_SVG = {
   play: '<path d="m14.5 3 6.5 6.5-11 11L3.5 14z"/><path d="m5 19 4-4"/>',
   wifiOff: '<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M3 3l18 18"/>',
   expand: '<path d="m6 9 6 6 6-6"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  // Oyun modları (uygulamadaki KIcons ile aynı çizimler)
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7M10 17h4"/>',
+  group: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/>',
+  swords: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6M8 16l-4 4M5 21l-2-2"/>',
+  snowflake: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
+  flame: '<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-1.5-2-1.5-3C7 10 6 12.5 6 15a6 6 0 0 0 6 6z"/>',
+  arena: '<ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v6c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9"/>',
+  star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>',
+  // Teamfight Tactics: altıgen tahta üzerinde taş
+  hex: '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M12 8.2a2 2 0 1 1 0 .01M9.5 15.5h5l-1-4.5h-3z"/>',
 };
+
+// Mod kartının simgesi: bilinen kuyruklar kimliğe göre, diğerleri gruba göre (uygulamadaki KIcons.mode).
+const MODE_ICON_BY_ID = { 420: "trophy", 440: "group", 480: "bolt", 490: "bolt", 450: "snowflake", 2400: "flame", 1700: "arena", 1710: "arena", 1750: "arena" };
+const MODE_ICON_BY_GROUP = { ranked: "trophy", normal: "swords", aram: "snowflake", tft: "hex", bots: "robot", custom: "map" };
+function modeIcon(q) {
+  if (q.custom) return q.custom === "practice" ? "target" : "map";
+  return MODE_ICON_BY_ID[q.id] || MODE_ICON_BY_GROUP[q.groupCode] || "star";
+}
 function svgIcon(name, size = 16) {
   const s = el("span", { style: "display:flex", "aria-hidden": "true" });
   s.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_SVG[name]}</svg>`;
@@ -390,17 +414,49 @@ function renderQueues(qs) {
   $("#queues").replaceChildren(...[...groups].map(([name, items]) =>
     el("div", { class: "group" },
       el("h3", {}, name),
-      el("div", { class: "list" }, ...items.map((q) =>
-        el("button", { onclick: (e) => chooseMode(q, e.currentTarget) },
-          queueTitle(q.name, q.nameCode), el("span", { class: "tag" }, t("common.select"), el("span", { class: "chev-fwd", "aria-hidden": "true" })))
+      el("div", { class: "mode-grid" }, ...items.map((q) =>
+        el("button", { class: "mode-tile", onclick: (e) => chooseMode(q, e.currentTarget) },
+          el("span", { class: "mode-ic" }, svgIcon(modeIcon(q), 20)), el("span", { class: "mode-name" }, queueTitle(q.name, q.nameCode)))
       )))
   ));
   queuesLoaded = true;
 }
 
 function chooseMode(q, btn) {
+  // Seçim türü olan özel modda (Sihirdar Vadisi) önce tür sorulur
+  if (q.custom && (q.pickTypes || []).length) {
+    return openPickTypeSheet(q.pickTypes, null, "", (pick) => {
+      pickingMode = false;
+      busy(btn, act("create_custom", { preset: q.custom, pickType: pick }));
+    });
+  }
   pickingMode = false;
   busy(btn, q.custom ? act("create_custom", { preset: q.custom }) : act("create_lobby", { queueId: q.id }));
+}
+
+// Özel oyunda seçim türü: blind | draft | allRandom | tournament
+const pickTypeName = (code) => t(`pick.${["draft", "allRandom", "tournament"].includes(code) ? code : "blind"}`);
+
+function openPickTypeSheet(types, current, note, onPick) {
+  openSheet("picktype", t("pick.title"), [
+    note ? el("p", { class: "muted small" }, note) : "",
+    el("div", { class: "opt-list" }, ...types.map((v) =>
+      el("button", { class: "opt" + (v === current ? " sel" : ""), onclick: () => { closeSheet(); if (v !== current) onPick(v); } },
+        el("span", {}, pickTypeName(v))))),
+  ]);
+}
+
+// Lobide seçim türünü değiştir: istemci kurulu lobide değiştirmediği için sunucu lobiyi
+// aynı mod ve botlarla yeniden açar; başka oyuncu varsa panel onların çıkacağını söyler
+function changePickType(lb) {
+  const others = (lb.members || []).some((m) => !m.bot && !m.isMe);
+  openPickTypeSheet(lb.pickTypes, lb.pickType, t(others ? "pick.recreatePlayersNote" : "pick.recreateNote"), async (pick) => {
+    const btn = $("#pick-type-btn");
+    btn.disabled = true;
+    const res = await act("change_pick_type", { pickType: pick });
+    btn.disabled = false;
+    if (res.ok && res.botsMissing > 0) toast(t("pick.botsMissing", { count: res.botsMissing }));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +613,7 @@ function memberCard(m, lb, team) {
       el("span", { class: "mname" }, botName(m)),
       el("span", { class: "mroles muted" },
         BOT_ROLES.includes(m.botPosition) ? el("span", { class: "r1", title: posLabel(m.botPosition) }, roleIcon(m.botPosition)) : "",
-        diffLabel(m.difficulty)));
+        el("span", { class: "mdiff" }, diffLabel(m.difficulty))));
   }
   const pic = m.bot
     ? (m.champion ? el("img", { src: icon(m.champion), alt: "" }) : "B")
@@ -594,7 +650,9 @@ function renderLobby(lb, search) {
   // Üyeler yan yana kartlarda: profil simgesi, isim, iki rol. Normal lobi 5'li tek satır,
   // özel oyun iki takım için 5'li iki satır.
   const members = lb.members.map((m) => (typeof m === "string" ? { name: m } : m));
-  const perRow = Math.min(lb.maxTeam || 5, 5);
+  // TFT lobisi 8 kişiye kadar (Double Up / dereceli daha az): 4'lü satırlar
+  const tftSize = lb.tft ? Math.max(1, Math.min(lb.maxSize || 8, 8)) : 0;
+  const perRow = tftSize || Math.min(lb.maxTeam || 5, 5);
   const fill = (list) => [...list.slice(0, perRow), ...Array(Math.max(0, perRow - list.length)).fill(null)];
   if (lb.isCustom && members.some((m) => m.team)) {
     const blue = members.filter((m) => m.team === 100);
@@ -607,9 +665,24 @@ function renderLobby(lb, search) {
       el("div", { class: "mrow" }, ...fill(red).map((m) => memberCard(m, lb, "200"))));
   } else {
     $("#lobby-count").textContent = t("lobby.teamCount", { n: members.length, max: perRow });
-    $("#lobby-members").replaceChildren(el("div", { class: "mrow" }, ...fill(members).map((m) => memberCard(m, lb))));
+    const cards = fill(members).map((m) => memberCard(m, lb));
+    const rows = [];
+    const width = tftSize > 5 ? 4 : perRow;
+    for (let i = 0; i < cards.length; i += width) rows.push(el("div", { class: "mrow" + (tftSize > 5 ? " four" : "") }, ...cards.slice(i, i + width)));
+    $("#lobby-members").replaceChildren(...rows);
   }
 
+  const pt = $("#pick-type");
+  pt.hidden = !(lb.isCustom && lb.pickType);
+  if (!pt.hidden) {
+    const can = lb.isLeader && (lb.pickTypes || []).length > 1 && !(lastState && lastState.search);
+    $("#pick-type-name").textContent = pickTypeName(lb.pickType);
+    $("#pick-type-chev").style.visibility = can ? "" : "hidden";
+    $("#pick-type-btn").disabled = !can;
+    $("#pick-type-btn").onclick = () => changePickType(lb);
+  }
+
+  renderSlots(lb);
   const box = $("#positions");
   box.hidden = !lb.showPositions;
   // Rol düğmeleri (açılır liste yerine simgeli panel açar)
@@ -624,15 +697,17 @@ function renderLobby(lb, search) {
   // Rol zorunluluğu sadece sıralı modlarda; özel oyunda rol seçilebilir ama başlatmak için şart değil
   const needsRoles = lb.showPositions && !lb.isCustom &&
     (lobbyPos.p1 === "UNSELECTED" || (lobbyPos.p1 !== "FILL" && lobbyPos.p2 === "UNSELECTED"));
+  // Swiftplay: iki slotun da rolü ve şampiyonu seçilmeden istemci sıraya sokmaz
+  const needsSlots = !!lb.quickPlay && !slotsComplete(lb);
   // İstemcinin kısıtlamaları (aynı birincil rol, ceza, takım boyutu…): varsa sıraya girilemez
   const restrictions = lb.restrictions || [];
-  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || restrictions.length > 0 ||
+  $("#btn-search").disabled = isBusy($("#btn-search")) || !lb.isLeader || needsRoles || needsSlots || restrictions.length > 0 ||
     penaltyBlocksQueue((lastState || {}).penalty);
   // Sıra aranırken alt not gizli (uygulamadaki gibi)
   $("#lobby-note").textContent = search ? "" :
     restrictions.length ? restrictions.map(restrictionText).join(" ") :
     !lb.isLeader ? (lb.isCustom ? t("lobby.onlyOwnerStart") : t("lobby.onlyLeaderQueue")) :
-    needsRoles ? t("lobby.pickRolesFirst") : "";
+    needsRoles ? t("lobby.pickRolesFirst") : needsSlots ? t("lobby.slotsIncomplete") : "";
   $("#lobby-note").classList.toggle("warn", !search && restrictions.length > 0);
 }
 
@@ -657,7 +732,7 @@ function spellPair(ids) {
 // Rol etiketi: küçük rol simgesi + rol adı (rakip sütunda simge en dışta, CSS ile)
 function roleLabel(pos) {
   const name = posShort(pos);
-  return el("span", { class: "rl" }, ...(name ? [roleIcon(pos, 11), name] : []));
+  return el("span", { class: "rl" }, ...(name ? [roleIcon(pos, 11), el("span", { class: "rl-n" }, name)] : []));
 }
 
 // Şampiyonsuz satırın resim kutusu: rol biliniyorsa soluk rol simgesi; rakipte rol yoksa "?"
@@ -828,7 +903,7 @@ function renderChampSelect(cs) {
     sideEl.title = t(`side.${side}Title`);
   }
   $("#cs-mode").textContent = queueTitle(cs.queueName, cs.queueNameCode, cs.queueNameParams) || t("cs.champSelect");
-  $("#cs-phase").textContent = [csPhaseText(cs), t(`side.${side}Hint`)].filter(Boolean).join(" · ");
+  $("#cs-phase").textContent = csPhaseText(cs); // mavi/kırmızı rozeti yeterli, "sol alttan başlarsın" yok
   $("#cs-quit").hidden = !cs.canQuit;
   // Yasak sırası bende: vurgular altından kırmızıya döner (başlık çizgisi, süre, seçim, Yasakla düğmesi)
   const a0 = cs.myAction;
@@ -864,13 +939,9 @@ function renderChampSelect(cs) {
     csActionId = null;
     $("#btn-lock").hidden = true;
     $("#btn-skip-ban").hidden = true;
-    const locked = me.locked && me.championId;
-    $("#cs-locked").hidden = !locked;
-    if (locked) $("#cs-locked-text").textContent = t("cs.locked", { champion: champName[me.championId] || t("common.champion") });
     $("#cs-wait").textContent = cs.timerPhase === "FINALIZATION" ? t("cs.finalizing") : t("cs.waitTurn");
     return;
   }
-  $("#cs-locked").hidden = true;
   $("#btn-lock").hidden = false;
 
   // Yeni ARAM: sunulan 2–3 şampiyon ızgaranın yerine kart olarak; karta dokunmak seçer (istemcideki gibi)
@@ -1097,6 +1168,9 @@ function renderSpellSlots() {
 function renderRuneButton() {
   const cur = runes && runes.pages.find((p) => p.current);
   $("#rune-key").replaceChildren(...(cur && cur.keystone ? [img(cur.keystone)] : []));
+  // İkincil ağaç ana rünün köşesinde (oyundaki oyuncu kartlarındaki gibi)
+  $("#rune-sec").hidden = !(cur && cur.secondary);
+  $("#rune-sec").replaceChildren(...(cur && cur.secondary ? [img(cur.secondary)] : []));
   $("#rune-name").textContent = cur ? cur.name : t("runes.selectPage");
 }
 
@@ -1129,6 +1203,7 @@ function openSpellPicker(slot) {
 }
 
 function chooseSpell(slot, id) {
+  if (mySpells[slot] === id) return closeSheet(); // zaten seçili: istemciye boşuna istek gönderme
   const next = [...mySpells];
   const other = 1 - slot;
   if (next[other] === id) next[other] = next[slot]; // aynı büyü öbür kutudaysa yer değiştir
@@ -1232,9 +1307,10 @@ function openOverwrite(index) {
 // ---------------------------------------------------------------------------
 // Otomatik mod paneli (otomasyonun kendisi bilgisayardaki sunucuda çalışır)
 // ---------------------------------------------------------------------------
-const auto = { open: false, data: null, s: null, spells: null };
+const auto = { open: false, data: null, s: null, spells: null, role: null };
 
-async function openAuto() {
+async function openAuto(role) {
+  if (typeof role === "string") auto.role = role;
   if (social.open) closeSocial();
   $("#profile").hidden = true;
   setTab("auto-btn");
@@ -1242,9 +1318,9 @@ async function openAuto() {
   $("#auto").hidden = false;
   $("#auto-body").replaceChildren(spinner());
   try {
-    const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells")]);
+    const [data, spells] = await Promise.all([api("/api/autopilot"), auto.spells ? auto.spells : api("/api/spells?mode=CLASSIC")]);
     auto.data = data;
-    auto.s = { ...data.settings };
+    auto.s = JSON.parse(JSON.stringify(data.settings));
     auto.spells = spells;
     await loadChampions();
     drawAuto();
@@ -1264,7 +1340,7 @@ async function changeAuto(fn) {
   const prev = JSON.parse(JSON.stringify(auto.s));
   fn(auto.s);
   drawAuto();
-  const res = await act("autopilot_save", { settings: auto.s });
+  const res = await act("autopilot_save", { settings: { ...auto.s, version: 3 } });
   if (!res.ok) {
     auto.s = prev;
     drawAuto();
@@ -1274,95 +1350,168 @@ async function changeAuto(fn) {
   drawAuto();
 }
 
-// Seçim / yasak listesi: 3 eşit yuva. Dolu yuvada simge, "1. Ahri" ve ×; ilk boş yuvada "Ekle"
-function champSlots(key) {
-  const list = auto.s[key];
-  const ban = key === "bans";
-  return el("div", { class: "slots" }, ...[0, 1, 2].map((i) => {
-    const cid = list[i];
-    if (cid != null) {
-      const name = champName[cid] || String(cid);
-      return el("div", { class: "slot" + (ban ? " copper" : "") },
-        el("img", { src: icon(cid), alt: "" }),
-        el("span", { class: "sn", title: name }, `${i + 1}. ${name}`),
-        el("button", { class: "x", "aria-label": t("auto.removeChampion", { name }),
-          onclick: () => changeAuto((s) => { s[key] = s[key].filter((x) => x !== cid); }) }, svgIcon("close", 13)));
-    }
-    if (i === list.length) {
-      return el("button", { class: "slot-add", "aria-label": t("auto.addChampion"), onclick: () => openAutoChampPicker(key) },
-        svgIcon("plus", 22), el("span", {}, t("auto.add")));
-    }
-    return el("span");
-  }));
-}
+// Ayarlar 2. sürüm: her rolün kendi seçim/yasak listesi, her seçimin büyü ve rünleri.
+// Eski sunucu tek liste gönderir (roles yok); o zaman düzenleme kapalı, güncelleme notu gösterilir.
+const SMITE = 11;
+const autoRole = (r) => auto.s.roles[r] || (auto.s.roles[r] = { picks: [], bans: [] });
 
-function openAutoChampPicker(key) {
-  const other = key === "picks" ? auto.s.bans : auto.s.picks;
+// Şampiyon seçici: kind "picks" | "bans"; index verilirse o sıradakini değiştirir ve "Listeden çıkar" gösterir
+function openAutoChampPicker(r, kind, index) {
+  const cur = autoRole(r);
+  const ids = (k) => (k === "picks" ? cur.picks.map((p) => p.id) : cur.bans);
+  const mine = ids(kind);
+  const other = ids(kind === "picks" ? "bans" : "picks");
   let role = "";
-  const search = el("input", { type: "search", placeholder: t("auto.searchChampion"), autocomplete: "off" });
+  const search = el("input", { type: "search", placeholder: t("cs.search"), autocomplete: "off" });
   const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
   const grid = el("div", { class: "grid", style: "padding-bottom:0" });
-  const roles = el("div", { class: "role-filter" }, ...["", ...LANES]
-    .map((r) => [r, r ? t(`roleShort.${r}`) : t("roleShort.ALL")])
-    .map(([r, label]) => el("button", { class: r ? "" : "sel", onclick: (e) => {
-      role = r;
-      roles.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b === e.currentTarget));
+  // Şampiyon seçimiyle aynı düzen: solda rol simgeleri (aynı düğmeler), sağda arama.
+  const roles = $("#cs-roles").cloneNode(true);
+  roles.removeAttribute("id");
+  roles.querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("sel", b.dataset.role === "");
+    b.onclick = () => {
+      role = b.dataset.role;
+      roles.querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
       draw();
-    } }, label)));
+    };
+  });
+  const choose = (cid) => {
+    closeSheet();
+    changeAuto((s) => {
+      const rr = s.roles[r];
+      if (kind === "picks") {
+        if (cid === null) rr.picks.splice(index, 1);
+        else if (rr.picks.some((p) => p.id === cid)) return;
+        else if (index != null && rr.picks[index]) rr.picks[index] = { ...rr.picks[index], id: cid }; // büyü/rün kalır
+        else if (rr.picks.length < 3) rr.picks.push({ id: cid, spells: [], runes: "none" });
+      } else {
+        if (cid === null) rr.bans.splice(index, 1);
+        else if (rr.bans.includes(cid)) return;
+        else if (index != null && rr.bans[index] != null) rr.bans[index] = cid;
+        else if (rr.bans.length < 3) rr.bans.push(cid);
+      }
+    });
+  };
   const draw = () => {
     const term = fold(search.value.trim());
     const list = champList
-      .filter((c) => !auto.s[key].includes(c.id) && (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
+      .filter((c) => !mine.includes(c.id) && (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
     if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("auto.noChampionFound")));
-    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => {
-      closeSheet();
-      changeAuto((s) => { s[key] = [...s[key], c.id]; });
-    } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
+    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (other.includes(c.id) ? " sel" : ""), onclick: () => choose(c.id) },
+      el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
   };
   search.oninput = draw;
-  openSheet("autochamp", key === "picks" ? t("auto.pickTitle") : t("auto.banTitle"),
-    [searchBox, roles, key === "bans" && auto.s.picks.length ? el("p", { class: "muted small" }, t("auto.framedInPicks")) : "", grid]);
+  const note = other.length ? el("p", { class: "muted small" }, t(kind === "bans" ? "auto.framedInPicks" : "auto.framedInBans")) : "";
+  openSheet("autochamp", kind === "picks" ? t("auto.pickTitle") : t("auto.banTitle"), [
+    el("div", { class: "search-row" }, roles, searchBox), note, grid,
+    index != null ? el("button", { class: "ghost danger", onclick: () => choose(null) }, t("auto.removeFromList")) : "",
+  ]);
   draw();
 }
 
-function openAutoSpellPicker(slot) {
-  const cur = auto.s.spells[slot];
+function openAutoSpellPicker(r, i, slot) {
+  const pick = autoRole(r).picks[i];
+  if (!pick) return;
+  const set = (fn) => { closeSheet(); changeAuto((s) => { const p = s.roles[r].picks.find((x) => x.id === pick.id); if (p) fn(p); }); };
+  const jungle = r === "JUNGLE";
   openSheet("autospell", t(`cs.spell${slot + 1}`), [
+    jungle ? el("p", { class: "muted small" }, t("auto.jungleSmiteNote")) : "",
     el("div", { class: "spell-grid" }, ...auto.spells.map((s) =>
-      el("button", { class: "spell-opt" + (s.id === cur ? " sel" : ""), onclick: () => {
-        closeSheet();
-        changeAuto((st) => {
-          const next = st.spells.length === 2 ? [...st.spells] : [4, 14];
-          const other = 1 - slot;
-          if (next[other] === s.id) next[other] = next[slot];
-          next[slot] = s.id;
-          st.spells = next;
-        });
-      } }, img(s.icon, s.name), el("span", {}, s.name)))),
-    el("button", { class: "ghost", onclick: () => { closeSheet(); changeAuto((st) => { st.spells = []; }); } }, t("auto.dontTouchSpells")),
+      el("button", { class: "spell-opt" + (s.id === pick.spells[slot] ? " sel" : ""), onclick: () => set((p) => {
+        // İlk seçimde Flash + Ignite'tan (ormanda Flash + Çarp'tan) başlar; aynı büyü iki yuvaya
+        // gelirse yer değiştirir; ormanda Çarp hep yuvalardan birinde kalır
+        const next = p.spells.length === 2 ? [...p.spells] : [4, jungle ? SMITE : 14];
+        const other = 1 - slot;
+        if (next[other] === s.id) next[other] = next[slot];
+        next[slot] = s.id;
+        if (jungle && !next.includes(SMITE)) next[other] = SMITE;
+        p.spells = next;
+      }) }, img(s.icon, s.name), el("span", {}, s.name)))),
+    el("button", { class: "ghost", onclick: () => set((p) => { p.spells = []; }) }, t("auto.dontTouchSpells")),
   ]);
 }
+
+const autoPage = (v) => auto.data.pages.find((p) => String(p.id) === String(v));
 
 // Rün seçeneğinin görünen adı: "none", "recommended" ya da sayfa numarası
 function autoRuneLabel(v) {
   if (v === "none") return t("auto.dontTouchRunes");
   if (v === "recommended") return t("auto.recommendedRunes");
-  const pg = auto.data.pages.find((p) => String(p.id) === String(v));
+  const pg = autoPage(v);
   return pg ? t("auto.pageOption", { name: pg.name }) : t("auto.dontTouchRunes");
 }
 
-// Rün seçimi: açılır seçim görünümlü düğme; dokununca alt panelde seçenekler
-function openAutoRunePicker() {
+// Rün şeridindeki kısa ad
+function autoRuneShort(v) {
+  if (v === "none") return t("auto.runesNoneShort");
+  if (v === "recommended") return t("auto.runesRecommendedShort");
+  return (autoPage(v) || {}).name || t("cs.runePage");
+}
+
+function openAutoRunePicker(r, i) {
+  const pick = autoRole(r).picks[i];
+  if (!pick) return;
   const opts = ["none", "recommended", ...auto.data.pages.map((p) => String(p.id))];
   openSheet("autorunes", t("runes.title"), [el("div", { class: "opt-list" }, ...opts.map((v) =>
-    el("button", { class: "opt" + (String(auto.s.runes) === v ? " sel" : ""), onclick: () => {
+    el("button", { class: "opt" + (String(pick.runes) === v ? " sel" : ""), onclick: () => {
       closeSheet();
-      if (String(auto.s.runes) !== v) changeAuto((s) => { s.runes = v; });
+      if (String(pick.runes) !== v) changeAuto((s) => { const p = s.roles[r].picks.find((x) => x.id === pick.id); if (p) p.runes = v; });
     } }, el("span", {}, autoRuneLabel(v)))))]);
+}
+
+// Seçim satırı: şampiyon → rün şeridi (şampiyon seçimindeki gibi) → iki büyü
+function autoPickRow(r, p, i) {
+  const name = champName[p.id] || String(p.id);
+  const pg = autoPage(p.runes);
+  const label = autoRuneShort(String(p.runes));
+  const key = el("span", { class: "rune-key" + (p.runes === "none" ? " off" : "") });
+  if (pg && pg.keystone) key.append(img(pg.keystone));
+  else if (p.runes === "recommended") key.append(svgIcon("spark", 14));
+  const spellBy = (id) => auto.spells.find((x) => x.id === id);
+  return el("div", { class: "auto-pick" },
+    el("button", { class: "ap-champ", "aria-label": `${i + 1}. ${name}`, onclick: () => openAutoChampPicker(r, "picks", i) },
+      el("img", { src: icon(p.id), alt: "" }), el("span", { class: "ap-n", "aria-hidden": "true" }, String(i + 1))),
+    el("button", { class: "rune-btn", "aria-label": t("auto.runeSelect", { value: label }), onclick: () => openAutoRunePicker(r, i) },
+      el("span", { class: "rune-icons" }, key, pg && pg.secondary ? el("span", { class: "rune-sec" }, img(pg.secondary)) : ""),
+      el("span", { class: "rune-text" }, el("small", {}, t("cs.runePage")), el("b", { class: p.runes === "none" ? "muted" : "" }, label))),
+    ...[0, 1].map((slot) => {
+      const sp = spellBy(p.spells[slot]);
+      return el("button", { class: "spell-slot", "aria-label": sp ? `${t(`cs.spell${slot + 1}`)}: ${sp.name}` : t(`cs.spell${slot + 1}`),
+        onclick: () => openAutoSpellPicker(r, i, slot) }, ...(sp ? [img(sp.icon, sp.name)] : []));
+    }));
+}
+
+// Rol satırı: kapalıyken özet simgeler, açıkken seçim satırları ve yasak kareleri
+function autoRoleCard(r, editable) {
+  const cur = autoRole(r);
+  const open = auto.role === r;
+  const empty = !cur.picks.length && !cur.bans.length;
+  const sum = el("span", { class: "ar-sum" },
+    ...(empty ? [el("span", { class: "muted" }, t("auto.roleEmpty"))] : [
+      ...cur.picks.map((p) => el("img", { src: icon(p.id), alt: "" })),
+      cur.picks.length && cur.bans.length ? el("i") : "",
+      ...cur.bans.map((id) => el("img", { class: "ban", src: icon(id), alt: "" })),
+    ]));
+  const head = el("button", { class: "ar-head", "aria-expanded": String(open), onclick: () => { auto.role = open ? null : r; drawAuto(); } },
+    roleIcon(r, 20), el("b", {}, posShort(r)), sum, svgIcon("expand", 18));
+  if (!open) return el("div", { class: "auto-role" }, head);
+  return el("div", { class: "auto-role open" + (editable ? "" : " locked") }, head,
+    el("div", { class: "ar-body" },
+      el("h4", {}, t("auto.rolePicks")),
+      ...cur.picks.map((p, i) => autoPickRow(r, p, i)),
+      cur.picks.length < 3 ? el("button", { class: "ar-add", onclick: () => openAutoChampPicker(r, "picks", null) }, svgIcon("plus", 16), t("auto.addChampion")) : "",
+      el("h4", { class: "copper" }, t("auto.roleBans")),
+      el("div", { class: "ar-bans" },
+        ...cur.bans.map((id, i) => el("button", { class: "ar-ban", "aria-label": champName[id] || String(id), onclick: () => openAutoChampPicker(r, "bans", i) },
+          el("img", { src: icon(id), alt: "" }))),
+        cur.bans.length < 3 ? el("button", { class: "ar-ban add", "aria-label": t("auto.banTitle"), onclick: () => openAutoChampPicker(r, "bans", null) }, svgIcon("plus", 18)) : "")));
 }
 
 function drawAuto() {
   const s = auto.s;
+  const editable = !!(auto.data.settings || {}).roles;
+  if (!s.roles) s.roles = {};
   const toggle = el("input", { type: "checkbox" });
   toggle.checked = s.enabled;
   toggle.onchange = () => changeAuto((st) => { st.enabled = toggle.checked; });
@@ -1370,50 +1519,18 @@ function drawAuto() {
   accept.checked = s.autoAccept;
   accept.onchange = () => changeAuto((st) => { st.autoAccept = accept.checked; });
 
-  const spellBy = (id) => auto.spells.find((x) => x.id === id);
-  const runeLabel = autoRuneLabel(String(s.runes));
-  const runeBtn = el("button", { class: "select-btn", "aria-label": t("auto.runeSelect", { value: runeLabel }), onclick: openAutoRunePicker },
-    el("b", {}, runeLabel), svgIcon("expand", 18));
-
   const bolt = el("span", { class: "auto-diamond", "aria-hidden": "true" }, svgIcon("bolt", 16));
   const scroll = $("#auto-body").scrollTop;
   $("#auto-body").replaceChildren(
+    editable ? "" : el("p", { class: "auto-outdated" }, t("auto.serverOutdated")),
     el("label", { class: "switch-row" + (s.enabled ? " on" : "") },
       bolt,
       el("div", {}, el("b", {}, t("auto.title")),
         el("span", { class: "muted small" }, s.enabled ? t("auto.on") : t("auto.off"))),
       el("span", { class: "switch" }, toggle, el("span"))),
-
     el("label", { class: "check" }, accept, t("auto.autoAccept")),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.picks")),
-      champSlots("picks"),
-      el("p", { class: "muted small" }, t("auto.picksHelp"))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", { class: "copper" }, t("auto.bans")),
-      champSlots("bans"),
-      el("p", { class: "muted small" }, t("auto.bansHelp"))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.spells")),
-      el("div", { class: "auto-spells" },
-        ...[0, 1].map((i) => {
-          const sp = spellBy(s.spells[i]);
-          return el("button", { class: "spell-slot", "aria-label": t(`cs.spell${i + 1}`), onclick: () => openAutoSpellPicker(i) }, ...(sp ? [img(sp.icon, sp.name)] : []));
-        }),
-        el("span", { class: "muted small" }, s.spells.length ? s.spells.map((id) => (spellBy(id) || {}).name).join(" + ") : t("auto.spellsUntouched")))),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.runes")),
-      runeBtn),
-
-    el("div", { class: "auto-sec" },
-      el("h4", {}, t("auto.recent")),
-      auto.data.events.length
-        ? el("div", { class: "auto-log" }, ...auto.data.events.slice(0, 12).map((e) => el("div", {}, el("time", {}, e.time), autoEventText(e))))
-        : el("p", { class: "muted small" }, t("auto.noEvents"))));
+    el("p", { class: "muted small" }, t("auto.rolesHint")),
+    ...LANES.map((r) => autoRoleCard(r, editable)));
   $("#auto-body").scrollTop = scroll;
 }
 
@@ -1434,17 +1551,20 @@ function renderAutoIndicator(st) {
   const show = a.enabled && ["None", "Lobby", "Matchmaking"].includes(st.phase);
   const banner = $("#auto-banner");
   banner.hidden = !show;
-  if (show) {
-    banner.replaceChildren(t("auto.bannerOn"), a.last ? el("span", {}, `· ${autoEventText(a.last)}`) : "");
-  }
-  // Panel açıksa son işlemleri canlı tut
-  if (auto.open && auto.data && a.last && (!auto.data.events[0] || auto.data.events[0].time !== a.last.time || auto.data.events[0].text !== a.last.text)) {
-    api("/api/autopilot").then((d) => { auto.data = d; if (auto.open && !sheetKind) drawAuto(); }).catch(() => {});
-  }
+  if (!show) return;
+  // Lobide seçtiğin rollerin ilk şampiyonları ("Orta [simge] Ahri"); rol yoksa son işlem
+  const lb = st.lobby;
+  const first = a.firstPicks || {};
+  const roles = lb && lb.showPositions ? [...new Set([lb.pos1, lb.pos2])].filter((p) => LANES.includes(p) && first[p]) : [];
+  banner.dataset.role = roles[0] || "";
+  banner.replaceChildren(el("b", {}, `⚡ ${t("tab.auto")}`),
+    ...(roles.length
+      ? roles.map((p) => el("span", { class: "ab-role" }, `· ${posShort(p)}`, el("img", { src: icon(first[p]), alt: "" }), el("b", {}, champName[first[p]] || "")))
+      : a.last ? [el("span", {}, `· ${autoEventText(a.last)}`)] : []));
 }
 
 $("#auto-btn").onclick = () => { if (!auto.open) openAuto(); };
-$("#auto-banner").onclick = openAuto;
+$("#auto-banner").onclick = (e) => openAuto(e.currentTarget.dataset.role || null);
 
 // ---------------------------------------------------------------------------
 // Arkadaşlar, davetler ve sohbet
@@ -1678,7 +1798,7 @@ function msgBubble(m, group) {
     m.body,
     el("span", { class: "mtime" }, fmtTime(m.time)));
   if (!group || m.mine) return bubble;
-  return el("div", { class: "mrow" },
+  return el("div", { class: "msg-row" },
     el("span", { class: "msav" }, profileIcon(m.fromIcon) ? img(profileIcon(m.fromIcon)) : (m.from || "?").slice(0, 1).toUpperCase()),
     bubble);
 }
@@ -1762,7 +1882,8 @@ function findSkin(id) {
 let skinViewKey = "";
 function drawSkins() {
   const box = $("#cs-skins");
-  const key = `${mySkinId}|${skinsData ? skinsData.skins.length : -1}`;
+  // Şampiyon adı da anahtarda: kostümler şampiyon listesinden önce gelirse başlık ad gelince yeniden çizilsin
+  const key = `${mySkinId}|${skinsData ? skinsData.skins.length : -1}|${champName[skinsKey] || ""}`;
   if (key === skinViewKey) return; // her saniye yeniden çizip görselleri titretme
   skinViewKey = key;
   if (!skinsData) return box.replaceChildren(el("h3", {}, t("skins.title")), el("p", { class: "muted small" }, t("skins.loading")));
@@ -1895,12 +2016,9 @@ $("#tab-profile").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Profil: Bağlantı (bilgisayar, sunucu), Ayarlar (dil), Uygulama (sürüm, lisanslar)
+// Profil: Ayarlar (dil), Uygulama (sürüm, lisanslar)
 // ---------------------------------------------------------------------------
 function renderProfileInfo(st) {
-  const name = st.serverName || "";
-  $("#prow-computer").hidden = !name;
-  $("#profile-computer").textContent = name;
   $("#profile-version").textContent = st.serverVersion || "–";
 }
 
@@ -1938,7 +2056,6 @@ async function openLicenses() {
       el("details", {}, el("summary", {}, x.license), el("pre", {}, x.text)))));
 }
 
-$("#profile-server").textContent = location.host;
 $("#prow-lang").onclick = openLanguagePicker;
 $("#prow-licenses").onclick = openLicenses;
 
@@ -2027,6 +2144,16 @@ function playerCard(p) {
 }
 
 function renderAnalysis(res) {
+  // Teamfight Tactics: oyuncu analizi yok, yalnız kısa not
+  const tft = res.status === "unsupported";
+  $("#an-bar").parentElement.hidden = tft;
+  $("#an-footer").hidden = tft;
+  if (tft) {
+    $("#an-loading").hidden = false;
+    $("#an-status").textContent = t("game.tftNoAnalysis");
+    $("#an-teams").replaceChildren();
+    return;
+  }
   const loading = res.status === "loading";
   $("#an-loading").hidden = !loading && res.status !== "nodata";
   $("#an-status").textContent =
@@ -2052,12 +2179,13 @@ function renderAnalysis(res) {
 
 async function loadAnalysis() {
   if (analysisBusy || Date.now() < analysisNext) return;
+  if (DEMO === "tft-game") { renderAnalysis({ status: "unsupported" }); analysisReady = true; return; }
   analysisBusy = true;
   try {
     const res = await api("/api/analysis" + (TEST_GAME ? `?test=${encodeURIComponent(TEST_GAME)}` : ""));
     renderAnalysis(res);
-    analysisReady = res.status === "ready";
-    if (analysisReady) await loadChampions().then(() => renderAnalysis(res)); // şampiyon adları için
+    analysisReady = res.status === "ready" || res.status === "unsupported";
+    if (res.status === "ready") await loadChampions().then(() => renderAnalysis(res)); // şampiyon adları için
   } catch {}
   analysisBusy = false;
   // Hazır olunca da arada bir yenile: büyü/rün bilgisi oyun yüklenince gelir.
@@ -2286,6 +2414,94 @@ $("#pos1-btn").onclick = () => openRolePicker(1);
 $("#pos2-btn").onclick = () => openRolePicker(2);
 
 // ---------------------------------------------------------------------------
+// Swiftplay: rol tercihi yerine iki slot (rol + o rolde oynanacak şampiyon)
+// ---------------------------------------------------------------------------
+let lobbySlots = [];
+let lobbySlotChampions = [];
+
+function slotsComplete(lb) {
+  const sl = lb.slots || [];
+  return sl.length >= 2 && sl.every((x) => LANES.includes(x.position) && x.championId > 0);
+}
+
+function renderSlots(lb) {
+  const box = $("#slots");
+  box.hidden = !lb.quickPlay;
+  if (!lb.quickPlay) return;
+  lobbySlots = (lb.slots || []).slice(0, 2);
+  lobbySlotChampions = lb.slotChampions || [];
+  $("#slot-rows").replaceChildren(...lobbySlots.map((sl, i) => {
+    const pos = LANES.includes(sl.position) ? sl.position : "UNSELECTED";
+    const chosen = sl.championId > 0;
+    const name = chosen ? champName[sl.championId] || "" : "";
+    return el("div", { class: "slot-row" },
+      el("button", { class: "pos-select", id: `slot-role-${i}`, onclick: () => openSlotRolePicker(i) },
+        el("span", { class: "ic" }, roleIcon(pos)),
+        el("span", { class: "tx" }, el("small", {}, t(`lobby.role${i + 1}`)), el("b", {}, posLabel(pos) || t("common.select"))),
+        chevron()),
+      el("button", { class: "pos-select slot-champ" + (chosen ? "" : " empty"), id: `slot-champ-${i}`, onclick: () => openSlotChampPicker(i) },
+        chosen ? el("img", { src: icon(sl.championId), alt: "" }) : el("span", { class: "ph" }),
+        el("span", { class: "tx" }, el("small", {}, t("common.champion")), el("b", {}, chosen ? name : t("common.select"))),
+        chevron()));
+  }));
+}
+
+function chevron() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "#A99C80", "stroke-width": 2, "stroke-linecap": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "m6 9 6 6 6-6");
+  svg.append(path);
+  return svg;
+}
+
+function openSlotRolePicker(i) {
+  const cur = (lobbySlots[i] || {}).position;
+  const other = (lobbySlots[1 - i] || {}).position;
+  openSheet("role", t(`lobby.rolePick${i + 1}`), [
+    el("div", { class: "role-list" }, ...LANES.map((r) =>
+      el("button", { class: "role-opt" + (r === cur ? " sel" : ""), onclick: () => {
+        closeSheet();
+        if (r !== cur) act("set_slot", { index: i, position: r });
+      } },
+        el("span", { class: "ri" }, roleIcon(r)),
+        el("span", { class: "rn" }, posLabel(r)),
+        r === other ? el("span", { class: "tag" }, i === 0 ? t("lobby.isRole2") : t("lobby.isRole1")) : ""))),
+  ]);
+}
+
+// Şampiyon: yalnız sahip olunanlar (ücretsiz/kiralık dahil), slotun rolüne göre süzülmüş başlar
+function openSlotChampPicker(i) {
+  const slot = lobbySlots[i] || {};
+  const taken = (lobbySlots[1 - i] || {}).championId;
+  const owned = new Set(lobbySlotChampions);
+  let role = LANES.includes(slot.position) ? slot.position : "";
+  const search = el("input", { type: "search", placeholder: t("cs.search"), autocomplete: "off" });
+  const searchBox = el("label", { class: "search" }, svgIcon("search", 15), el("span", { class: "sr" }, t("auto.searchChampion")), search);
+  const grid = el("div", { class: "grid", style: "padding-bottom:0" });
+  const roles = $("#cs-roles").cloneNode(true);
+  roles.removeAttribute("id");
+  const mark = () => roles.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.role === role));
+  roles.querySelectorAll("button").forEach((b) => { b.onclick = () => { role = b.dataset.role; mark(); draw(); }; });
+  mark();
+  const draw = () => {
+    const term = fold(search.value.trim());
+    const list = champList.filter((c) => c.id !== taken && (!owned.size || owned.has(c.id)) &&
+      (!term || fold(c.name).includes(term)) && (!role || (c.positions || []).includes(role)));
+    if (!list.length) return grid.replaceChildren(el("p", { class: "state-msg muted" }, t("auto.noChampionFound")));
+    grid.replaceChildren(...list.map((c) => el("button", { class: "champ" + (c.id === slot.championId ? " sel" : ""), onclick: () => {
+      closeSheet();
+      if (c.id !== slot.championId) act("set_slot", { index: i, championId: c.id });
+    } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
+  };
+  search.oninput = draw;
+  openSheet("autochamp", role ? t("lobby.slotPickTitle", { role: posLabel(role) }) : t("lobby.slotChoose"),
+    [el("div", { class: "search-row" }, roles, searchBox), grid]);
+  draw();
+}
+
+// ---------------------------------------------------------------------------
 // Davet paneli: önce çevrimiçi arkadaşlar, sonra son oynananlar
 // ---------------------------------------------------------------------------
 const invited = new Set(); // bu lobide davet edilenler (düğmeyi "Davet edildi" yap)
@@ -2402,10 +2618,9 @@ async function openBotPicker({ team, bot }) {
     grid.replaceChildren(...list
       .map((c) => el("button", { class: "champ" + (bot && bot.champion === c.id ? " sel" : ""), onclick: async () => {
         closeSheet();
-        const res = bot
-          ? await act("bot_update", { botUuid: bot.botUuid, internalName: bot.internalName, team: bot.team, championId: c.id, difficulty: bot.difficulty, position: bot.botPosition })
-          : await act("bot_add", { team, championId: c.id, difficulty: botDifficulty, position: botRole });
-        if (res.ok) toast(bot ? t("bot.updated") : t("bot.added", { champion: c.name }));
+        await (bot
+          ? act("bot_update", { botUuid: bot.botUuid, internalName: bot.internalName, team: bot.team, championId: c.id, difficulty: bot.difficulty, position: bot.botPosition })
+          : act("bot_add", { team, championId: c.id, difficulty: botDifficulty, position: botRole }));
       } }, el("img", { src: icon(c.id), alt: "", loading: "lazy" }), el("span", {}, c.name))));
   };
   search.oninput = draw;
@@ -2426,21 +2641,18 @@ function openBotPanel(m) {
     difficultyRow(m.difficulty, async (d) => {
       if (d === m.difficulty) return;
       closeSheet();
-      const res = await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: d, position: b.botPosition });
-      if (res.ok) toast(t("bot.difficultySet", { difficulty: diffLabel(d) }));
+      await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: d, position: b.botPosition });
     }),
     el("h4", {}, t("bot.role")),
     botRoleRow(m.botPosition, async (r) => {
       if (r === m.botPosition) return;
       closeSheet();
-      const res = await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: b.difficulty, position: r });
-      if (res.ok) toast(t("bot.roleSet", { role: posLabel(r) }));
+      await act("bot_update", { botUuid: b.botUuid, internalName: b.internalName, team: b.team, championId: b.champion, difficulty: b.difficulty, position: r });
     }),
     el("button", { class: "outline-btn", style: "height:46px", onclick: () => openBotPicker({ bot: b }) }, t("bot.changeChampion")),
     el("button", { class: "outline-btn copper", style: "height:46px", onclick: async () => {
       closeSheet();
-      const res = await act("bot_remove", { botUuid: b.botUuid, internalName: b.internalName, team: b.team });
-      if (res.ok) toast(t("bot.removed"));
+      await act("bot_remove", { botUuid: b.botUuid, internalName: b.internalName, team: b.team });
     } }, t("bot.remove")),
   ]);
 }
@@ -2470,6 +2682,19 @@ $("#key-save").onclick = () => {
 // ---------------------------------------------------------------------------
 let polling = false;
 let pollTimer;
+// Bu kodla en az bir kez bağlanıldı mı? Bağlıyken bilgisayardan kesilirse (ör. başka telefon bağlandı)
+// uygulamadaki gibi kod silinir, başlangıç ekranına dönülür ve alttan bildirim çıkar.
+let connectedOnce = false;
+let kickedNotice = false;
+
+function onKicked() {
+  connectedOnce = false;
+  KEY = null;
+  storage.remove("kumanda_key");
+  needKey = true;
+  kickedNotice = true;
+  stopAccessRequest();
+}
 
 async function poll() {
   clearTimeout(pollTimer);
@@ -2479,17 +2704,27 @@ async function poll() {
     $("#key-error").textContent = KEY ? t("key.wrong") : "";
     $("#dot").classList.remove("on");
     show("v-key");
+    if (kickedNotice) {
+      kickedNotice = false;
+      toast(t("serverError.PHONE_KICKED"));
+    }
     return;
   }
   if (!polling) {
     polling = true;
     try {
       const st = await api("/api/state");
+      if (st && st.code === "PHONE_KICKED" && connectedOnce) {
+        onKicked();
+        polling = false;
+        return poll();
+      }
       if (st && (st.code === "PHONE_BUSY" || st.code === "PHONE_KICKED")) {
         $("#dot").classList.remove("on");
         showOffline(true, { kind: st.code === "PHONE_KICKED" ? "kicked" : "busy", device: st.params && st.params.device });
       } else {
         stopAccessRequest();
+        connectedOnce = true;
         render(st);
       }
     } catch (e) {
@@ -2507,7 +2742,7 @@ async function poll() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
 // ---------------------------------------------------------------------------
-// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|aram|aram-bench|game|end)
+// Tasarım önizlemesi (?demo=home|lobby|queue|ready|champ|ban|plan|skin|aram|aram-bench|game|end|tft|tft-game)
 // Gerçek istemciye hiçbir komut göndermez.
 // ---------------------------------------------------------------------------
 function demoState(kind) {
@@ -2529,6 +2764,7 @@ function demoState(kind) {
     renderQueues([
       { id: 420, name: "Ranked Solo/Duo", group: "Dereceli", groupCode: "ranked" }, { id: 440, name: "Ranked Flex", group: "Dereceli", groupCode: "ranked" },
       { id: 400, name: "Draft Pick", group: "Normal", groupCode: "normal" }, { id: 450, name: "ARAM", group: "ARAM", groupCode: "aram" },
+      { id: 1090, name: "Normal (TFT)", group: "Teamfight Tactics", groupCode: "tft" }, { id: 1100, name: "Ranked (TFT)", group: "Teamfight Tactics", groupCode: "tft" },
       { custom: "sr", name: "Sihirdar Vadisi — özel oyun", nameCode: "custom_sr", group: "Özel oyun ve antrenman", groupCode: "custom" },
       { custom: "practice", name: "Antrenman aracı", nameCode: "practice", group: "Özel oyun ve antrenman", groupCode: "custom" },
     ]);
@@ -2619,6 +2855,21 @@ function demoState(kind) {
     };
   }
   if (kind === "game") return { ...base, phase: "InProgress", game: { loaded: false } };
+  // Teamfight Tactics: 8 kişilik lobi (rol yok), oyunda analiz yerine kısa not
+  if (kind === "tft") return {
+    ...base, phase: "Lobby", lobby: { ...lobby, queueId: 1090, queueName: "Normal (TFT)", tft: true, showPositions: false,
+      pos1: "", pos2: "", maxSize: 8, maxTeam: 8, restrictions: [],
+      members: lobby.members.slice(0, 2).map((m) => ({ ...m, pos1: "", pos2: "" })) },
+  };
+  // Swiftplay: rol tercihi yerine iki slot (rol + şampiyon)
+  if (kind === "swiftplay") return {
+    ...base, phase: "Lobby", lobby: { ...lobby, queueId: 480, queueName: "Swiftplay", showPositions: false, quickPlay: true,
+      pos1: "", pos2: "", restrictions: [], slotChampions: [],
+      slots: [{ position: "UTILITY", championId: 145, skinId: 145000, spell1: 14, spell2: 4 },
+              { position: "JUNGLE", championId: 0, skinId: 0, spell1: 11, spell2: 4 }],
+      members: lobby.members.map((m) => ({ ...m, pos1: "", pos2: "" })) },
+  };
+  if (kind === "tft-game") return { ...base, phase: "InProgress", game: { loaded: true, gameTime: 754, tft: true } };
   if (kind === "end") return { ...base, phase: "EndOfGame" };
   return { connected: false };
 }

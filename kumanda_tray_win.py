@@ -49,6 +49,13 @@ class WinTray:
     def show_window(self):
         self.window.show()
         self.window.restore()  # küçültülmüş gizlendiyse normale döndür
+        # Windows arka plandaki uygulamanın kendini öne almasını engeller; kısa süre "üstte" yapmak
+        # pencereyi diğerlerinin önüne getirir.
+        try:
+            self.window.on_top = True
+            self.window.on_top = False
+        except Exception:  # noqa: BLE001
+            pass
 
     def hide_window(self):
         self.window.hide()

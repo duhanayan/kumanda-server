@@ -18,6 +18,8 @@ olur (`*_AUTO` gövdesi).
 
 import time
 
+import kumanda_autopilot as auto_settings
+
 READY_CHECK = "ready_check"
 BAN_TURN = "ban_turn"
 PICK_TURN = "pick_turn"
@@ -64,17 +66,29 @@ def my_turn_actions(session):
     return out
 
 
-def autopilot_handles(event, settings):
-    """Otomatik mod bu olayı kendisi halledecek mi (ayarlara göre)?"""
+def my_position(session):
+    """Seçimde bana atanan rol ("MIDDLE"…); rol atanmayan modlarda ""."""
+    session = session or {}
+    me = session.get("localPlayerCellId")
+    mine = next((p for p in session.get("myTeam") or [] if p.get("cellId") == me), {})
+    return str(mine.get("assignedPosition") or "").upper()
+
+
+def autopilot_handles(event, settings, position=None):
+    """Otomatik mod bu olayı kendisi halledecek mi (ayarlara ve atanan role göre)?"""
     settings = settings or {}
+    if event == READY_CHECK:  # otomatik kabul, otomatik moddan bağımsız
+        return bool(settings.get("autoAccept"))
     if not settings.get("enabled"):
         return False
-    if event == READY_CHECK:
-        return bool(settings.get("autoAccept"))
+    if "roles" in settings:
+        picks, bans = auto_settings.lists_for(settings, position)
+    else:  # eski tek listeli ayarlar
+        picks, bans = settings.get("picks"), settings.get("bans")
     if event == BAN_TURN:
-        return bool(settings.get("bans"))
+        return bool(bans)
     if event == PICK_TURN:
-        return bool(settings.get("picks"))
+        return bool(picks)
     return False
 
 
@@ -123,7 +137,7 @@ class EventDetector:
                 kind = BAN_TURN if a["type"] == "ban" else PICK_TURN
                 secs = timer_seconds(session.get("timer"), now)
                 events.append(PushEvent(event=kind, dedupe=str(a["id"]),
-                                        auto=autopilot_handles(kind, autopilot),
+                                        auto=autopilot_handles(kind, autopilot, my_position(session)),
                                         seconds=secs, expiresIn=max(MIN_TURN_TTL, secs)))
         elif phase != "ChampSelect":
             # Seçimden çıkıldı (ör. biri kaçtı): yeni seçim aynı gameId ile gelse de baştan say

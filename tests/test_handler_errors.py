@@ -1,0 +1,107 @@
+"""Uçta beklenmeyen hata 500 + error.log; gövde her durumda okunur (Windows'ta RST olmasın)."""
+
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from unittest import mock
+
+import server
+
+
+class HandlerErrorTest(unittest.TestCase):
+    def setUp(self):
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.tmp.cleanup()
+
+    def request(self, path, body=None, key=None):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method="POST" if data else "GET")
+        req.add_header("X-Key", key if key is not None else server.ACCESS_KEY)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_unexpected_error_returns_500_and_writes_log(self):
+        with mock.patch.object(server, "DATA_DIR", self.tmp.name), \
+                mock.patch.object(server, "build_state", side_effect=RuntimeError("boom")):
+            status, body = self.request("/api/state?k=secret")
+        self.assertEqual(status, 500)
+        self.assertEqual(body["code"], "INTERNAL")
+        with open(os.path.join(self.tmp.name, "error.log"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("GET /api/state", log)
+        self.assertIn("RuntimeError: boom", log)
+        self.assertNotIn("secret", log)
+
+    def test_action_error_after_body_read_returns_500(self):
+        with mock.patch.object(server, "DATA_DIR", self.tmp.name), \
+                mock.patch.object(server, "do_action", side_effect=RuntimeError("boom")):
+            status, body = self.request("/api/action", {"type": "accept"})
+        self.assertEqual(status, 500)
+        self.assertEqual(body["code"], "INTERNAL")
+
+    def test_action_receives_body(self):
+        with mock.patch.object(server, "do_action", return_value=(200, {})) as act:
+            status, body = self.request("/api/action", {"type": "accept"})
+        self.assertEqual((status, body["ok"]), (200, True))
+        act.assert_called_once_with({"type": "accept"})
+
+    def test_rejected_post_still_answers(self):
+        status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 2000}, key="wrong")
+        self.assertEqual(status, 401)
+        self.assertEqual(body["code"], "BAD_KEY")
+
+
+class PairRequestWindowTest(unittest.TestCase):
+    def tearDown(self):
+        server.on_pair_request = None
+        with server.PAIR_REQUESTS._lock:
+            server.PAIR_REQUESTS._items.clear()
+
+    def test_new_pair_request_shows_desktop_window(self):
+        calls = []
+        server.on_pair_request = lambda: calls.append(1)
+        status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.50")
+        self.assertEqual(status, 201)
+        self.assertEqual(calls, [1])
+
+    def test_window_failure_does_not_break_request(self):
+        server.on_pair_request = mock.Mock(side_effect=RuntimeError("no window"))
+        status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.51")
+        self.assertEqual(status, 201)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SpellsModeTest(HandlerErrorTest):
+    """Otomatik mod Vadi büyülerini ister (?mode=CLASSIC); istemcide başka mod seçili olsa da."""
+
+    def test_mode_query_overrides_current_mode(self):
+        with mock.patch.object(server, "current_map", return_value=("SWARM", 2)), \
+                mock.patch.object(server, "spells_for_mode", side_effect=lambda m: [{"mode": m}]):
+            self.assertEqual(self.request("/api/spells?mode=CLASSIC")[1], [{"mode": "CLASSIC"}])
+            self.assertEqual(self.request("/api/spells")[1], [{"mode": "SWARM"}])
+            self.assertEqual(self.request("/api/spells?mode=../x")[1], [{"mode": "SWARM"}])
+
+
+class PickTypeResponseTest(HandlerErrorTest):
+    def test_bots_missing_passed_through(self):
+        with mock.patch.object(server, "do_action", return_value=(200, {"botsMissing": 2})):
+            status, body = self.request("/api/action", {"type": "change_pick_type", "pickType": "draft"})
+        self.assertEqual((status, body["ok"], body["botsMissing"]), (200, True, 2))
