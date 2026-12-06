@@ -900,10 +900,12 @@ class LobbyCombosTest(Base, StateShape):
                  ({"customMutatorName": "GAME_CFG_TEAM_BUILDER_RANDOM"}, None, "allRandom"),
                  ({"pickType": "TournamentPickStrategy"}, None, "tournament"),
                  ({}, 2, "draft"), ({}, 6, "tournament"), ({}, None, None), ({}, 99, None)]
+        cases += [({"pickType": "SimulPickStrategy"}, None, "blind")]
         for gc, config_id, want in cases:
             with self.subTest(gc=gc, config_id=config_id):
                 routes = base_routes("Lobby")
-                routes["/lol-lobby/v2/lobby"] = lobby(custom=True, queue_id=3100, **gc)
+                # Kuyruk türü belirlemiyorsa (bilinmeyen özel kuyruk) lobi alanları ve oturum kullanılır
+                routes["/lol-lobby/v2/lobby"] = lobby(custom=True, queue_id=3999, **gc)
                 routes["/lol-gameflow/v1/session"] = {"gameData": {"queue": {"gameTypeConfig": {"id": config_id}}}}
                 self.use(routes)
                 self.assertEqual(server.build_state()["lobby"]["pickType"], want)
