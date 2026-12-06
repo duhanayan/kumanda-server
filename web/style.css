@@ -410,10 +410,10 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
 .champ span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .champ.sel img { border: 2px solid var(--gold-hi); box-shadow: 0 0 12px rgba(242, 217, 140, 0.45); }
 .champ .pic { position: relative; display: block; width: 100%; }
-/* Yasaklı: renkler korunur (gri değil); kırmızı çerçeve, çapraz çizgi, köşede yasak işareti, üstü çizili ad */
+/* Yasaklı: istemcideki gibi siyah beyaz; kırmızı çerçeve, çapraz çizgi, ortada yasak işareti, üstü çizili ad */
 .champ.banned { cursor: not-allowed; }
 .champ.banned:disabled { opacity: 1; }
-.champ.banned img { border: 1.5px solid var(--red); }
+.champ.banned img { border: 1.5px solid var(--red); filter: grayscale(1); }
 .champ.banned .pic::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
@@ -421,8 +421,9 @@ button.mcard.empty:active { border-color: var(--gold); color: var(--gold-soft); 
     rgba(0, 0, 0, 0.35);
 }
 .champ.banned .pic::before {
-  content: "⊘"; position: absolute; top: 2px; inset-inline-end: 2px; z-index: 1; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--bg); color: #F08A80; font-size: 13px; line-height: 16px; text-align: center;
+  content: "⊘"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1;
+  width: 42%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: #F08A80; font-size: 20px; line-height: 1;
 }
 .champ.banned .nm { color: #F08A80; text-decoration: line-through; }
 .champ.sel { color: var(--text); }
