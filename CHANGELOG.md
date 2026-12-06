@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.6.0 — 2026-12-06
+
 - **Swiftplay runes and spells:** `set_slot` takes optional `runes` (`"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`) and `spells` (`[spell1, spell2]`); changing only the spells keeps the slot's runes. `lobby.slots` gives each slot's `keystone`, `keystoneIcon` and `secondaryIcon` instead of the client's raw perk string. `/api/runes?champion=&position=` gives recommended runes for any champion and role, also outside champion select
 - **Swiftplay priority roles:** `lobby.scarcePositions` lists the roles the client wants covered (for example Support and Jungle); one of your two picks must be one of them (`QPPlayerScarcePositionCoverageRestriction`)
 - **Fix (desktop):** the status rows have a fixed height, so a long phone name and the "Disconnect" button no longer make the window grow; long names end with "…" and show in full on hover
