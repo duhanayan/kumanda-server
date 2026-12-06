@@ -177,6 +177,7 @@ I18N.register("ru_RU", {
   "serverError.BAD_KEY": "Неверный код доступа",
   "serverError.PHONE_BUSY": "Подключён другой телефон: {device}",
   "serverError.PHONE_KICKED": "Отключено на компьютере",
+  "serverError.PAIR_BUSY": "Слишком много ожидающих запросов на подключение. Повтори попытку чуть позже.",
   "serverError.CLIENT_NOT_FOUND": "Клиент League не найден",
   "serverError.BAD_REQUEST": "Неверный запрос",
   "serverError.NOT_FOUND": "Не найдено",

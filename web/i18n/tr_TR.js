@@ -178,6 +178,7 @@ I18N.register("tr_TR", {
   "serverError.BAD_KEY": "Erişim kodu hatalı",
   "serverError.PHONE_BUSY": "Başka bir telefon bağlı: {device}",
   "serverError.PHONE_KICKED": "Bağlantı bilgisayardan kesildi",
+  "serverError.PAIR_BUSY": "Bekleyen çok fazla bağlantı isteği var. Biraz sonra tekrar dene.",
   "serverError.CLIENT_NOT_FOUND": "League istemcisi bulunamadı",
   "serverError.BAD_REQUEST": "Hatalı istek",
   "serverError.NOT_FOUND": "Bulunamadı",

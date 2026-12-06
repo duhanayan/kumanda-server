@@ -611,7 +611,7 @@ function memberCard(m, lb, team) {
       el("span", { class: "mname" }, botName(m)),
       el("span", { class: "mroles muted" },
         BOT_ROLES.includes(m.botPosition) ? el("span", { class: "r1", title: posLabel(m.botPosition) }, roleIcon(m.botPosition)) : "",
-        diffLabel(m.difficulty)));
+        el("span", { class: "mdiff" }, diffLabel(m.difficulty))));
   }
   const pic = m.bot
     ? (m.champion ? el("img", { src: icon(m.champion), alt: "" }) : "B")
@@ -721,7 +721,7 @@ function spellPair(ids) {
 // Rol etiketi: küçük rol simgesi + rol adı (rakip sütunda simge en dışta, CSS ile)
 function roleLabel(pos) {
   const name = posShort(pos);
-  return el("span", { class: "rl" }, ...(name ? [roleIcon(pos, 11), name] : []));
+  return el("span", { class: "rl" }, ...(name ? [roleIcon(pos, 11), el("span", { class: "rl-n" }, name)] : []));
 }
 
 // Şampiyonsuz satırın resim kutusu: rol biliniyorsa soluk rol simgesi; rakipte rol yoksa "?"
@@ -1192,6 +1192,7 @@ function openSpellPicker(slot) {
 }
 
 function chooseSpell(slot, id) {
+  if (mySpells[slot] === id) return closeSheet(); // zaten seçili: istemciye boşuna istek gönderme
   const next = [...mySpells];
   const other = 1 - slot;
   if (next[other] === id) next[other] = next[slot]; // aynı büyü öbür kutudaysa yer değiştir
@@ -1870,7 +1871,8 @@ function findSkin(id) {
 let skinViewKey = "";
 function drawSkins() {
   const box = $("#cs-skins");
-  const key = `${mySkinId}|${skinsData ? skinsData.skins.length : -1}`;
+  // Şampiyon adı da anahtarda: kostümler şampiyon listesinden önce gelirse başlık ad gelince yeniden çizilsin
+  const key = `${mySkinId}|${skinsData ? skinsData.skins.length : -1}|${champName[skinsKey] || ""}`;
   if (key === skinViewKey) return; // her saniye yeniden çizip görselleri titretme
   skinViewKey = key;
   if (!skinsData) return box.replaceChildren(el("h3", {}, t("skins.title")), el("p", { class: "muted small" }, t("skins.loading")));

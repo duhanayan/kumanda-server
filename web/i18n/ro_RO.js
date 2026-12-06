@@ -177,6 +177,7 @@ I18N.register("ro_RO", {
   "serverError.BAD_KEY": "Cod de acces greșit",
   "serverError.PHONE_BUSY": "Este conectat alt telefon: {device}",
   "serverError.PHONE_KICKED": "Deconectat de la computer",
+  "serverError.PAIR_BUSY": "Prea multe cereri de conectare în așteptare. Încearcă din nou peste puțin timp.",
   "serverError.CLIENT_NOT_FOUND": "Clientul League nu a fost găsit",
   "serverError.BAD_REQUEST": "Cerere invalidă",
   "serverError.NOT_FOUND": "Negăsit",

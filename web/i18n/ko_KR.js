@@ -177,6 +177,7 @@ I18N.register("ko_KR", {
   "serverError.BAD_KEY": "접속 코드가 올바르지 않음",
   "serverError.PHONE_BUSY": "다른 휴대폰이 연결되어 있습니다: {device}",
   "serverError.PHONE_KICKED": "컴퓨터에서 연결이 끊어졌습니다",
+  "serverError.PAIR_BUSY": "대기 중인 연결 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
   "serverError.CLIENT_NOT_FOUND": "LoL 클라이언트를 찾을 수 없음",
   "serverError.BAD_REQUEST": "잘못된 요청",
   "serverError.NOT_FOUND": "찾을 수 없음",

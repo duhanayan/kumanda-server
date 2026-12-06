@@ -177,6 +177,7 @@ I18N.register("it_IT", {
   "serverError.BAD_KEY": "Codice di accesso errato",
   "serverError.PHONE_BUSY": "È connesso un altro telefono: {device}",
   "serverError.PHONE_KICKED": "Disconnesso dal computer",
+  "serverError.PAIR_BUSY": "Troppe richieste di connessione in attesa. Riprova tra poco.",
   "serverError.CLIENT_NOT_FOUND": "Client di League non trovato",
   "serverError.BAD_REQUEST": "Richiesta non valida",
   "serverError.NOT_FOUND": "Non trovato",

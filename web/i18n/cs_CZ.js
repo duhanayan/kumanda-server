@@ -177,6 +177,7 @@ I18N.register("cs_CZ", {
   "serverError.BAD_KEY": "Špatný přístupový kód",
   "serverError.PHONE_BUSY": "Je připojen jiný telefon: {device}",
   "serverError.PHONE_KICKED": "Odpojeno z počítače",
+  "serverError.PAIR_BUSY": "Čeká příliš mnoho žádostí o připojení. Zkus to znovu za chvíli.",
   "serverError.CLIENT_NOT_FOUND": "Klient League nenalezen",
   "serverError.BAD_REQUEST": "Chybný požadavek",
   "serverError.NOT_FOUND": "Nenalezeno",

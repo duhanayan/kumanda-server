@@ -177,6 +177,7 @@ I18N.register("ja_JP", {
   "serverError.BAD_KEY": "アクセスコードが違います",
   "serverError.PHONE_BUSY": "別のスマホが接続中です: {device}",
   "serverError.PHONE_KICKED": "パソコンから接続が解除されました",
+  "serverError.PAIR_BUSY": "保留中の接続リクエストが多すぎます。しばらくしてからもう一度お試しください。",
   "serverError.CLIENT_NOT_FOUND": "LoLクライアントが見つかりません",
   "serverError.BAD_REQUEST": "不正なリクエスト",
   "serverError.NOT_FOUND": "見つかりません",

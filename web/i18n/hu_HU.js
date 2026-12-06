@@ -177,6 +177,7 @@ I18N.register("hu_HU", {
   "serverError.BAD_KEY": "Hibás hozzáférési kód",
   "serverError.PHONE_BUSY": "Egy másik telefon csatlakozik: {device}",
   "serverError.PHONE_KICKED": "A számítógép bontotta a kapcsolatot",
+  "serverError.PAIR_BUSY": "Túl sok függő csatlakozási kérés van. Próbáld újra egy kicsit később.",
   "serverError.CLIENT_NOT_FOUND": "A League kliens nem található",
   "serverError.BAD_REQUEST": "Hibás kérés",
   "serverError.NOT_FOUND": "Nem található",
