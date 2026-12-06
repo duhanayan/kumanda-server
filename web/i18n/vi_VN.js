@@ -177,6 +177,7 @@ I18N.register("vi_VN", {
   "serverError.BAD_KEY": "Sai mã truy cập",
   "serverError.PHONE_BUSY": "Đang có điện thoại khác kết nối: {device}",
   "serverError.PHONE_KICKED": "Đã bị máy tính ngắt kết nối",
+  "serverError.PAIR_BUSY": "Có quá nhiều yêu cầu kết nối đang chờ. Hãy thử lại sau giây lát.",
   "serverError.CLIENT_NOT_FOUND": "Không tìm thấy client Liên Minh Huyền Thoại",
   "serverError.BAD_REQUEST": "Yêu cầu không hợp lệ",
   "serverError.NOT_FOUND": "Không tìm thấy",

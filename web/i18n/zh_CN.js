@@ -177,6 +177,7 @@ I18N.register("zh_CN", {
   "serverError.BAD_KEY": "访问码错误",
   "serverError.PHONE_BUSY": "已有另一部手机连接：{device}",
   "serverError.PHONE_KICKED": "已被电脑断开连接",
+  "serverError.PAIR_BUSY": "待处理的连接请求过多，请稍后重试。",
   "serverError.CLIENT_NOT_FOUND": "未找到英雄联盟客户端",
   "serverError.BAD_REQUEST": "请求无效",
   "serverError.NOT_FOUND": "未找到",

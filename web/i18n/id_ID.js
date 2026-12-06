@@ -177,6 +177,7 @@ I18N.register("id_ID", {
   "serverError.BAD_KEY": "Kode akses salah",
   "serverError.PHONE_BUSY": "Ponsel lain sedang terhubung: {device}",
   "serverError.PHONE_KICKED": "Diputuskan dari komputer",
+  "serverError.PAIR_BUSY": "Terlalu banyak permintaan koneksi yang tertunda. Coba lagi sebentar lagi.",
   "serverError.CLIENT_NOT_FOUND": "Client League tidak ditemukan",
   "serverError.BAD_REQUEST": "Permintaan tidak valid",
   "serverError.NOT_FOUND": "Tidak ditemukan",

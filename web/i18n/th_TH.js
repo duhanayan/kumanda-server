@@ -177,6 +177,7 @@ I18N.register("th_TH", {
   "serverError.BAD_KEY": "รหัสเข้าใช้งานไม่ถูกต้อง",
   "serverError.PHONE_BUSY": "มีโทรศัพท์เครื่องอื่นเชื่อมต่ออยู่: {device}",
   "serverError.PHONE_KICKED": "ถูกตัดการเชื่อมต่อจากคอมพิวเตอร์",
+  "serverError.PAIR_BUSY": "มีคำขอเชื่อมต่อที่รอดำเนินการมากเกินไป ลองอีกครั้งในอีกสักครู่",
   "serverError.CLIENT_NOT_FOUND": "ไม่พบไคลเอนต์ League",
   "serverError.BAD_REQUEST": "คำขอไม่ถูกต้อง",
   "serverError.NOT_FOUND": "ไม่พบ",

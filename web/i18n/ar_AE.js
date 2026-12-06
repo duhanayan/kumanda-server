@@ -177,6 +177,7 @@ I18N.register("ar_AE", {
   "serverError.BAD_KEY": "رمز الوصول غير صحيح",
   "serverError.PHONE_BUSY": "هاتف آخر متصل: {device}",
   "serverError.PHONE_KICKED": "تم قطع الاتصال من الكمبيوتر",
+  "serverError.PAIR_BUSY": "هناك عدد كبير جدًا من طلبات الاتصال المعلّقة. حاول مرة أخرى بعد قليل.",
   "serverError.CLIENT_NOT_FOUND": "لم يتم العثور على عميل League",
   "serverError.BAD_REQUEST": "طلب غير صالح",
   "serverError.NOT_FOUND": "غير موجود",

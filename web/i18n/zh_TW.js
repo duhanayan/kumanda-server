@@ -177,6 +177,7 @@ I18N.register("zh_TW", {
   "serverError.BAD_KEY": "存取碼錯誤",
   "serverError.PHONE_BUSY": "已有另一支手機連線：{device}",
   "serverError.PHONE_KICKED": "已被電腦中斷連線",
+  "serverError.PAIR_BUSY": "待處理的連線請求過多，請稍後再試。",
   "serverError.CLIENT_NOT_FOUND": "找不到英雄聯盟用戶端",
   "serverError.BAD_REQUEST": "請求無效",
   "serverError.NOT_FOUND": "找不到",

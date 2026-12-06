@@ -17,6 +17,7 @@ Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
 import base64
 import codecs
 import contextvars
+import http.client
 import io
 import json
 import os
@@ -2099,12 +2100,23 @@ def reroll():
     return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
 
 
+def _normalized_session(s):
+    """Oturumun liste/sözlük alanları istemciden null (ya da bozuk) gelebilir; boş değerle değiştir."""
+    def players(v):
+        return [p for p in v if isinstance(p, dict)] if isinstance(v, list) else []
+    return {**s,
+            "timer": s.get("timer") if isinstance(s.get("timer"), dict) else {},
+            "actions": [[a for a in g if isinstance(a, dict)] for g in s.get("actions") or [] if isinstance(g, list)],
+            "myTeam": players(s.get("myTeam")), "theirTeam": players(s.get("theirTeam"))}
+
+
 def champ_select_state():
     s = lcu.get("/lol-champ-select/v1/session")
     if not s:
         return None
+    s = _normalized_session(s)
     me = s.get("localPlayerCellId")
-    timer = s.get("timer", {})
+    timer = s["timer"]
     planning = timer.get("phase") == "PLANNING"
 
     my_action = None
@@ -2127,7 +2139,7 @@ def champ_select_state():
                 my_next_pick = a
             if a.get("isInProgress") and not planning:
                 my_action = {
-                    "id": a["id"],
+                    "id": a.get("id"),
                     "type": a.get("type"),
                     "championId": a.get("championId") or 0,
                     "intent": False,
@@ -2142,7 +2154,7 @@ def champ_select_state():
     # eylemimize şampiyon yazarak takıma "bunu oynayacağım" diyebiliriz.
     if planning and my_next_pick:
         my_action = {
-            "id": my_next_pick["id"],
+            "id": my_next_pick.get("id"),
             "type": "pick",
             "championId": my_next_pick.get("championId") or mine_p.get("championPickIntent") or 0,
             "intent": True,
@@ -2265,7 +2277,7 @@ def reset_loading_timer():
 def game_started(events, game_time):
     """Oyun gerçekten başladı mı? Oyun içi veri servisi (2999) yükleme ekranında da cevap verir;
     asıl işaret, yükleme bitince gelen "GameStart" olayıdır. Olay listesi okunamazsa oyun süresine bakılır."""
-    if any((e or {}).get("EventName") == "GameStart" for e in events or []):
+    if any(isinstance(e, dict) and e.get("EventName") == "GameStart" for e in events or []):
         return True
     return game_time >= 2
 
@@ -2283,7 +2295,8 @@ def game_status():
     try:
         game_time = float(_live_json("gamestats").get("gameTime") or 0)
         events = (_live_json("eventdata") or {}).get("Events") or []
-    except (OSError, ValueError, AttributeError):
+        events = events if isinstance(events, list) else []
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
         pass
     if game_started(events, game_time):
         return {"loaded": True, "gameTime": int(game_time)}
@@ -2346,7 +2359,7 @@ def _bot_params(a):
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
         raise ValueError("geçersiz bot ayarı")
-    position = (a.get("position") or "").upper()
+    position = str(a.get("position") or "").upper()
     if position not in BOT_LANES:
         position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
     # İstemcinin LolLobbyLobbyBotParams biçimi; rol boş olamaz
@@ -2358,8 +2371,18 @@ def bot_add(a):
     return lcu.request("POST", "/lol-lobby/v1/lobby/custom/bots", _bot_params(a))
 
 
+def _required_id(a, key):
+    """Zorunlu kimlik alanı (metin veya sayı) → metin. Eksik, boş ya da başka türdeyse ValueError (400)."""
+    v = a[key]
+    if isinstance(v, bool) or not isinstance(v, (str, int)) or str(v) == "":
+        raise ValueError(f"geçersiz {key}")
+    return str(v)
+
+
 def bot_remove(a):
-    uuid, team = quote(str(a["botUuid"]), safe=""), str(a.get("team") or "100")
+    uuid, team = quote(_required_id(a, "botUuid"), safe=""), str(a.get("team") or "100")
+    if team not in ("100", "200"):
+        raise ValueError("geçersiz takım")
     name = quote(str(a.get("internalName") or ""), safe="")
     # Botlarda summonerInternalName boş geliyor; istemcinin kabul ettiği yolu sırayla dene
     status, data = 404, None
@@ -2372,7 +2395,7 @@ def bot_remove(a):
 
 def bot_update(a):
     """Zorluk/şampiyon değiştir: önce istemcinin güncelleme adresi, olmazsa çıkar + yeniden ekle."""
-    uuid = quote(str(a["botUuid"]), safe="")
+    uuid = quote(_required_id(a, "botUuid"), safe="")
     name = quote(str(a.get("internalName") or ""), safe="")
     params = _bot_params(a)
     for n in dict.fromkeys([name, "bot", uuid]):
@@ -2448,7 +2471,7 @@ def lobby_members(lb, gc, is_custom):
     """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
     me = (lb.get("localMember") or {}).get("puuid")
     if is_custom and (gc.get("customTeam100") or gc.get("customTeam200")):
-        src = [(m, 100) for m in gc.get("customTeam100", [])] + [(m, 200) for m in gc.get("customTeam200", [])]
+        src = [(m, 100) for m in gc.get("customTeam100") or []] + [(m, 200) for m in gc.get("customTeam200") or []]
     else:
         src = [(m, None) for m in lb.get("members") or []]
     out = []
@@ -2489,7 +2512,7 @@ def build_state():
     me = lcu.get("/lol-summoner/v1/current-summoner") or {}
     st["summoner"] = {
         "name": me.get("gameName") or me.get("displayName") or "",
-        "tag": me.get("tagLine", ""),
+        "tag": me.get("tagLine") or "",
         "icon": me.get("profileIconId") or 0,
     }
     try:
@@ -2502,8 +2525,8 @@ def build_state():
     if phase in ("Lobby", "Matchmaking", "ReadyCheck"):
         lb = lcu.get("/lol-lobby/v2/lobby")
         if lb:
-            gc = lb.get("gameConfig", {})
-            lm = lb.get("localMember", {})
+            gc = lb.get("gameConfig") or {}
+            lm = lb.get("localMember") or {}
             is_custom = bool(gc.get("isCustom"))
             if is_custom:
                 (qname, qcode), qparams = custom_label(gc), None
@@ -2519,9 +2542,9 @@ def build_state():
                 "pickType": custom_pick_type(gc) if is_custom else None,
                 "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
                 "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
-                "pos1": lm.get("firstPositionPreference", ""),
-                "pos2": lm.get("secondPositionPreference", ""),
-                "isLeader": lm.get("isLeader", True),
+                "pos1": lm.get("firstPositionPreference") or "",
+                "pos2": lm.get("secondPositionPreference") or "",
+                "isLeader": True if lm.get("isLeader") is None else bool(lm.get("isLeader")),
                 "maxSize": gc.get("maxLobbySize") or 5,
                 "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
                 # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
@@ -2548,7 +2571,7 @@ def build_state():
     if phase == "ReadyCheck":
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
         st["readyCheck"] = {
-            "response": rc.get("playerResponse", "None"),
+            "response": rc.get("playerResponse") or "None",
             "timer": int(rc.get("timer") or 0),
         }
 
@@ -2711,7 +2734,10 @@ def do_action(a):
     if t == "autopilot_save":
         return save_autopilot(a.get("settings") or {})
     if t == "send_message":
-        return send_message(str(a["conversationId"]), a.get("body"), bool(a.get("group")))
+        body = a.get("body")
+        if body is not None and not isinstance(body, str):
+            raise ValueError("geçersiz mesaj")
+        return send_message(_required_id(a, "conversationId"), body, bool(a.get("group")))
     if t == "invite":
         return lcu.request("POST", "/lol-lobby/v2/lobby/invitations",
                            [{"toSummonerId": int(a["summonerId"])}])
@@ -2719,7 +2745,8 @@ def do_action(a):
         op = a.get("op")
         if op not in ("accept", "decline"):
             return 400, err("INVALID_OP", "Geçersiz işlem")
-        return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{quote(str(a['invitationId']), safe='')}/{op}")
+        inv = quote(_required_id(a, "invitationId"), safe="")
+        return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{inv}/{op}")
     if t == "swap":
         kind, op, sid = a.get("kind"), a.get("op"), int(a["id"])
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
@@ -3073,7 +3100,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authed(self, qs):
         key = self.headers.get("X-Key") or qs.get("k", [""])[0]
-        return bool(key) and secrets.compare_digest(key, ACCESS_KEY)
+        # Baytlarla karşılaştır: str hâlinde ASCII dışı karakter compare_digest'te TypeError (500) veriyordu
+        return bool(key) and secrets.compare_digest(key.encode("utf-8", "replace"), ACCESS_KEY.encode("utf-8"))
 
     def _phone_ok(self):
         """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
@@ -3174,7 +3202,11 @@ class Handler(BaseHTTPRequestHandler):
         self._note_lang()
         # Gövdeyi baştan oku: yanıt gövde okunmadan gönderilip bağlantı kapanırsa Windows bağlantıyı
         # sıfırlar (RST) ve telefon yanıtı (ör. 409, 401) değil "sunucuya ulaşılamadı" görür.
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self.close_connection = True
+            return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
         if length > self.MAX_BODY:
             self.close_connection = True
             return self._send(413, err("BAD_REQUEST", "Hatalı istek"))
@@ -3323,6 +3355,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*fn(body))
         try:
             body = json.loads(self._raw_body or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("body must be an object")
             status, data = do_action(body)
         except LCUOffline:
             return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"})
@@ -3331,7 +3365,7 @@ class Handler(BaseHTTPRequestHandler):
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None
         spells_note = data.get("spells") if isinstance(data, dict) else None
-        print(f"  komut: {body.get('type'):<14} → {status}{'' if ok else '  ' + str(message)}")
+        print(f"  komut: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
                # Sadece sunucunun kendi ürettiği mesajlarda dolu; istemci (LCU) mesajlarında None
                "code": data.get("code") if isinstance(data, Err) else None}

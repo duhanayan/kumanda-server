@@ -177,6 +177,7 @@ I18N.register("el_GR", {
   "serverError.BAD_KEY": "Λάθος κωδικός πρόσβασης",
   "serverError.PHONE_BUSY": "Είναι συνδεδεμένο άλλο τηλέφωνο: {device}",
   "serverError.PHONE_KICKED": "Αποσυνδέθηκε από τον υπολογιστή",
+  "serverError.PAIR_BUSY": "Υπάρχουν πάρα πολλά εκκρεμή αιτήματα σύνδεσης. Δοκίμασε ξανά σε λίγο.",
   "serverError.CLIENT_NOT_FOUND": "Δεν βρέθηκε το πρόγραμμα-πελάτης του League",
   "serverError.BAD_REQUEST": "Μη έγκυρο αίτημα",
   "serverError.NOT_FOUND": "Δεν βρέθηκε",
