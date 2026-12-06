@@ -153,7 +153,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
 | `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
-| `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). |
+| `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). `?champion=<id>&position=<TOP…>` gives the recommendations for that champion and role on Summoner's Rift instead (Swiftplay slots, Auto mode), also outside champion select. |
 | `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
 | `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
@@ -202,8 +202,13 @@ batch request for recent players.
     "tft": false,                    // Teamfight Tactics lobby (no roles, no champion select; up to 8 players)
     "showPositions": true, "pos1": "MIDDLE", "pos2": "TOP",
     "quickPlay": false,              // Swiftplay: no role preference; instead two slots (role + champion), see `set_slot`
-    "slots": [{"position": "MIDDLE", "championId": 103, "skinId": 103000, "spell1": 14, "spell2": 4}, {...}],
-                                     // only when quickPlay: always 2; position "" / championId 0 = not chosen yet
+    "slots": [{"position": "MIDDLE", "championId": 103, "skinId": 103000, "spell1": 14, "spell2": 4,
+               "keystone": "Electrocute", "keystoneIcon": "/lol-game-data/…", "secondaryIcon": "/lol-game-data/…"}, {...}],
+                                     // only when quickPlay: always 2; position "" / championId 0 = not chosen yet;
+                                     // keystone/icons = the slot's runes ("" when none)
+    "scarcePositions": ["UTILITY", "JUNGLE"],
+                                     // Swiftplay: priority roles; one of your picks must be one of them
+                                     //   (restriction QPPlayerScarcePositionCoverageRestriction)
     "slotChampions": [1, 103],       // only when quickPlay: champions you can put in a slot (owned, free, rented)
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
@@ -287,7 +292,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `start_custom` | — | Start the custom game |
 | `leave_lobby` | — | |
 | `positions` | `first`, `second` | Role preference |
-| `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED` |
+| `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED`. Optional `runes`: `"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`; optional `spells`: `[spell1, spell2]` (two different ids). These are applied after the role/champion change; changing only spells keeps the runes. → `400 INVALID_RUNES`, `INVALID_SPELLS`, `404 RUNE_PAGE_NOT_FOUND` |
 | `search_start` / `search_cancel` | — | Queue |
 | `accept` / `decline` | — | Match found |
 | `hover` | `actionId`, `championId` | Hover / show |

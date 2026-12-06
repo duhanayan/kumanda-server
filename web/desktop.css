@@ -48,7 +48,11 @@ body.desk {
 .status {
   list-style: none; margin: 0; padding: 4px 16px; background: var(--panel); border: 1px solid var(--line-2);
 }
-.status li { display: flex; align-items: center; gap: 10px; padding: 10px 0; color: var(--text-2); }
+.status li { display: flex; align-items: center; gap: 10px; padding: 0; color: var(--text-2); }
+/* Satırlar sabit yükseklikte ve tek satır: telefon bağlanınca gelen ad ve "Bağlantıyı kes" düğmesi
+   pencereyi büyütmez (pencere yüksekliği içeriğe göre ayarlanıyor). Uzun ad "…" ile kısalır. */
+.status li { height: 48px; }
+.status li > span:not(.dot) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status li + li { border-top: 1px solid var(--line); }
 .status b { color: var(--text); font-weight: 600; }
 .status .muted-2 { color: var(--muted-2); }

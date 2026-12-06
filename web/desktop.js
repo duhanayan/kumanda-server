@@ -108,6 +108,7 @@
   // "Etiket: <b>ad</b> ek" (ad yoksa yalnız etiket); metinler textContent ile, HTML olarak değil.
   function statusLine(el, key, name, extra) {
     el.textContent = t(key);
+    el.title = "";
     if (!name) return;
     el.append(": ");
     const b = document.createElement("b");
@@ -119,6 +120,7 @@
       m.textContent = ` ${extra}`;
       el.append(m);
     }
+    el.title = el.textContent; // "…" ile kısalırsa tamamı üzerine gelince görünür
   }
 
   // Telefondan eşleşme isteği: en eski bekleyen istek gösterilir; karar verilince sıradaki gelir.
