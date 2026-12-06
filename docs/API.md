@@ -179,8 +179,9 @@ batch request for recent players.
 
 ```jsonc
 {
-  "connected": true,                 // if false, only webVersion and serverName are present
+  "connected": true,                 // if false, only webVersion, serverName and serverVersion are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
+  "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
@@ -246,7 +247,7 @@ batch request for recent players.
                                      // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
     "rerollsRemaining": 0            // rerolls left (0 if allowRerolling is off)
   },
-  "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress
+  "game": {"loaded": true, "gameTime": 81}                 // GameStart/InProgress/Reconnect
                                      // on the loading screen: {"loaded": false, "loadingSeconds": 37}
                                      // "loaded" = the in-game "GameStart" event arrived (loading finished); loading
                                      // percentage isn't available from any local API
@@ -267,7 +268,9 @@ Body: `{"type": "<command>", ...}`. The response is always 200:
  "spellsCode": <spell note code | null>, "spellsParams": {...}}  // apply_runes + withSpells
 ```
 
-If the request can't be parsed: `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
+If the request can't be parsed (the body must be a JSON object), or a required field is missing or has the wrong
+type (e.g. a `null`/empty `conversationId`, `invitationId` or `botUuid`, a non-text message `body`, a bot `team` other
+than `"100"`/`"200"`): `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
 if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
 
 | type | Fields | Description |
@@ -320,6 +323,11 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
 | `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |
+| `INTERNAL` | Unexpected server error (`500`; details in `error.log` in the data folder) | |
+| `PHONE_BUSY` | Another phone is connected (`409`, see [One phone](#one-phone)) | `device` |
+| `PHONE_KICKED` | This phone was disconnected from the computer (`409`) | |
+| `PAIR_BUSY` | Too many pending pairing requests (`429`) | |
+| `PAIR_EXPIRED` | Pairing request not found or expired (`404`, desktop) | |
 | `INVALID_PATH` | Invalid path | |
 | `ASSET_NOT_FOUND` | Image not found | |
 | `ICON_NOT_FOUND` | Icon not found | |
@@ -334,6 +342,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `INVALID_SWAP` | Invalid swap request | |
 | `BENCH_CHAMPION_UNAVAILABLE` | This champion isn't on the bench | `championId` |
 | `REROLL_NOT_ALLOWED` | You have no rerolls | |
+| `QUIT_NOT_ALLOWED` | You can't quit this champion select (`409`) | |
 | `RUNES_INVALID` | Rune selection is incomplete or breaks the rules | |
 | `CANNOT_ADD_PAGE` | Can't create a new page; save to an existing page | |
 | `PAGE_NOT_EDITABLE` | This page can't be edited | |
