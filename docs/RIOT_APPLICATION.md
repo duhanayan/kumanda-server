@@ -10,9 +10,50 @@ This file contains ready-made texts for registering Kumanda as a product on the
    features are ready, apply for a **Production API Key**.
 2. Paste the box under each heading below (the text inside ```` ``` ````) as is into the form field with the same
    name. Fill in any bracketed placeholders (`[...]`) before submitting.
-3. Prepare the images in the "Screenshots" list and attach them to the application.
+3. The Register Product form has no upload field. Keep the images in the "Screenshots" list ready for the
+   Production API Key application or in case Riot asks for them.
 4. Before applying: the legal notice in the README, the legal notice under Profile in the web interface, the
    website (https://kumanda.site) and its privacy policy and terms pages must be live.
+
+---
+
+## Register Product form (Personal API Key)
+
+The current form has only these fields. The sections further down are kept as reference material and for the
+Production API Key application.
+
+| Field | Value |
+| --- | --- |
+| Product Name | `Kumanda` |
+| Product Group | `Default Group` |
+| Product URL | `https://kumanda.site` |
+| Product Game Focus | `League of Legends` |
+
+**Product Description** (paste as is):
+
+```
+Kumanda is a free, open-source phone remote for the League of Legends client. A small desktop app (Windows and macOS) runs on the player's own PC, talks to the local League Client API (LCU) on 127.0.0.1, and lets the player handle lobby, queue, ready check, champion select (picks, bans, runes, summoner spells, skins), friends and chat from their phone (iOS/Android app or a browser) over their local network. The phone app is not in the stores yet; it has a demo mode with sample data so it can be tried without a PC.
+Website: https://kumanda.site
+Source code: https://github.com/duhanayan/kumanda-server
+Privacy policy: https://kumanda.site/privacy.html
+
+HOW WE WILL USE THE RIOT API
+Today every feature uses only the local League client, and there is no Kumanda backend. We are registering the product to build and test the following opt-in features with a personal key; we will apply for a production key (and Riot Sign-On) once a working prototype exists. The key will live only on a small Kumanda backend and will never be shipped in the desktop or phone apps.
+1. Profile and match history when the PC is off: the player's own rank, recent matches and champion mastery, looked up by their own Riot ID.
+2. Friend's live game: when a friend is in game, show that game's public spectator data (champions, teams, mode, duration), the same information the client's spectate feature exposes.
+3. Server status: League server status and incidents for the player's region.
+
+Endpoints: account-v1 (accounts/by-riot-id, accounts/by-puuid), summoner-v4 (by-puuid), league-v4 (entries/by-puuid), match-v5 (matches/by-puuid/ids, matches/{matchId}), champion-mastery-v4 (by-puuid/top), spectator-v5 (active-games/by-summoner), lol-status-v4 (platform-data).
+
+Requests are made only when a player opens a screen (no crawling, no bulk collection). Responses are cached on the backend (match details long-term, rank and mastery about 10 minutes, live games about 30 seconds, status about 5 minutes) to stay well within rate limits.
+
+POLICY
+- Kumanda shows only information the League client already shows the player. Names hidden in champion select stay hidden; there is no enemy scouting or de-anonymization.
+- No dodging, no in-game automation, no memory reading, no overlays, no timers. The optional auto mode only applies the player's own presets in pre-game client menus (accept, pick, ban, runes, spells), the same clicks the player would make.
+- Free, with no ads, paid features or in-app purchases.
+- No accounts, analytics or tracking; no personal data leaves the player's network today. Cached API data will be limited to what is needed to show the player's own screens and deleted on request.
+- The "isn't endorsed by Riot Games" notice is shown in the apps, on the website and in the README. Kumanda uses its own name and logo, not Riot's.
+```
 
 ---
 
@@ -65,7 +106,7 @@ Kumanda lets a player control their own League of Legends client from their phon
 
 It has three parts:
 - Desktop app (Python + pywebview, macOS and Windows, downloaded from https://kumanda.site / GitHub Releases, updates itself). It runs on the player's own PC, connects to the League client's local API (LCU) on 127.0.0.1 using the per-session credentials the client itself provides, and serves a small web UI and JSON API on the local network (port 8765).
-- Phone app (Flutter, iOS and Android; not yet in the stores) and a browser-based web UI. Both pair with the desktop app by scanning a QR code that contains a shared access key, then talk to it directly over Wi-Fi. The phone app also has a demo mode with sample data (no PC or League client needed), so store reviewers and curious players can try it.
+- Phone app (Flutter, iOS and Android; not yet in the stores) and a browser-based web UI. Both pair with the desktop app by scanning a QR code that contains a shared access key; the phone app can also find the desktop app on the local network and send a pairing request that the player approves on the PC after checking a matching code. After pairing they talk to it directly over Wi-Fi. The phone app also has a demo mode with sample data (no PC or League client needed), so store reviewers and curious players can try it.
 - No backend: there are currently no Kumanda servers, accounts or analytics.
 
 Features:
@@ -96,7 +137,7 @@ The desktop app finds the running League client on the same PC (from the LeagueC
 
 During a game it reads only the official Live Client Data API (https://127.0.0.1:2999/liveclientdata) to show game status and the user's own team view.
 
-The LCU credentials never leave the PC. Phone/web clients authenticate to the desktop app with a separate random access key exchanged by QR code; they never see or use the LCU token. Kumanda never exposes the LCU itself to the network: the desktop app only offers its own limited set of actions.
+The LCU credentials never leave the PC. Phone/web clients authenticate to the desktop app with a separate random access key, exchanged by QR code or by a pairing request the player approves on the PC; they never see or use the LCU token. Kumanda never exposes the LCU itself to the network: the desktop app only offers its own limited set of actions.
 ```
 
 ## Policy compliance
@@ -167,17 +208,17 @@ Free. No ads, no subscriptions, no in-app purchases, no paid features. Open sour
 Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 ```
 
-## Screenshots to attach (placeholders)
+## Screenshots to attach
 
-Images to prepare (phone screens + desktop window):
+Images (phone screens + desktop window). Phone shots are taken in the app's demo mode with sample data (`--dart-define=KUMANDA_SHOTS=true`); player names are fictional.
 
-- [ ] `01-desktop-pairing.png` — desktop window: pairing QR code, client and connected phone status
-- [ ] `02-phone-modes.png` — game mode selection on the phone
-- [ ] `03-phone-lobby.png` — lobby: team, role preferences (or Swiftplay picks), lobby chat, "Find Match"
-- [ ] `04-phone-ready-check.png` — "Match found" accept/decline screen
-- [ ] `05-phone-champ-select.png` — champion select (with an example where hidden names stay hidden)
-- [ ] `06-phone-runes.png` — rune page / spell selection
-- [ ] `07-phone-analysis.png` — pre-game analysis (only players in the user's own match)
-- [ ] `08-phone-friends-chat.png` — friends and chat
-- [ ] `09-phone-autopilot.png` — auto mode settings per role and the auto-accept switch (client menus only)
-- [ ] `10-phone-profile-legal.png` — Profile screen: legal notice visible
+- [x] `01-desktop-pairing.png` — desktop window: pairing QR code, client and connected phone status
+- [x] `02-phone-modes.png` — game mode selection on the phone
+- [x] `03-phone-lobby.png` — lobby: team, role preferences (or Swiftplay picks), lobby chat, "Find Match"
+- [x] `04-phone-ready-check.png` — "Match found" accept/decline screen
+- [x] `05-phone-champ-select.png` — champion select (players outside the user's premade show as "Teammate": hidden names stay hidden)
+- [x] `06-phone-runes.png` — rune page, summoner spells and skin selection after locking in
+- [x] `07-phone-analysis.png` — pre-game analysis (only players in the user's own match)
+- [x] `08a-phone-friends.png`, `08b-phone-chat.png` — friends and chat
+- [x] `09-phone-autopilot.png` — auto mode settings per role and the auto-accept switch (client menus only)
+- [x] `10-phone-profile-legal.png` — Profile screen: legal notice visible
