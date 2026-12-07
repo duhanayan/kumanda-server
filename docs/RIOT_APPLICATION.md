@@ -11,8 +11,8 @@ This file contains ready-made texts for registering Kumanda as a product on the
 2. Paste the box under each heading below (the text inside ```` ``` ````) as is into the form field with the same
    name. Fill in any bracketed placeholders (`[...]`) before submitting.
 3. Prepare the images in the "Screenshots" list and attach them to the application.
-4. Before applying: the legal notice in the README, the legal notice under Profile in the web interface and
-   [`PRIVACY.md`](PRIVACY.md) must be published (they are on `main`).
+4. Before applying: the legal notice in the README, the legal notice under Profile in the web interface, the
+   website (https://kumanda.site) and its privacy policy and terms pages must be live.
 
 ---
 
@@ -25,13 +25,25 @@ Kumanda
 ## Product URL
 
 ```
+https://kumanda.site
+```
+
+Source code (if asked):
+
+```
 https://github.com/duhanayan/kumanda-server
 ```
 
 Privacy policy URL (if asked):
 
 ```
-https://github.com/duhanayan/kumanda-server/blob/main/docs/PRIVACY.md
+https://kumanda.site/privacy.html
+```
+
+Terms of use URL (if asked):
+
+```
+https://kumanda.site/terms.html
 ```
 
 ## Product type / category
@@ -52,7 +64,7 @@ Kumanda is a free, open-source phone remote for the League of Legends client. A 
 Kumanda lets a player control their own League of Legends client from their phone, so they can step away from the desk while queueing or during champion select without missing a match.
 
 It has three parts:
-- Desktop app (Python + pywebview, macOS and Windows, distributed via GitHub Releases). It runs on the player's own PC, connects to the League client's local API (LCU) on 127.0.0.1 using the per-session credentials the client itself provides, and serves a small web UI and JSON API on the local network (port 8765).
+- Desktop app (Python + pywebview, macOS and Windows, downloaded from https://kumanda.site / GitHub Releases, updates itself). It runs on the player's own PC, connects to the League client's local API (LCU) on 127.0.0.1 using the per-session credentials the client itself provides, and serves a small web UI and JSON API on the local network (port 8765).
 - Phone app (Flutter, iOS and Android; not yet in the stores) and a browser-based web UI. Both pair with the desktop app by scanning a QR code that contains a shared access key, then talk to it directly over Wi-Fi. The phone app also has a demo mode with sample data (no PC or League client needed), so store reviewers and curious players can try it.
 - No backend: there are currently no Kumanda servers, accounts or analytics.
 
@@ -72,9 +84,9 @@ What Kumanda does NOT do:
 - It does not dodge or help dodge champion select.
 - It does not automate, read memory of, inject into or interact with the game itself in any way. Auto mode only acts in pre-game client menus, exactly like the player clicking them.
 - It does not provide enemy summoner spell timers, jungle timers or any other in-game timers or advantages.
-- It does not collect or transmit any data off the user's own network.
+- It does not collect or transmit any personal or game data off the user's own network.
 
-Kumanda is free with no ads, no paid tiers and no in-app purchases. Source code: https://github.com/duhanayan/kumanda-server
+Kumanda is free with no ads, no paid tiers and no in-app purchases. Website: https://kumanda.site — source code: https://github.com/duhanayan/kumanda-server
 ```
 
 ## How does your product use the League Client API (LCU)?
@@ -99,20 +111,20 @@ Kumanda is designed to comply with Riot's General Policies, the Game Integrity p
 - Free core features: everything is free, open source, no ads, no paywalls, no in-app purchases.
 - Legal boilerplate: the required "isn't endorsed by Riot Games" notice is shown in the README, the privacy policy and in the app UI (Profile screen), in 22 languages.
 - Branding: Kumanda uses its own name and icon and does not use Riot logos or imply official endorsement.
-- Privacy: no accounts, no analytics, no data leaves the user's local network.
+- Privacy: no accounts, no analytics; no personal or game data leaves the user's local network.
 - Respect for players: no feature to harass, spam or mass-message; chat and invites are the same single actions the client provides.
 ```
 
 ## Data and privacy statement
 
 ```
-Kumanda collects no personal data. There are no Kumanda accounts, analytics, ads or cloud servers. The desktop app runs on the user's own PC and communicates only with the local League client (127.0.0.1) and the user's paired phone or browser on the same local network. The pairing access key and settings are stored locally on the PC and phone. The phone camera is used only to scan the pairing QR code. Optional iPhone push notifications are sent from the user's own PC via Apple APNs, using an APNs key the user provides; the push token is stored only on the user's PC.
+Kumanda collects no personal data. There are no Kumanda accounts, analytics, ads or cloud servers. The desktop app runs on the user's own PC and communicates only with the local League client (127.0.0.1) and the user's paired phone or browser on the same local network. The only internet requests are the desktop app's update check and download from GitHub, and official game mode name translations from CommunityDragon (a public game data mirror); they carry no personal or game data. The pairing access key and settings are stored locally on the PC and phone. The phone camera is used only to scan the pairing QR code. Optional iPhone push notifications are sent from the user's own PC via Apple APNs, using an APNs key the user provides; the push token is stored only on the user's PC.
 
 Planned: a small relay so push notifications work without the user's own APNs key, and opt-in crash reports. The relay would receive only the event type (for example "match found") and the phone's push token; crash reports would be sent only after the user agrees, with names, IP addresses and keys removed. This privacy statement and PRIVACY.md will be updated before either ships.
 
 If Riot API features are added (see below), Riot Sign-On will be used only to identify the user's own account; the small backend will cache only public game data needed to render the user's own profile and match history, will not sell or share data, and will delete cached data on request or after inactivity.
 
-Privacy policy: https://github.com/duhanayan/kumanda-server/blob/main/docs/PRIVACY.md
+Privacy policy: https://kumanda.site/privacy.html
 ```
 
 ## Planned Riot API usage

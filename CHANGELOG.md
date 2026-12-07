@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.6.1 — 2026-12-07
+
+- **Privacy:** the web interface no longer loads its fonts from Google Fonts; Inter and Marcellus ship with the app (`web/fonts/`, Latin, Greek, Cyrillic and Vietnamese), so the phone's browser talks only to your computer
+- Privacy policy: new "Internet connections made by the desktop app" section (update check and download from GitHub, game mode names from CommunityDragon, demo images in the phone app); also published at https://kumanda.site/privacy.html
+- Website: https://kumanda.site (download, privacy policy, terms, support); README and `docs/RIOT_APPLICATION.md` point there
+
 ## 1.6.0 — 2026-12-06
 
 - **Swiftplay runes and spells:** `set_slot` takes optional `runes` (`"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`) and `spells` (`[spell1, spell2]`); changing only the spells keeps the slot's runes. `lobby.slots` gives each slot's `keystone`, `keystoneIcon` and `secondaryIcon` instead of the client's raw perk string. `/api/runes?champion=&position=` gives recommended runes for any champion and role, also outside champion select

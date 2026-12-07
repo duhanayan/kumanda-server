@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 APP_NAME = "Kumanda"
 
 
