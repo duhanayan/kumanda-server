@@ -3,6 +3,7 @@
 A bridge server that runs on your computer so you can control the League of Legends client from your phone.
 It connects to the local API of the League client on the computer (LCU) and offers the phone a simple
 JSON API. Mobile app: [`kumanda-app`](https://github.com/duhanayan/kumanda-app).
+Website: **[kumanda.site](https://kumanda.site)**.
 
 ```
 📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League client (LCU)
@@ -178,7 +179,7 @@ offer enemy spell/jungle timers. It doesn't collect any data or send it outside 
 analytics, ads or cloud; everything stays on the local network between your phone and computer
 (iPhone notifications go through Apple only, with your own APNs key). It's free and ad-free.
 
-Privacy policy: [`docs/PRIVACY.md`](docs/PRIVACY.md).
+Privacy policy: [kumanda.site/privacy.html](https://kumanda.site/privacy.html) (source: [`docs/PRIVACY.md`](docs/PRIVACY.md)).
 
 ## Legal
 
