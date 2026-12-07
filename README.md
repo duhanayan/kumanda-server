@@ -181,6 +181,12 @@ analytics, ads or cloud; everything stays on the local network between your phon
 
 Privacy policy: [kumanda.site/privacy.html](https://kumanda.site/privacy.html) (source: [`docs/PRIVACY.md`](docs/PRIVACY.md)).
 
+## License
+
+The source code in this repository is released under the [MIT License](LICENSE).
+The license covers the code only: the Kumanda name and logo aren't licensed for reuse, so forks
+should use their own name and icon.
+
 ## Legal
 
 Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
