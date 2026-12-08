@@ -1,7 +1,11 @@
 """Kumanda — QR ile eşleştirme (sözleşme v1).
 
 QR içeriği:
-    kumanda://pair?v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+    https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+
+Telefonda uygulama yüklüyse bağlantı onu doğrudan açar (Universal Link / App Link); yüklü değilse
+kumanda.site/pair sayfası mağazaya yönlendirir. Bilgiler `#` sonrasında durur: tarayıcı onları siteye
+göndermez. Telefon uygulaması eski `kumanda://pair?...` biçimini de kabul eder.
 
 `hosts`: bilgisayarın yerel ağ IPv4 adresleri, en olası ilk sırada (varsayılan rotanın
 arayüzü önce; loopback, 169.254.* ve sanal bağdaştırıcılar atlanır).
@@ -19,6 +23,7 @@ import sys
 from urllib.parse import quote
 
 PAIR_VERSION = 1
+PAIR_BASE = "https://kumanda.site/pair#"
 
 # Sanal / tünel bağdaştırıcıları: ad bu öneklerden biriyle başlarsa…
 VIRTUAL_PREFIXES = (
@@ -76,11 +81,11 @@ def select_hosts(default_ip, interfaces):
 
 
 def pair_url(hosts, port, key, name=None):
-    """QR'a yazılacak kumanda://pair adresi."""
+    """QR'a yazılacak eşleşme bağlantısı (https://kumanda.site/pair#...)."""
     parts = [f"v={PAIR_VERSION}", "hosts=" + ",".join(hosts), f"port={int(port)}", "key=" + quote(key, safe="")]
     if name:
         parts.append("name=" + quote(name, safe=""))
-    return "kumanda://pair?" + "&".join(parts)
+    return PAIR_BASE + "&".join(parts)
 
 
 def pair_info(name, hosts, port):

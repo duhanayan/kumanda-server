@@ -46,20 +46,21 @@ class SelectHostsTest(unittest.TestCase):
 class PairUrlTest(unittest.TestCase):
     def test_contract_example(self):
         url = p.pair_url(["192.168.1.4", "10.0.0.12"], 8765, "C5l36E25", "DUHAN-PC")
-        self.assertEqual(url, "kumanda://pair?v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC")
+        self.assertEqual(url, "https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC")
 
     def test_encoding_round_trip(self):
         name, key = "Duhan'ın MacBook'u & 2", "a-b_c+d/="
         u = urlparse(p.pair_url(["192.168.1.4"], 8799, key, name))
-        self.assertEqual((u.scheme, u.netloc), ("kumanda", "pair"))
-        q = parse_qs(u.query)
+        self.assertEqual((u.scheme, u.netloc, u.path), ("https", "kumanda.site", "/pair"))
+        self.assertEqual(u.query, "")  # bilgiler sunucuya gitmesin diye # sonrasında
+        q = parse_qs(u.fragment)
         self.assertEqual(q["v"], ["1"])
         self.assertEqual(q["port"], ["8799"])
         self.assertEqual(q["key"], [key])
         self.assertEqual(q["name"], [name])
         self.assertEqual(q["hosts"][0].split(","), ["192.168.1.4"])
-        self.assertNotIn(" ", u.query)
-        self.assertEqual(unquote(u.query.split("name=")[1]), name)
+        self.assertNotIn(" ", u.fragment)
+        self.assertEqual(unquote(u.fragment.split("name=")[1]), name)
 
     def test_name_optional(self):
         self.assertNotIn("name=", p.pair_url(["1.2.3.4"], 1, "k", None))
@@ -126,7 +127,7 @@ class QrTest(unittest.TestCase):
     def test_qr_svg_when_segno_available(self):
         if p._segno() is None:
             self.skipTest("segno yüklü değil")
-        svg = p.qr_svg("kumanda://pair?v=1")
+        svg = p.qr_svg("https://kumanda.site/pair#v=1")
         self.assertTrue(svg.startswith("<svg"))
         self.assertNotIn("width=", svg.split(">")[0])  # boyutsuz: CSS ile ölçeklenir
 

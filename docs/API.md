@@ -19,8 +19,13 @@ Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIE
 The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
-kumanda://pair?v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
+
+The parameters are in the fragment (after `#`), so a browser never sends them to kumanda.site. With the phone app
+installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the `kumanda.site/pair` page
+sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
+before 1.5.1 only understand that older form.
 
 | Parameter | Meaning |
 |---|---|

@@ -162,7 +162,7 @@ def self_test(report_path, port):
     step("webview", import_webview)
     step("server", lambda: __import__("server").__name__)
     step("push", lambda: __import__("kumanda_apns").deps_missing())
-    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("kumanda://pair?v=1")))
+    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("https://kumanda.site/pair#v=1")))
 
     def http():
         import server
