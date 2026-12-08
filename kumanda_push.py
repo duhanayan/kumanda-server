@@ -57,7 +57,19 @@ def normalize_registration(body):
     events = {e: bool(raw_events.get(e, True)) for e in EVENTS}
     name = body.get("name")
     name = str(name).strip()[:64] if name else ""
-    return {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name}
+    reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
+           "liveActivity": body.get("liveActivity", True) is not False}
+    # Live Activity belirteçleri (isteğe bağlı): etkinliğin güncelleme belirteci ve push-to-start (iOS 17.2+)
+    for field in ("activityToken", "activityStartToken"):
+        raw = body.get(field)
+        if raw in (None, ""):
+            reg[field] = ""
+            continue
+        val = str(raw).strip().lower().replace(" ", "")
+        if not TOKEN_RE.match(val):
+            raise RegistrationError(field)
+        reg[field] = val
+    return reg
 
 
 class DeviceRegistry:
@@ -102,6 +114,18 @@ class DeviceRegistry:
                 del self._devices[:-MAX_DEVICES]
             self._save()
 
+    def clear_activity_token(self, token):
+        """Biten/eskiyen etkinlik belirtecini kayıtlardan siler."""
+        with self._lock:
+            changed = False
+            for d in self._devices:
+                if d.get("activityToken") == token:
+                    d["activityToken"] = ""
+                    changed = True
+            if changed:
+                self._save()
+            return changed
+
     def remove(self, token=None, dev_id=None):
         with self._lock:
             before = len(self._devices)
@@ -116,21 +140,27 @@ class DeviceRegistry:
 class PushService:
     """Kayıtlar + APNs yapılandırması + gönderici. Sunucuda tek örnek."""
 
-    def __init__(self, data_dir, host_fn=lambda: None, transport_factory=None, log=print):
+    def __init__(self, data_dir, host_fn=lambda: None, transport_factory=None, log=print, **sender_kw):
         self.config = apns.ApnsConfig(data_dir)
         self.devices = DeviceRegistry(data_dir)
         self.host_fn = host_fn
         self.log = log
         self.sender = apns.ApnsSender(self.config, on_dead_token=self._dead_token,
-                                      transport_factory=transport_factory, log=log)
+                                      transport_factory=transport_factory, log=log, **sender_kw)
+        self.sender.on_dead_activity_token = self.devices.clear_activity_token
+        self._started = set()  # bu döngüde push-to-start gönderilen cihazlar (belirteç)
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
 
     # --- durum ---
-    def configured(self):
-        """APNs anahtarı kayıtlı ve bağımlılıklar kurulu."""
+    def local_key(self):
+        """Geliştiricinin kendi APNs anahtarı kayıtlı ve bağımlılıklar kurulu."""
         return not apns.deps_missing() and self.config.is_set()
+
+    def configured(self):
+        """Gönderim mümkün: yerel anahtar ya da Kumanda push rölesi."""
+        return self.local_key() or self.sender.relay() is not None
 
     def active(self):
         """Olay tespiti çalışmalı mı (gönderilecek biri var mı)?"""
@@ -146,10 +176,12 @@ class PushService:
         """Masaüstü penceresi: anahtar içeriği değil sadece kimlikler."""
         return {
             "configured": self.configured(),
+            "via": "key" if self.local_key() else ("relay" if self.configured() else None),
             "depsMissing": apns.deps_missing(),
             **self.config.summary(),
             "devices": [{"id": device_id(d["token"]), "name": d.get("name") or "", "platform": d["platform"],
-                         "env": d["env"], "events": d["events"], "updatedAt": d.get("updatedAt")}
+                         "env": d["env"], "events": d["events"], "updatedAt": d.get("updatedAt"),
+                         "liveActivity": bool(d.get("activityToken") or d.get("activityStartToken"))}
                         for d in self.devices.all()],
             "lastError": self.sender.last_error,
             "lastOk": self.sender.last_ok,
@@ -199,3 +231,34 @@ class PushService:
         out += [{"id": device_id(d["token"]), "name": d.get("name") or "", "ok": False, "status": None,
                  "reason": "Timeout"} for d in devs if device_id(d["token"]) not in seen]
         return out
+
+    # --- Live Activity ---
+    def activity_wanted(self):
+        """Live Activity belirteci olan (ve kapatmamış) bir cihaz var mı?"""
+        return any(d.get("liveActivity") is not False and (d.get("activityToken") or d.get("activityStartToken"))
+                   for d in self.devices.all())
+
+    def activity(self, change):
+        """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.
+        Güncelleme belirteci olan cihaza update/end; olmayana (iOS 17.2+) bir kez push-to-start."""
+        if not change or not self.configured():
+            return 0
+        kind, state = change
+        host = self.host_fn() or ""
+        n = 0
+        for dev in self.devices.all():
+            if dev.get("liveActivity") is False:
+                continue
+            tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
+            if tok:
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host))
+                if kind == "end":
+                    self.devices.clear_activity_token(tok)
+                n += 1
+            elif kind == "update" and start_tok and dev["token"] not in self._started:
+                self._started.add(dev["token"])
+                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host))
+                n += 1
+        if kind == "end":
+            self._started.clear()
+        return n

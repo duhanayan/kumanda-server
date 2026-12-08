@@ -1,0 +1,218 @@
+// Kumanda push relay: forwards match-found / your-turn notifications and Live Activity updates from the
+// Kumanda desktop app to Apple Push Notification service (APNs), so the developer's APNs key never ships
+// to users' computers.
+//
+// Privacy: stateless. Nothing is stored or logged; each request is turned into an APNs request and forgotten.
+// The relay builds every payload itself from a small fixed vocabulary (localization keys, phase names), so it
+// cannot be used to send arbitrary text to a device.
+//
+// Runs on Deno Deploy (free tier) or any Deno host: `deno run --allow-net --allow-env relay/main.ts`.
+// Environment: APNS_KEY_P8 (contents of the .p8 file), APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID
+// (default com.duhanayan.kumanda), PORT (default 8000, ignored on Deno Deploy).
+
+const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" } as const;
+type Env = keyof typeof HOSTS;
+
+const BUNDLE = Deno.env.get("APNS_BUNDLE_ID") ?? "com.duhanayan.kumanda";
+
+// Same localization keys as kumanda_apns.py and the iOS app's Localizable.strings.
+const LOC: Record<string, [string, string, string]> = {
+  ready_check: ["PUSH_READY_CHECK_TITLE", "PUSH_READY_CHECK_BODY", "PUSH_READY_CHECK_BODY_AUTO"],
+  ban_turn: ["PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"],
+  pick_turn: ["PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"],
+  push_test: ["PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"],
+};
+const CATEGORIES: Record<string, string> = { ready_check: "READY_CHECK", ban_turn: "TURN", pick_turn: "TURN" };
+// Live Activity phases (KumandaActivityAttributes.ContentState.phase in the iOS widget extension).
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing"]);
+
+export class BadRequest extends Error {}
+
+const isToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{32,200}$/.test(v);
+const isEnv = (v: unknown): v is Env => v === "production" || v === "sandbox";
+const shortText = (v: unknown, max: number) =>
+  typeof v === "string" && v.length <= max && !/[\u0000-\u001f]/.test(v) ? v : undefined;
+const intIn = (v: unknown, lo: number, hi: number) =>
+  typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined;
+
+export type ApnsRequest = { env: Env; token: string; headers: Record<string, string>; body: string };
+
+/** POST /v1/notify → an alert push. */
+export function buildNotify(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
+  if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
+  const event = String(b.event);
+  const loc = LOC[event];
+  if (!loc) throw new BadRequest("event");
+  const auto = b.auto === true;
+  const seconds = intIn(b.seconds, 0, 600);
+  const host = shortText(b.host ?? "", 64);
+  const dedupe = shortText(b.dedupe ?? "", 40);
+  if (host === undefined || dedupe === undefined) throw new BadRequest("host/dedupe");
+  const args = seconds !== undefined && !auto && (event === "ban_turn" || event === "pick_turn") ? [String(seconds)] : [];
+  const aps: Record<string, unknown> = {
+    alert: { "title-loc-key": loc[0], "loc-key": auto ? loc[2] : loc[1], "loc-args": args },
+    sound: shortText(b.sound, 40) && /^[\w.-]+$/.test(String(b.sound)) ? b.sound : "default",
+    "interruption-level": event === "push_test" ? "active" : "time-sensitive",
+    "thread-id": "kumanda",
+  };
+  if (CATEGORIES[event]) aps.category = CATEGORIES[event];
+  const ttl = event === "push_test" ? 300 : 60;
+  return {
+    env: b.env,
+    token: b.token,
+    headers: {
+      "apns-push-type": "alert",
+      "apns-priority": "10",
+      "apns-topic": BUNDLE,
+      "apns-collapse-id": `${event}-${dedupe}`.slice(0, 64),
+      "apns-expiration": String(Math.floor(now) + ttl),
+    },
+    body: JSON.stringify({ aps, kumanda: { event, host } }),
+  };
+}
+
+/** Validated Live Activity content state (must match the Swift ContentState). */
+function contentState(s: unknown, now: number) {
+  if (typeof s !== "object" || s === null) throw new BadRequest("state");
+  const o = s as Record<string, unknown>;
+  const phase = String(o.phase);
+  if (!PHASES.has(phase)) throw new BadRequest("phase");
+  const since = intIn(o.since, now - 86400, now + 60);
+  const deadline = o.deadline === undefined || o.deadline === null ? undefined : intIn(o.deadline, now - 600, now + 3600);
+  const queue = shortText(o.queue ?? "", 48);
+  const champion = shortText(o.champion ?? "", 32);
+  const auto = o.auto === true;
+  if (since === undefined || queue === undefined || champion === undefined || (o.deadline != null && deadline === undefined)) {
+    throw new BadRequest("state fields");
+  }
+  const out: Record<string, unknown> = { phase, since, queue, champion, auto };
+  if (deadline !== undefined) out.deadline = deadline;
+  return out;
+}
+
+/** POST /v1/activity → a Live Activity push: event update | end, or start (push-to-start token). */
+export function buildActivity(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
+  if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
+  const event = String(b.event);
+  if (!["update", "end", "start"].includes(event)) throw new BadRequest("event");
+  const t = Math.floor(now);
+  const aps: Record<string, unknown> = { timestamp: t, event, "content-state": contentState(b.state, now) };
+  if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + 30;
+  if (event === "start") {
+    aps["attributes-type"] = "KumandaActivityAttributes";
+    aps.attributes = { host: shortText(b.host ?? "", 64) ?? "" };
+  }
+  // Optional sound + alert when the phase changes to something that needs the player (match found, your turn).
+  const alertPhase = String((aps["content-state"] as Record<string, unknown>).phase);
+  if (b.alert === true && (alertPhase === "found" || alertPhase === "pick" || alertPhase === "ban")) {
+    const key = alertPhase === "found" ? "ready_check" : alertPhase === "pick" ? "pick_turn" : "ban_turn";
+    aps.alert = { title: { "loc-key": LOC[key][0] }, body: { "loc-key": LOC[key][1], "loc-args": [] }, sound: "default" };
+  }
+  return {
+    env: b.env,
+    token: b.token,
+    headers: {
+      "apns-push-type": "liveactivity",
+      "apns-priority": b.alert === true || event !== "update" ? "10" : "5",
+      "apns-topic": `${BUNDLE}.push-type.liveactivity`,
+      "apns-expiration": String(t + 120),
+    },
+    body: JSON.stringify({ aps }),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// APNs provider token (ES256 JWT), cached for 40 minutes as Apple asks (refresh between 20 and 60 minutes).
+// ---------------------------------------------------------------------------------------------------------
+const b64url = (data: ArrayBuffer | Uint8Array | string) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
+  let s = "";
+  for (const x of bytes) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+let signingKey: CryptoKey | undefined;
+let cached: { jwt: string; at: number } | undefined;
+
+async function providerToken(now = Date.now() / 1000): Promise<string> {
+  if (cached && now - cached.at < 40 * 60) return cached.jwt;
+  const pem = Deno.env.get("APNS_KEY_P8"), kid = Deno.env.get("APNS_KEY_ID"), iss = Deno.env.get("APNS_TEAM_ID");
+  if (!pem || !kid || !iss) throw new Error("relay not configured");
+  if (!signingKey) {
+    const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+    signingKey = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  }
+  const iat = Math.floor(now);
+  const head = b64url(JSON.stringify({ alg: "ES256", kid })), claims = b64url(JSON.stringify({ iss, iat }));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signingKey, new TextEncoder().encode(`${head}.${claims}`));
+  cached = { jwt: `${head}.${claims}.${b64url(sig)}`, at: iat };
+  return cached.jwt;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Best-effort abuse limits (per isolate): 40 requests per minute per device token, 300 per IP.
+// ---------------------------------------------------------------------------------------------------------
+const windows = new Map<string, { start: number; n: number }>();
+export function allow(key: string, limit: number, now = Date.now()): boolean {
+  const w = windows.get(key);
+  if (!w || now - w.start > 60_000) {
+    if (windows.size > 50_000) windows.clear();
+    windows.set(key, { start: now, n: 1 });
+    return true;
+  }
+  w.n += 1;
+  return w.n <= limit;
+}
+
+async function send(req: ApnsRequest): Promise<Response> {
+  const jwt = await providerToken();
+  const r = await fetch(`${HOSTS[req.env]}/3/device/${req.token}`, {
+    method: "POST",
+    headers: { ...req.headers, authorization: `bearer ${jwt}`, "content-type": "application/json" },
+    body: req.body,
+  });
+  let reason = "";
+  if (r.status !== 200) {
+    try {
+      reason = (await r.json()).reason ?? "";
+    } catch { /* empty body */ }
+    if (r.status === 403 && (reason === "ExpiredProviderToken" || reason === "InvalidProviderToken")) cached = undefined;
+  } else {
+    await r.body?.cancel();
+  }
+  // 410 / BadDeviceToken tell the desktop app to forget this token.
+  return Response.json({ status: r.status, reason }, { status: r.status === 200 ? 200 : 502 });
+}
+
+export async function handle(request: Request, ip = "?"): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
+    return new Response("kumanda push relay\n");
+  }
+  if (request.method !== "POST" || !["/v1/notify", "/v1/activity"].includes(url.pathname)) {
+    return new Response("not found\n", { status: 404 });
+  }
+  if (!allow(`ip:${ip}`, 300)) return Response.json({ error: "rate" }, { status: 429 });
+  const text = await request.text();
+  if (text.length > 4096) return Response.json({ error: "size" }, { status: 413 });
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(text);
+    if (typeof body !== "object" || body === null) throw new Error();
+  } catch {
+    return Response.json({ error: "json" }, { status: 400 });
+  }
+  try {
+    const req = url.pathname === "/v1/notify" ? buildNotify(body) : buildActivity(body);
+    if (!allow(`tok:${req.token}`, 40)) return Response.json({ error: "rate" }, { status: 429 });
+    return await send(req);
+  } catch (e) {
+    if (e instanceof BadRequest) return Response.json({ error: "bad request", field: e.message }, { status: 400 });
+    return Response.json({ error: "relay" }, { status: 503 });
+  }
+}
+
+if (import.meta.main) {
+  Deno.serve({ port: Number(Deno.env.get("PORT") ?? 8000) }, (req, info) =>
+    handle(req, (info.remoteAddr as Deno.NetAddr).hostname));
+}

@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import kumanda_apns as apns
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
+import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
 import kumanda_push as push_mod
@@ -1844,6 +1845,31 @@ def _apply_loadout(entry):
 # Bildirim olayları (maç bulundu, yasaklama/seçim sırası) aynı döngüde tespit edilir
 PUSH = push_mod.PushService(DATA_DIR, host_fn=lambda: push_host())
 _push_detector = push_events.EventDetector()
+_activity = live_activity.ActivityTracker()
+_activity_queue = {"name": None}  # bu döngünün sıra adı (sıraya girerken bir kez okunur)
+
+
+def _activity_tick(phase, rc, session):
+    """iPhone Live Activity: görünür durum değiştiyse güncelle/bitir. Sıra adı ve sıra süresi döngü
+    başına bir kez okunur."""
+    search = None
+    if phase in ("Matchmaking", "ReadyCheck", "ChampSelect"):
+        if _activity_queue["name"] is None:
+            try:
+                q = ((lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("queue") or {}
+                _activity_queue["name"] = queue_name(q.get("id")) if q.get("id") else ""
+            except LCUOffline:
+                raise
+            except Exception:
+                _activity_queue["name"] = ""
+        if phase == "Matchmaking" and _activity.queue_since is None:
+            search = lcu.get("/lol-matchmaking/v1/search") or {}
+    else:
+        _activity_queue["name"] = None
+    change = _activity.update(phase, ready_check=rc, session=session, search=search,
+                              queue=(_activity_queue["name"] or "")[:48],
+                              champ_name=lambda cid: champ_name_of(cid)[:32], auto=bool(_auto.get("enabled")))
+    PUSH.activity(change)
 
 
 def autopilot_tick():
@@ -1854,14 +1880,19 @@ def autopilot_tick():
     auto_on = bool(_auto.get("enabled"))
     accept_on = bool(_auto.get("autoAccept"))
     push_on = PUSH.active()
+    activity_on = push_on and PUSH.activity_wanted()
     if not push_on:
         _push_detector.reset()
+    if not activity_on and _activity.state is not None:
+        _activity.reset()
     if not auto_on and not accept_on and not push_on:
         return
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
     except LCUOffline:
         _push_detector.update(None)
+        if activity_on:
+            PUSH.activity(_activity.update(None))  # istemci kapandı: etkinliği bitir
         raise
     rc = session = None
     if phase == "ReadyCheck" and (push_on or accept_on):
@@ -1871,6 +1902,8 @@ def autopilot_tick():
     if push_on:
         for ev in _push_detector.update(phase, rc, session, _auto):
             PUSH.notify(ev)
+    if activity_on:
+        _activity_tick(phase, rc, session)
     if phase == "ReadyCheck" and accept_on:
         if rc.get("playerResponse") == "None":
             st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")

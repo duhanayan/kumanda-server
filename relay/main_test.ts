@@ -1,0 +1,81 @@
+import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { allow, BadRequest, buildActivity, buildNotify, handle } from "./main.ts";
+
+const token = "ab".repeat(32);
+const now = 1_800_000_000;
+
+Deno.test("notify: builds the same localized alert as the desktop sender", () => {
+  const r = buildNotify({ token, env: "sandbox", event: "pick_turn", host: "DUHAN-PC", seconds: 27, dedupe: "12" }, now);
+  const body = JSON.parse(r.body);
+  assertEquals(body.aps.alert, { "title-loc-key": "PUSH_PICK_TURN_TITLE", "loc-key": "PUSH_PICK_TURN_BODY", "loc-args": ["27"] });
+  assertEquals(body.aps.category, "TURN");
+  assertEquals(body.kumanda, { event: "pick_turn", host: "DUHAN-PC" });
+  assertEquals(r.headers["apns-push-type"], "alert");
+  assertEquals(r.headers["apns-topic"], "com.duhanayan.kumanda");
+  assertEquals(r.headers["apns-collapse-id"], "pick_turn-12");
+  assertEquals(r.headers["apns-expiration"], String(now + 60));
+});
+
+Deno.test("notify: auto mode uses the auto text and no countdown", () => {
+  const body = JSON.parse(buildNotify({ token, env: "production", event: "ban_turn", auto: true, seconds: 20 }, now).body);
+  assertEquals(body.aps.alert["loc-key"], "PUSH_BAN_TURN_BODY_AUTO");
+  assertEquals(body.aps.alert["loc-args"], []);
+});
+
+Deno.test("notify: rejects free text, bad tokens and unknown events", () => {
+  assertThrows(() => buildNotify({ token, env: "sandbox", event: "hello" }), BadRequest);
+  assertThrows(() => buildNotify({ token: "zz", env: "sandbox", event: "ready_check" }), BadRequest);
+  assertThrows(() => buildNotify({ token, env: "dev", event: "ready_check" }), BadRequest);
+  assertThrows(() => buildNotify({ token, env: "sandbox", event: "ready_check", host: "x".repeat(65) }), BadRequest);
+  assertThrows(() => buildNotify({ token, env: "sandbox", event: "ready_check", host: "a\nb" }), BadRequest);
+});
+
+Deno.test("activity: update with a validated content state", () => {
+  const r = buildActivity({ token, env: "sandbox", event: "update",
+    state: { phase: "queue", since: now - 30, queue: "Ranked Solo/Duo" } }, now);
+  const aps = JSON.parse(r.body).aps;
+  assertEquals(aps.event, "update");
+  assertEquals(aps["content-state"], { phase: "queue", since: now - 30, queue: "Ranked Solo/Duo", champion: "", auto: false });
+  assertEquals(r.headers["apns-push-type"], "liveactivity");
+  assertEquals(r.headers["apns-topic"], "com.duhanayan.kumanda.push-type.liveactivity");
+  assertEquals(r.headers["apns-priority"], "5");
+});
+
+Deno.test("activity: alert only for phases that need the player", () => {
+  const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "found", since: now, deadline: now + 10 } }, now).body).aps;
+  assertEquals(found.alert.title["loc-key"], "PUSH_READY_CHECK_TITLE");
+  const q = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "queue", since: now } }, now).body).aps;
+  assert(!("alert" in q));
+});
+
+Deno.test("activity: end gets a dismissal date, start carries attributes", () => {
+  const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: { phase: "locked", since: now } }, now).body).aps;
+  assertEquals(end["dismissal-date"], now + 30);
+  const start = JSON.parse(buildActivity({ token, env: "sandbox", event: "start", host: "PC",
+    state: { phase: "queue", since: now } }, now).body).aps;
+  assertEquals(start["attributes-type"], "KumandaActivityAttributes");
+  assertEquals(start.attributes, { host: "PC" });
+});
+
+Deno.test("activity: rejects unknown phases and out-of-range times", () => {
+  assertThrows(() => buildActivity({ token, env: "sandbox", event: "update", state: { phase: "ingame", since: now } }, now), BadRequest);
+  assertThrows(() => buildActivity({ token, env: "sandbox", event: "update", state: { phase: "queue", since: now + 9999 } }, now), BadRequest);
+});
+
+Deno.test("rate limit per key per minute", () => {
+  for (let i = 0; i < 3; i++) assert(allow("t", 3, 1000));
+  assert(!allow("t", 3, 1000));
+  assert(allow("t", 3, 70_000));
+});
+
+Deno.test("http: health, 404, bad json, bad request, unconfigured relay", async () => {
+  assertEquals((await handle(new Request("http://x/"))).status, 200);
+  assertEquals((await handle(new Request("http://x/nope", { method: "POST" }))).status, 404);
+  assertEquals((await handle(new Request("http://x/v1/notify", { method: "POST", body: "{" }))).status, 400);
+  assertEquals((await handle(new Request("http://x/v1/notify", { method: "POST", body: "{}" }))).status, 400);
+  const r = await handle(new Request("http://x/v1/notify", { method: "POST",
+    body: JSON.stringify({ token, env: "sandbox", event: "push_test" }) }));
+  assertEquals(r.status, 503); // no APNS_* env in tests
+});

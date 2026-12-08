@@ -161,7 +161,7 @@ class EndpointTest(unittest.TestCase):
 
     def setUp(self):
         self.old = server.PUSH
-        server.PUSH = push.PushService(tempfile.mkdtemp(), log=lambda *_: None)
+        server.PUSH = push.PushService(tempfile.mkdtemp(), log=lambda *_: None, relay=lambda: None)
 
     def tearDown(self):
         server.PUSH = self.old

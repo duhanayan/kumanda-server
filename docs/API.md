@@ -52,7 +52,7 @@ all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when reques
 |---|---|
 | `GET /api/desktop/info` | `{name, hosts, port, key, pairUrl, qrSvg, webUrl, connected, phase, phones, phone, summoner, pairRequests, pushUi, version, update}`. `version`: the app version (`"1.4.0"`). `update`: `null` when automatic updates are off (running from source, `KUMANDA_NO_UPDATE=1`), otherwise `{state, version}` with `state` one of `idle`, `checking`, `downloading`, `ready` (downloaded, waiting for a good moment), `installing`, `available` (newer version exists but this copy can't replace itself) or `error`. `qrSvg`: inline SVG drawn with segno (`null` if segno is missing). `phone`: the connected phone `{name, web}` or `null` (see "One phone"); `phones`: 0/1 (legacy field). `summoner`: the player signed in to the client `{name, tag, icon}` or `null`. `phase`: `null` if the client is closed. |
 | `POST /api/desktop/rotate-key` | Generates a new key; the response is the new `info`. |
-| `GET /api/desktop/push` | Notification status: `{configured, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt}], lastError: {status, reason, time} \| null, lastOk}`. The private key's contents and device tokens are **not returned**; `id` is the first 12 characters of the token's hash. |
+| `GET /api/desktop/push` | Notification status: `{configured, via: "relay" \| "key" \| null, depsMissing: [...], keyId, teamId, hasKey, devices: [{id, name, platform, env, events, updatedAt, liveActivity}], lastError: {status, reason, time} \| null, lastOk}`. The private key's contents and device tokens are **not returned**; `id` is the first 12 characters of the token's hash. |
 | `POST /api/desktop/push/config` | `{keyId, teamId, p8?}` → new status. `p8`: the text of the .p8 file (≤ 16 KB); if omitted, the saved key is kept and only the IDs change. Errors: `400 PUSH_BAD_IDS / PUSH_BAD_KEY_FILE / PUSH_NEED_KEY_FILE / PUSH_DEPS_MISSING`. |
 | `POST /api/desktop/push/clear` | Deletes the key and `apns.json` → new status. |
 | `POST /api/desktop/push/test` | Sends `PUSH_TEST` to all devices and waits ≤ 15 s for the results: `{results: [{id, name, ok, status, reason, removed?}], status}`. Errors: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
@@ -86,9 +86,15 @@ sent, but with the `*_AUTO` body.
 // POST /api/push/register
 {"platform": "ios", "token": "<hex device token>", "env": "sandbox" | "production",
  "bundleId": "com.duhanayan.kumanda", "name": "<device name>",
- "events": {"ready_check": true, "ban_turn": true, "pick_turn": true}}
-// → {"ok": true, "configured": bool}       configured = the server has an APNs key (and the components are installed)
+ "events": {"ready_check": true, "ban_turn": true, "pick_turn": true},
+ "liveActivity": true, "activityToken": "<hex>", "activityStartToken": "<hex>"}
+// → {"ok": true, "configured": bool}       configured = notifications can be sent (push relay or a local APNs key)
 ```
+
+- `liveActivity` (default `true`): the phone wants the Live Activity (Lock Screen / Dynamic Island).
+  `activityToken`: push token of the Live Activity that is running now (update/end); `activityStartToken`:
+  push-to-start token (iOS 17.2+), used once per queue to start the activity when the app isn't running.
+  Both optional, 32–200 hex characters; omitted or empty clears them. The phone re-registers when either changes.
 
 - If the same token registers again, the registration is updated (name, environment, event preferences). At most 20 devices; beyond that the oldest is dropped.
 - Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`.
@@ -99,7 +105,38 @@ sent, but with the `*_AUTO` body.
 
 Registrations are stored in `push_devices.json` (0600) in the data folder. If APNs returns `410` or `400 BadDeviceToken`, the device is removed.
 
-### APNs key
+### Push relay (default)
+
+Without a local APNs key, notifications go through the Kumanda push relay (`relay/main.ts`, Deno), so the
+developer's APNs key never ships to users' computers. The relay is stateless: it stores and logs nothing and
+builds every payload itself from a fixed vocabulary (the localization keys and Live Activity phases below), so it
+can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `https://push.kumanda.site`;
+`off` disables it, only `https://` or `http://localhost` are accepted). Plain HTTPS via `urllib`: no extra packages.
+
+- `POST /v1/notify` `{token, env, event, auto, seconds?, host, dedupe}` → APNs alert (same payload as below).
+- `POST /v1/activity` `{token, env, event: "start"|"update"|"end", state, host}` → Live Activity push.
+- Reply: `200 {status: 200}` or `502 {status, reason}` with APNs' status (`410` → token dropped), `400` bad field,
+  `429` rate limit (40/min per token, 300/min per IP).
+
+See `relay/README.md` for deployment.
+
+### Live Activity
+
+While a device has an activity token, the autopilot loop (1 s) turns each client snapshot into the activity's
+content state (`kumanda_live_activity.py`) and sends it only when something visible changes:
+
+```jsonc
+{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing",
+ "since": 1765000000,      // epoch s: when the queue started (stopwatch)
+ "deadline": 1765000030,   // epoch s, optional: end of the accept timer / champ-select timer
+ "queue": "Ranked Solo/Duo", "champion": "Ahri", "auto": false}
+```
+
+Game start, lobby or the client closing ends the activity (`event: end`, dismissed after 30 s). Topic
+`<bundleId>.push-type.liveactivity`, `apns-push-type: liveactivity`, priority 5 for updates and 10 for start/end.
+Only the player's own turn, own champion and timers the client already shows are included.
+
+### APNs key (optional, developers)
 
 Token-based authentication: `AuthKey_<KEYID>.p8` (P-256) downloaded from App Store Connect → Users and Access →
 Integrations → Keys, plus the Key ID and Team ID. The data folder holds `apns.json` `{"keyId", "teamId", "keyPath"}`
@@ -111,7 +148,7 @@ and a 0600 copy of the key, `apns_key.p8`. To set it up:
 
 The same key is valid in both environments; the device's registered `env` decides which server
 (`api.sandbox.push.apple.com` / `api.push.apple.com`) is used. The JWT (ES256, `{alg, kid}` / `{iss, iat}`) is cached for 45 min.
-Dependencies are `httpx[http2]` and `cryptography`; if they aren't installed, the server still starts and `configured` is `false`.
+Dependencies are `httpx[http2]` and `cryptography`; if they aren't installed, the server still starts and uses the relay.
 
 ### Notification sent
 
