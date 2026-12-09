@@ -6,14 +6,21 @@
 // The relay builds every payload itself from a small fixed vocabulary (localization keys, phase names), so it
 // cannot be used to send arbitrary text to a device.
 //
-// Runs on Deno Deploy (free tier) or any Deno host: `deno run --allow-net --allow-env relay/main.ts`.
+// Runs on Cloudflare Workers (relay/worker.ts, free plan) or any Deno host:
+// `deno run --allow-net --allow-env relay/main.ts`.
 // Environment: APNS_KEY_P8 (contents of the .p8 file), APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID
-// (default com.duhanayan.kumanda), PORT (default 8000, ignored on Deno Deploy).
+// (default com.duhanayan.kumanda), PORT (Deno only, default 8000).
 
 const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" } as const;
 type Env = keyof typeof HOSTS;
 
-const BUNDLE = Deno.env.get("APNS_BUNDLE_ID") ?? "com.duhanayan.kumanda";
+// Configuration source: Deno.env on Deno, the Worker's `env` bindings on Cloudflare (see worker.ts).
+let readEnv: (name: string) => string | undefined = (name) =>
+  typeof Deno !== "undefined" ? Deno.env.get(name) : undefined;
+export function configure(source: Record<string, unknown>) {
+  readEnv = (name) => (typeof source[name] === "string" ? (source[name] as string) : undefined);
+}
+const bundle = () => readEnv("APNS_BUNDLE_ID") ?? "com.duhanayan.kumanda";
 
 // Same localization keys as kumanda_apns.py and the iOS app's Localizable.strings.
 const LOC: Record<string, [string, string, string]> = {
@@ -63,7 +70,7 @@ export function buildNotify(b: Record<string, unknown>, now = Date.now() / 1000)
     headers: {
       "apns-push-type": "alert",
       "apns-priority": "10",
-      "apns-topic": BUNDLE,
+      "apns-topic": bundle(),
       "apns-collapse-id": `${event}-${dedupe}`.slice(0, 64),
       "apns-expiration": String(Math.floor(now) + ttl),
     },
@@ -118,7 +125,7 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
     headers: {
       "apns-push-type": "liveactivity",
       "apns-priority": b.alert === true || event !== "update" ? "10" : "5",
-      "apns-topic": `${BUNDLE}.push-type.liveactivity`,
+      "apns-topic": `${bundle()}.push-type.liveactivity`,
       "apns-expiration": String(t + 120),
     },
     body: JSON.stringify({ aps }),
@@ -140,7 +147,7 @@ let cached: { jwt: string; at: number } | undefined;
 
 async function providerToken(now = Date.now() / 1000): Promise<string> {
   if (cached && now - cached.at < 40 * 60) return cached.jwt;
-  const pem = Deno.env.get("APNS_KEY_P8"), kid = Deno.env.get("APNS_KEY_ID"), iss = Deno.env.get("APNS_TEAM_ID");
+  const pem = readEnv("APNS_KEY_P8"), kid = readEnv("APNS_KEY_ID"), iss = readEnv("APNS_TEAM_ID");
   if (!pem || !kid || !iss) throw new Error("relay not configured");
   if (!signingKey) {
     const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
@@ -216,7 +223,7 @@ export async function handle(request: Request, ip = "?"): Promise<Response> {
   }
 }
 
-if (import.meta.main) {
+if (typeof Deno !== "undefined" && import.meta.main) {
   Deno.serve({ port: Number(Deno.env.get("PORT") ?? 8000) }, (req, info) =>
     handle(req, (info.remoteAddr as Deno.NetAddr).hostname));
 }
