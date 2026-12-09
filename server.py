@@ -3122,6 +3122,20 @@ def push_register(body):
     return 200, {"ok": True, "configured": PUSH.configured()}
 
 
+def push_presence(body):
+    """Telefon: {token, state: foreground|background|closed, liveActivity?}. Kayıt yoksa 404."""
+    body = body if isinstance(body, dict) else {}
+    token = str(body.get("token") or "").strip().lower().replace(" ", "")
+    la = body.get("liveActivity")
+    try:
+        found = PUSH.devices.set_presence(token, body.get("state"), la if isinstance(la, bool) else None)
+    except push_mod.RegistrationError as e:
+        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
+    if not found:
+        return 404, err("PUSH_NOT_REGISTERED", "Bu cihaz kayıtlı değil")
+    return 200, {"ok": True}
+
+
 def push_unregister(body):
     token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
     if not token:
@@ -3575,7 +3589,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
-        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister"):
+        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
@@ -3586,7 +3600,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body()
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
-            fn = push_register if u.path == "/api/push/register" else push_unregister
+            fn = {"/api/push/register": push_register, "/api/push/presence": push_presence}.get(u.path, push_unregister)
             return self._send(*fn(body))
         try:
             body = json.loads(self._raw_body or b"{}")

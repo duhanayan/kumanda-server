@@ -3,6 +3,18 @@
 iPhone uygulaması APNs cihaz belirtecini `POST /api/push/register` ile kaydeder; kayıtlar veri
 klasöründe `push_devices.json` (0600) dosyasında durur. `PushService` olay tespitinden gelen
 olayları ilgili cihazlara (olay tercihine göre) APNs göndericisine kuyruklar.
+
+Kimin neyi alacağı uygulamanın durumuna bağlıdır (`POST /api/push/presence`):
+
+| uygulama                                   | gönderilen                                  |
+|--------------------------------------------|---------------------------------------------|
+| ön planda                                  | hiçbir şey (uygulama kendisi gösterir)       |
+| arka planda, Live Activity açık            | yalnızca Live Activity (Dynamic Island)      |
+| arka planda, Live Activity kapalı          | yalnızca bildirim                            |
+| kapalı / hiç açılmadı / PRESENCE_LEASE aşıldı | hiçbir şey                                |
+
+iOS, kaydırılıp kapatılan (askıdaki) uygulamaya haber vermez; bu yüzden "arka planda" durumu
+PRESENCE_LEASE süresi sonra kendiliğinden düşer. Uygulama her öne gelişinde durumu yeniler.
 """
 
 import hashlib
@@ -19,6 +31,8 @@ DEVICES_NAME = "push_devices.json"
 TOKEN_RE = re.compile(r"^[0-9a-f]{64,200}$")
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-]{1,155}$")
 MAX_DEVICES = 20
+APP_STATES = ("foreground", "background", "closed")
+PRESENCE_LEASE = 6 * 3600  # sn: arka plana geçtikten bu kadar sonra uygulama kapanmış sayılır
 DEFAULT_BUNDLE = "com.duhanayan.kumanda"
 
 
@@ -59,6 +73,11 @@ def normalize_registration(body):
     name = str(name).strip()[:64] if name else ""
     reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
            "liveActivity": body.get("liveActivity", True) is not False}
+    state = body.get("appState")
+    if state is not None:
+        if state not in APP_STATES:
+            raise RegistrationError("appState")
+        reg["appState"] = state
     # Live Activity belirteçleri (isteğe bağlı): etkinliğin güncelleme belirteci ve push-to-start (iOS 17.2+)
     for field in ("activityToken", "activityStartToken"):
         raw = body.get(field)
@@ -104,6 +123,8 @@ class DeviceRegistry:
     def register(self, reg):
         """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer."""
         now = int(self.clock())
+        if "appState" in reg:
+            reg = {**reg, "appStateAt": now}
         with self._lock:
             old = next((d for d in self._devices if d["token"] == reg["token"]), None)
             if old:
@@ -113,6 +134,21 @@ class DeviceRegistry:
                 self._devices.sort(key=lambda d: d.get("updatedAt", 0))
                 del self._devices[:-MAX_DEVICES]
             self._save()
+
+    def set_presence(self, token, state, live_activity=None):
+        """Uygulama ön plana / arka plana geçti ya da kapandı. Kayıt yoksa False."""
+        if state not in APP_STATES:
+            raise RegistrationError("appState")
+        now = int(self.clock())
+        with self._lock:
+            dev = next((d for d in self._devices if d["token"] == token), None)
+            if dev is None:
+                return False
+            dev["appState"], dev["appStateAt"] = state, now
+            if live_activity is not None:
+                dev["liveActivity"] = bool(live_activity)
+            self._save()
+            return True
 
     def clear_activity_token(self, token):
         """Biten/eskiyen etkinlik belirtecini kayıtlardan siler."""
@@ -153,6 +189,15 @@ class PushService:
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
+
+    def delivery(self, dev, now=None):
+        """Bu cihaza ne gönderilir: "activity" (Live Activity), "alert" (bildirim) ya da None."""
+        now = self.devices.clock() if now is None else now
+        if dev.get("appState") != "background" or now - (dev.get("appStateAt") or 0) > PRESENCE_LEASE:
+            return None
+        if dev.get("liveActivity") is not False and (dev.get("activityToken") or dev.get("activityStartToken")):
+            return "activity"
+        return "alert"
 
     # --- durum ---
     def local_key(self):
@@ -196,7 +241,7 @@ class PushService:
         host = self.host_fn()
         n = 0
         for dev in self.devices.all():
-            if not dev["events"].get(ev["event"], True):
+            if not dev["events"].get(ev["event"], True) or self.delivery(dev) != "alert":
                 continue
             self.sender.submit(apns.Notification(dev, ev["event"], ev["dedupe"], host, auto=ev.get("auto"),
                                                  seconds=ev.get("seconds"), expires_in=ev.get("expiresIn") or 30))
@@ -235,9 +280,8 @@ class PushService:
 
     # --- Live Activity ---
     def activity_wanted(self):
-        """Live Activity belirteci olan (ve kapatmamış) bir cihaz var mı?"""
-        return any(d.get("liveActivity") is not False and (d.get("activityToken") or d.get("activityStartToken"))
-                   for d in self.devices.all())
+        """Live Activity alacak ya da bitirilmesi gereken etkinliği olan bir cihaz var mı?"""
+        return any(d.get("activityToken") or self.delivery(d) == "activity" for d in self.devices.all())
 
     def activity(self, change):
         """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.
@@ -252,7 +296,9 @@ class PushService:
         self._activity_phase = phase
         n = 0
         for dev in self.devices.all():
-            if dev.get("liveActivity") is False:
+            # Bitiş her zaman gider (eski etkinlik ekranda kalmasın); başlatma / güncelleme yalnızca arka plandaki,
+            # Live Activity'si açık cihaza.
+            if kind != "end" and self.delivery(dev) != "activity":
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
             if tok:

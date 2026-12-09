@@ -112,14 +112,51 @@ class ServiceTest(unittest.TestCase):
 
     def test_notify_respects_event_prefs(self):
         svc = self.make()
-        svc.devices.register(push.normalize_registration(reg()))
-        svc.devices.register(push.normalize_registration(reg(token=TOKEN2, events={})))
+        svc.devices.register(push.normalize_registration(reg(appState="background")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2, events={}, appState="background")))
         self.assertEqual(svc.notify({"event": "ban_turn", "dedupe": "3", "auto": False, "seconds": 20,
                                      "expiresIn": 20}), 1)
         self.assertEqual(svc.sender.notes[0].device["token"], TOKEN2)
         self.assertEqual(svc.notify({"event": "ready_check", "dedupe": "1", "auto": True, "expiresIn": 15}), 2)
         n = svc.sender.notes[-1]
         self.assertEqual((n.event, n.auto, n.host, n.expires_in), ("ready_check", True, "10.0.0.2:8765", 15))
+
+    def test_delivery_follows_app_state(self):
+        """Ön plan / kapalı / hiç bildirilmemiş → hiçbir şey; arka plan → Live Activity açıksa yalnızca o,
+        değilse yalnızca bildirim; arka plan PRESENCE_LEASE sonra düşer."""
+        svc = self.make()
+        now = [1_000_000]
+        svc.devices.clock = lambda: now[0]
+        ev = {"event": "ready_check", "dedupe": "1", "expiresIn": 15}
+        svc.devices.register(push.normalize_registration(reg()))
+        dev = lambda: svc.devices.all()[0]  # noqa: E731
+        self.assertIsNone(svc.delivery(dev(), now[0]))  # uygulama durumunu hiç bildirmedi
+        self.assertEqual(svc.notify(ev), 0)
+        for state, want in (("foreground", None), ("closed", None), ("background", "alert")):
+            svc.devices.set_presence(TOKEN, state)
+            self.assertEqual(svc.delivery(dev(), now[0]), want, state)
+        self.assertEqual(svc.notify(ev), 1)
+        # Live Activity açık ve başlatılabilir → bildirim yok, etkinlik var
+        svc.devices.register(push.normalize_registration(reg(activityStartToken="ef" * 32)))
+        self.assertEqual(svc.delivery(dev(), now[0]), "activity")
+        self.assertEqual(svc.notify(ev), 0)
+        self.assertTrue(svc.activity_wanted())
+        state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
+        self.assertEqual(svc.activity(("update", state)), 1)
+        # iOS ayarlarında Live Activity kapatıldı → yine bildirim
+        svc.devices.set_presence(TOKEN, "background", live_activity=False)
+        self.assertEqual(svc.delivery(dev(), now[0]), "alert")
+        self.assertEqual(svc.activity(("update", state)), 0)
+        # arka planda çok uzun kaldı (büyük ihtimalle kapatıldı) → hiçbir şey
+        self.assertIsNone(svc.delivery(dev(), now[0] + push.PRESENCE_LEASE + 1))
+
+    def test_activity_end_reaches_foreground_device(self):
+        svc = self.make()
+        svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
+        state = {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}
+        self.assertEqual(svc.activity(("update", state)), 0)
+        self.assertTrue(svc.activity_wanted())
+        self.assertEqual(svc.activity(("end", state)), 1)
 
     def test_not_configured_sends_nothing(self):
         svc = self.make(configured=False)
@@ -191,6 +228,14 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual(len(d["devices"]), 1)
         st, d = self.call("POST", "/api/push/register", reg(token="zz"))
         self.assertEqual((st, d["code"], d["params"]), (400, "PUSH_INVALID_REGISTRATION", {"field": "token"}))
+        self.assertEqual(self.call("POST", "/api/push/presence", {"token": TOKEN, "state": "background",
+                                                                  "liveActivity": False}), (200, {"ok": True}))
+        dev = server.PUSH.devices.all()[0]
+        self.assertEqual((dev["appState"], dev["liveActivity"]), ("background", False))
+        st, d = self.call("POST", "/api/push/presence", {"token": TOKEN, "state": "asleep"})
+        self.assertEqual((st, d["params"]), (400, {"field": "appState"}))
+        self.assertEqual(self.call("POST", "/api/push/presence", {"token": TOKEN2, "state": "closed"})[0], 404)
+        self.assertEqual(self.call("POST", "/api/push/presence", {"token": TOKEN, "state": "closed"}, key=False)[0], 401)
         self.assertEqual(self.call("POST", "/api/push/unregister", {"token": TOKEN}), (200, {"ok": True}))
         self.assertEqual(self.call("GET", "/api/push/status")[1]["devices"], [])
 

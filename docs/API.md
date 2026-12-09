@@ -100,6 +100,23 @@ sent, but with the `*_AUTO` body.
 - Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`.
 - Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
   `platform` is only `ios` for now; `token` is 64–200 hexadecimal characters.
+- `POST /api/push/presence` `{"token": "...", "state": "foreground" | "background" | "closed", "liveActivity": bool?}`
+  → `{"ok": true}`; `404 PUSH_NOT_REGISTERED` if the token isn't registered, `400` (`field: appState`) for an
+  unknown state. The phone sends it when it comes to the foreground, goes to the background or closes;
+  `register` also accepts `appState`. `liveActivity` is iOS' "Live Activities" setting for the app.
+
+  What a device gets depends on that state:
+
+  | app | sent |
+  |---|---|
+  | foreground | nothing (the app shows it itself) |
+  | background, Live Activity on (and an activity or push-to-start token) | only the Live Activity (Dynamic Island / Lock Screen) |
+  | background, Live Activity off | only the alert notification |
+  | closed, never reported, or in the background for more than 6 hours | nothing |
+
+  iOS doesn't tell an app when the user swipes it away while it is suspended, so "background" expires after
+  6 hours (`PRESENCE_LEASE`). Live Activity `end` is always sent so no stale activity stays on screen.
+  `POST /api/push/test` (desktop) ignores these rules.
 - `POST /api/push/unregister` `{"token": "..."}` → `{"ok": true}` (even if there is no registration).
 - `GET /api/push/status` → `{"configured": bool, "devices": [{"name", "platform", "events"}]}` (no tokens returned).
 
@@ -107,7 +124,7 @@ Registrations are stored in `push_devices.json` (0600) in the data folder. If AP
 
 ### Push relay (default)
 
-Without a local APNs key, notifications go through the Kumanda push relay (`relay/main.ts`, Deno), so the
+Without a local APNs key, notifications go through the Kumanda push relay (`relay/main.ts`, a Cloudflare Worker), so the
 developer's APNs key never ships to users' computers. The relay is stateless: it stores and logs nothing and
 builds every payload itself from a fixed vocabulary (the localization keys and Live Activity phases below), so it
 can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `https://push.kumanda.site`;
