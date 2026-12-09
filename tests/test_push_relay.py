@@ -53,7 +53,7 @@ class RelayServiceTest(unittest.TestCase):
         self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # senkron
 
     def reg(self, **extra):
-        self.svc.devices.register(push.normalize_registration({"platform": "ios", "token": TOKEN, **extra}))
+        self.svc.devices.register(push.normalize_registration({"platform": "ios", "token": TOKEN, "appState": "background", **extra}))
 
     def test_configured_without_key(self):
         self.assertTrue(self.svc.configured())
