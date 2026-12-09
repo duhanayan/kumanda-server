@@ -84,7 +84,7 @@ not contain your Riot ID, summoner name, chat, friends or match history. Notific
 fixed phrases built into the app.
 
 The relay is stateless: it does not store or log requests and keeps nothing after passing the
-notification to Apple. It runs on Deno Deploy, whose platform may keep standard technical logs (such
+notification to Apple. It runs on Cloudflare Workers, whose platform may keep standard technical logs (such
 as IP addresses) under its own privacy policy. If you set up your own APNs key on your computer,
 notifications go directly from your computer to Apple and the relay is not used. Turning
 notifications off in the app or setting `KUMANDA_PUSH_RELAY=off` stops all relay requests. On Android,
@@ -97,7 +97,7 @@ match or your turn; it connects only to your computer.
 Kumanda does not include third-party analytics, advertising or tracking SDKs. Kumanda communicates
 only with the League client on your computer, the game's local Live Client Data API, GitHub and
 CommunityDragon (see "Internet connections" above), and, only if you turn on iPhone notifications,
-the Kumanda push relay (hosted on Deno Deploy) and Apple APNs. Your use of League of Legends is
+the Kumanda push relay (hosted on Cloudflare Workers) and Apple APNs. Your use of League of Legends is
 governed by Riot Games' own terms and privacy policy.
 
 ## Children
@@ -202,7 +202,7 @@ gibi), sıra adı, seçtiğin şampiyonun adı, aşama ve süresi, bir de bilgis
 maç geçmişi gönderilmez. Bildirim metinleri uygulamaya gömülü sabit ifadelerdir.
 
 Röle durumsuzdur: istekleri saklamaz veya kaydetmez, bildirimi Apple'a ilettikten sonra hiçbir şey
-tutmaz. Deno Deploy üzerinde çalışır; bu platform kendi gizlilik politikası kapsamında standart
+tutmaz. Cloudflare Workers üzerinde çalışır; bu platform kendi gizlilik politikası kapsamında standart
 teknik kayıtlar (IP adresi gibi) tutabilir. Bilgisayarına kendi APNs anahtarını kurarsan
 bildirimler doğrudan bilgisayarından Apple'a gider ve röle kullanılmaz. Uygulamada bildirimleri
 kapatmak veya `KUMANDA_PUSH_RELAY=off` ayarlamak tüm röle isteklerini durdurur. Android'de
@@ -215,7 +215,7 @@ tutar; yalnız bilgisayarına bağlanır.
 Kumanda'da üçüncü taraf analiz, reklam veya izleme SDK'sı yoktur. Kumanda yalnız bilgisayarındaki
 League istemcisiyle, oyunun yerel Live Client Data API'siyle, GitHub ve CommunityDragon ile
 (yukarıdaki "internet bağlantıları" bölümüne bak) ve yalnız iPhone bildirimlerini açarsan Kumanda
-bildirim rölesi (Deno Deploy üzerinde) ve Apple APNs ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi koşullarına ve gizlilik
+bildirim rölesi (Cloudflare Workers üzerinde) ve Apple APNs ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi koşullarına ve gizlilik
 politikasına tabidir.
 
 ### Çocuklar
