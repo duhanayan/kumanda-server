@@ -71,5 +71,16 @@ class LiveActivityTest(unittest.TestCase):
         self.assertIsNone(self.up("ChampSelect", session=None))
 
 
+class ActivityAlertTest(unittest.TestCase):
+    def test_alert_only_for_urgent_phase(self):
+        import kumanda_apns as apns
+        p = apns.build_activity_payload("update", {"phase": "found", "deadline": 110, "auto": False}, now=100, alert=True)
+        assert p["aps"]["alert"]["title"]["loc-key"] == "PUSH_READY_CHECK_TITLE"
+        assert p["aps"]["alert"]["body"]["loc-args"] == ["10"]
+        assert "sound" not in p["aps"]["alert"]
+        assert "alert" not in apns.build_activity_payload("update", {"phase": "queue"}, now=100, alert=True)["aps"]
+        assert "alert" not in apns.build_activity_payload("update", {"phase": "found"}, now=100)["aps"]
+
+
 if __name__ == "__main__":
     unittest.main()

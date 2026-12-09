@@ -102,11 +102,15 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
     aps["attributes-type"] = "KumandaActivityAttributes";
     aps.attributes = { host: shortText(b.host ?? "", 64) ?? "" };
   }
-  // Optional sound + alert when the phase changes to something that needs the player (match found, your turn).
-  const alertPhase = String((aps["content-state"] as Record<string, unknown>).phase);
+  // Optional alert when the phase changes to something that needs the player (match found, your turn): it
+  // expands the Dynamic Island / lights the Lock Screen. Silent, because the separate alert push already rings.
+  const cs = aps["content-state"] as Record<string, unknown>;
+  const alertPhase = String(cs.phase);
   if (b.alert === true && (alertPhase === "found" || alertPhase === "pick" || alertPhase === "ban")) {
     const key = alertPhase === "found" ? "ready_check" : alertPhase === "pick" ? "pick_turn" : "ban_turn";
-    aps.alert = { title: { "loc-key": LOC[key][0] }, body: { "loc-key": LOC[key][1], "loc-args": [] }, sound: "default" };
+    const left = typeof cs.deadline === "number" ? Math.max(0, cs.deadline - t) : 0;
+    const body = cs.auto === true ? LOC[key][2] : LOC[key][1];
+    aps.alert = { title: { "loc-key": LOC[key][0] }, body: { "loc-key": body, "loc-args": [String(left)] } };
   }
   return {
     env: b.env,

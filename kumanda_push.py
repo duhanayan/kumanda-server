@@ -149,6 +149,7 @@ class PushService:
                                       transport_factory=transport_factory, log=log, **sender_kw)
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
         self._started = set()  # bu döngüde push-to-start gönderilen cihazlar (belirteç)
+        self._activity_phase = None  # son gönderilen Live Activity aşaması (uyarıyı bir kez vermek için)
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
@@ -245,19 +246,23 @@ class PushService:
             return 0
         kind, state = change
         host = self.host_fn() or ""
+        # Oyuncuyu bekleyen aşamaya (maç bulundu, ban/pick sırası) yeni geçildiyse etkinlik "uyarı" ile güncellenir.
+        phase = (state or {}).get("phase") if kind != "end" else None
+        alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
+        self._activity_phase = phase
         n = 0
         for dev in self.devices.all():
             if dev.get("liveActivity") is False:
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
             if tok:
-                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host))
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1
             elif kind == "update" and start_tok and dev["token"] not in self._started:
                 self._started.add(dev["token"])
-                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host))
+                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host, alert=alert))
                 n += 1
         if kind == "end":
             self._started.clear()

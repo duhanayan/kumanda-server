@@ -158,10 +158,20 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
 ACTIVITY_EVENTS = ("start", "update", "end")
 
 
-def build_activity_payload(event, state, host="", now=None):
-    """Live Activity yükü (relay/main.ts buildActivity ile aynı)."""
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN"}
+
+
+def build_activity_payload(event, state, host="", now=None, alert=False):
+    """Live Activity yükü (relay/main.ts buildActivity ile aynı). `alert`: oyuncuyu bekleyen aşamaya
+    geçildi; Dynamic Island açılır, kilit ekranı yanar (sessiz: ayrı uyarı bildirimi zaten çalıyor)."""
     t = int(time.time() if now is None else now)
     aps = {"timestamp": t, "event": event, "content-state": state}
+    name = ACTIVITY_ALERTS.get((state or {}).get("phase"))
+    if alert and name:
+        deadline = state.get("deadline")
+        left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") else f"PUSH_{name}_BODY"
+        aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
     if event == "end":
         aps["dismissal-date"] = t + 30
     if event == "start":
@@ -379,8 +389,9 @@ class ActivityNote:
     push-to-start belirteci (start)."""
     kind = "activity"
 
-    def __init__(self, device, token, event, state, host="", done=None):
+    def __init__(self, device, token, event, state, host="", done=None, alert=False):
         self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
+        self.alert = alert
 
 
 class ApnsSender:
@@ -465,8 +476,11 @@ class ApnsSender:
     def _relay_request(self, note):
         dev = note.device
         if note.kind == "activity":
-            return "/v1/activity", {"token": note.token, "env": dev.get("env") or "production", "event": note.event,
-                                    "state": note.state, "host": note.host or ""}
+            body = {"token": note.token, "env": dev.get("env") or "production", "event": note.event,
+                    "state": note.state, "host": note.host or ""}
+            if getattr(note, "alert", False):
+                body["alert"] = True
+            return "/v1/activity", body
         payload = {"token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
                    "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}
         if note.seconds is not None:
@@ -478,7 +492,8 @@ class ApnsSender:
         dev = note.device
         base = HOSTS.get(dev.get("env"), HOSTS["production"])
         if note.kind == "activity":
-            body = build_activity_payload(note.event, note.state, note.host, self.clock())
+            body = build_activity_payload(note.event, note.state, note.host, self.clock(),
+                                          alert=getattr(note, "alert", False))
             return (f"{base}/3/device/{note.token}",
                     lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock()), body)
         body = build_payload(note.event, note.host, note.auto, note.seconds)
