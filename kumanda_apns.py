@@ -4,8 +4,12 @@
 - Taşıma: HTTP/2 (httpx[http2]); cihazın `env`ine göre api.sandbox.push.apple.com veya api.push.apple.com.
 - Gönderim arka planda tek bir iş parçacığında, sırayla ve zaman aşımlı yapılır; LCU döngüsünü hiç bekletmez.
 
-Bağımlılıklar (httpx[http2], cryptography) isteğe bağlıdır: yoksa `deps_missing()` eksikleri
-söyler ve bildirim "yapılandırılmamış" sayılır; `python3 server.py` yine açılır.
+İki yol var:
+- Röle (varsayılan): yerel anahtar yoksa bildirimler Kumanda push rölesine (`KUMANDA_PUSH_RELAY`,
+  varsayılan https://push.kumanda.site; "off" kapatır) düz HTTPS ile gider. Röle durumsuzdur, hiçbir şey
+  saklamaz ve yükü kendi sabit sözlüğünden kurar (relay/main.ts). Ek paket gerektirmez.
+- Yerel anahtar: geliştirici kendi .p8 anahtarını kaydederse doğrudan APNs'e gider. Bunun için
+  httpx[http2] ve cryptography gerekir; yoksa `deps_missing()` eksikleri söyler.
 
 Özel anahtarın içeriği hiçbir zaman loglanmaz, API'de dönmez.
 """
@@ -19,6 +23,8 @@ import queue
 import re
 import threading
 import time
+import urllib.error
+import urllib.request
 
 HOSTS = {"sandbox": "https://api.sandbox.push.apple.com", "production": "https://api.push.apple.com"}
 TOKEN_TTL = 45 * 60  # sn: ≤ 50 dk önbellek; Apple 60 dk'dan eskiyi reddeder, 20 dk'dan sık yenilemeyi de sevmez
@@ -36,6 +42,17 @@ LOC = {
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
 TEST_EVENT = "push_test"
 TEST_TTL = 5 * 60
+DEFAULT_RELAY = "https://push.kumanda.site"
+
+
+def relay_url():
+    """Röle adresi ya da None (KUMANDA_PUSH_RELAY=off). Yalnızca https (yerel test için http://localhost)."""
+    raw = os.environ.get("KUMANDA_PUSH_RELAY", DEFAULT_RELAY).strip().rstrip("/")
+    if raw.lower() in ("", "off", "0", "false", "no"):
+        return None
+    if raw.startswith("https://") or raw.startswith("http://localhost") or raw.startswith("http://127.0.0.1"):
+        return raw
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -135,6 +152,42 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
         "apns-topic": bundle_id,
         "apns-collapse-id": f"{event}-{dedupe}"[:64],
         "apns-expiration": str(now + int(expires_in)),
+    }
+
+
+ACTIVITY_EVENTS = ("start", "update", "end")
+
+
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN"}
+
+
+def build_activity_payload(event, state, host="", now=None, alert=False):
+    """Live Activity yükü (relay/main.ts buildActivity ile aynı). `alert`: oyuncuyu bekleyen aşamaya
+    geçildi; Dynamic Island açılır, kilit ekranı yanar (sessiz: ayrı uyarı bildirimi zaten çalıyor)."""
+    t = int(time.time() if now is None else now)
+    aps = {"timestamp": t, "event": event, "content-state": state}
+    name = ACTIVITY_ALERTS.get((state or {}).get("phase"))
+    if alert and name:
+        deadline = state.get("deadline")
+        left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") else f"PUSH_{name}_BODY"
+        aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
+    if event == "end":
+        aps["dismissal-date"] = t + 30
+    if event == "start":
+        aps["attributes-type"] = "KumandaActivityAttributes"
+        aps["attributes"] = {"host": host or ""}
+    return {"aps": aps}
+
+
+def build_activity_headers(event, bundle_id, jwt, now=None):
+    t = int(time.time() if now is None else now)
+    return {
+        "authorization": f"bearer {jwt}",
+        "apns-push-type": "liveactivity",
+        "apns-priority": "5" if event == "update" else "10",
+        "apns-topic": f"{bundle_id}.push-type.liveactivity",
+        "apns-expiration": str(t + 120),
     }
 
 
@@ -285,13 +338,60 @@ class HttpxTransport:
         self._client.close()
 
 
+class RelayTransport:
+    """Röleye düz HTTPS (urllib). Röle {status, reason} döner: APNs'in sonucu."""
+
+    def __init__(self, base, timeout=10.0):
+        self.base, self.timeout = base, timeout
+
+    def post(self, path, payload):
+        """→ (status, reason | None). Ağ hatasında OSError."""
+        req = urllib.request.Request(self.base + path, data=json.dumps(payload, separators=(",", ":")).encode(),
+                                     headers={"content-type": "application/json", "user-agent": "kumanda-desktop"},
+                                     method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                body = r.read(4096)
+        except urllib.error.HTTPError as e:
+            body = e.read(4096)
+            try:
+                d = json.loads(body or b"{}")
+            except ValueError:
+                d = {}
+            if "status" in d:  # röle APNs'e ulaştı, APNs reddetti
+                return int(d.get("status") or 0), d.get("reason") or None
+            return e.code, d.get("error") or "Relay"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise OSError("RelayUnreachable") from e
+        try:
+            d = json.loads(body or b"{}")
+        except ValueError:
+            d = {}
+        return int(d.get("status") or 200), d.get("reason") or None
+
+    def close(self):
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Gönderici
 # ---------------------------------------------------------------------------
 class Notification:
+    kind = "alert"
+
     def __init__(self, device, event, dedupe, host, auto=False, seconds=None, expires_in=60, done=None):
         self.device, self.event, self.dedupe, self.host = device, event, dedupe, host
         self.auto, self.seconds, self.expires_in, self.done = auto, seconds, expires_in, done
+
+
+class ActivityNote:
+    """Live Activity gönderimi: `token` etkinliğin güncelleme belirteci (update/end) ya da
+    push-to-start belirteci (start)."""
+    kind = "activity"
+
+    def __init__(self, device, token, event, state, host="", done=None, alert=False):
+        self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
+        self.alert = alert
 
 
 class ApnsSender:
@@ -301,10 +401,15 @@ class ApnsSender:
     QUEUE_MAX = 100
     RETRY_DELAY = 2.0
 
-    def __init__(self, config, on_dead_token=None, transport_factory=None, clock=time.time, sleep=time.sleep, log=print):
+    def __init__(self, config, on_dead_token=None, transport_factory=None, clock=time.time, sleep=time.sleep, log=print,
+                 relay_factory=None, relay=relay_url):
         self.config = config
         self.on_dead_token = on_dead_token or (lambda token: None)
         self.transport_factory = transport_factory or HttpxTransport
+        self.relay = relay  # () → adres | None
+        self.relay_factory = relay_factory or RelayTransport
+        self.on_dead_activity_token = lambda token: None
+        self._relay_t = None
         self.tokens = TokenCache(clock=clock)
         self.clock, self.sleep, self.log = clock, sleep, log
         self.queue = queue.Queue(self.QUEUE_MAX)
@@ -364,23 +469,66 @@ class ApnsSender:
             except Exception:
                 pass
 
+    def uses_relay(self):
+        """Yerel anahtar yoksa ve röle kapatılmadıysa röle kullanılır."""
+        return self.config.credentials() is None and self.relay() is not None
+
+    def _relay_request(self, note):
+        dev = note.device
+        if note.kind == "activity":
+            body = {"token": note.token, "env": dev.get("env") or "production", "event": note.event,
+                    "state": note.state, "host": note.host or ""}
+            if getattr(note, "alert", False):
+                body["alert"] = True
+            return "/v1/activity", body
+        payload = {"token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
+                   "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}
+        if note.seconds is not None:
+            payload["seconds"] = max(0, min(600, int(note.seconds)))
+        return "/v1/notify", payload
+
+    def _direct_request(self, note, creds):
+        """→ (url, headers_fn(jwt), body)."""
+        dev = note.device
+        base = HOSTS.get(dev.get("env"), HOSTS["production"])
+        if note.kind == "activity":
+            body = build_activity_payload(note.event, note.state, note.host, self.clock(),
+                                          alert=getattr(note, "alert", False))
+            return (f"{base}/3/device/{note.token}",
+                    lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock()), body)
+        body = build_payload(note.event, note.host, note.auto, note.seconds)
+        return (f"{base}/3/device/{dev['token']}",
+                lambda jwt: build_headers(note.event, note.dedupe, dev.get("bundleId"), jwt, note.expires_in,
+                                          self.clock()), body)
+
     def deliver(self, note):
         creds = self.config.credentials()
-        if creds is None:
+        base = None if creds else self.relay()
+        if creds is None and base is None:
             return {"ok": False, "status": None, "reason": "NotConfigured"}
-        key, key_id, team_id = creds
+        if creds is None:
+            if self._relay_t is None or self._relay_t.base != base:
+                self._relay_t = self.relay_factory(base)
+            path, payload = self._relay_request(note)
+            send = lambda force: self._relay_t.post(path, payload)  # noqa: E731
+        else:
+            key, key_id, team_id = creds
+            url, headers_fn, body = self._direct_request(note, creds)
+            body = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
+            send = lambda force: self._transport_get().post(  # noqa: E731
+                url, headers_fn(self.tokens.get(key, key_id, team_id, force=force)), body)
+        return self._deliver_with_retry(note, send, via_relay=creds is None)
+
+    def _deliver_with_retry(self, note, send, via_relay):
         dev = note.device
-        url = f"{HOSTS.get(dev.get('env'), HOSTS['production'])}/3/device/{dev['token']}"
-        body = json.dumps(build_payload(note.event, note.host, note.auto, note.seconds),
-                          separators=(",", ":"), ensure_ascii=False).encode()
+        label = note.event if note.kind == "alert" else f"live activity {note.event}"
         force = False
         for attempt in range(2):  # en fazla bir yeniden deneme
-            jwt = self.tokens.get(key, key_id, team_id, force=force)
-            headers = build_headers(note.event, note.dedupe, dev.get("bundleId"), jwt, note.expires_in, self.clock())
             try:
-                status, reason = self._transport_get().post(url, headers, body)
+                status, reason = send(force)
             except OSError as e:
-                self._transport_reset()
+                if not via_relay:
+                    self._transport_reset()
                 self._error(None, str(e) or "NetworkError")
                 if attempt == 0:
                     self.sleep(self.RETRY_DELAY)
@@ -389,14 +537,20 @@ class ApnsSender:
             name = dev.get("name") or "?"
             if status == 200:
                 self.last_ok, self.last_error = int(self.clock()), None
-                self.log(f"  bildirim: {note.event} → {name}")
+                self.log(f"  bildirim: {label} → {name}")
                 return {"ok": True, "status": 200, "reason": None}
             if is_dead_token(status, reason):
+                if note.kind == "activity":  # etkinlik bitti/belirteç eskidi: cihaz kaydı kalsın
+                    self.on_dead_activity_token(note.token)
+                    return {"ok": False, "status": status, "reason": reason or "Unregistered", "removed": True}
                 self.log(f"  bildirim: {name} cihazı artık geçersiz ({status} {reason}), kaldırıldı")
                 self.on_dead_token(dev["token"])
                 return {"ok": False, "status": status, "reason": reason or "Unregistered", "removed": True}
             if status == 403:
                 self._error(status, reason)
+                if via_relay:
+                    self.log(f"  bildirim: röle APNs kimlik hatası (403 {reason})")
+                    return {"ok": False, "status": status, "reason": reason}
                 self.log(f"  bildirim: APNs kimlik hatası (403 {reason}) — Key ID / Team ID / .p8 anahtarını kontrol et")
                 if reason == "ExpiredProviderToken" and attempt == 0:
                     force = True

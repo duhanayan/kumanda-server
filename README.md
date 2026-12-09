@@ -66,7 +66,7 @@ Prebuilt binaries: GitHub Releases (built by
 
 1. Open Kumanda on the computer (the phone and computer must be on the same Wi-Fi).
 2. Scan the QR code with the Kumanda app on the phone (or with the phone's camera:
-   the `kumanda://pair?...` link opens the app).
+   the `https://kumanda.site/pair#...` link opens the app, or the store page if the app isn't installed).
 3. Done. If the address changes (Wi-Fi ↔ cable), the app tries the other addresses from the QR code on its own.
 
 **Generate new code** invalidates the old code immediately; phones need to scan the QR code again.

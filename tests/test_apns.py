@@ -220,7 +220,8 @@ class SenderTest(unittest.TestCase):
     def sender(self, responses):
         self.transport = FakeTransport(responses)
         return apns.ApnsSender(self.cfg, on_dead_token=self.dead.append, transport_factory=lambda: self.transport,
-                               clock=lambda: 1800000000, sleep=self.sleeps.append, log=self.logs.append)
+                               clock=lambda: 1800000000, sleep=self.sleeps.append, log=self.logs.append,
+                               relay=lambda: None)
 
     def note(self, env="sandbox", event="ready_check", **kw):
         dev = {"token": TOKEN, "env": env, "bundleId": "com.duhanayan.kumanda", "name": "iPhone"}

@@ -1,0 +1,86 @@
+import unittest
+
+from kumanda_live_activity import ActivityTracker
+
+
+def session(my_actions=(), timer=None, champion=0, locked=False):
+    actions = [[dict(a, actorCellId=a.get("actorCellId", 0)) for a in my_actions]]
+    if locked:
+        actions.append([{"id": 99, "actorCellId": 0, "type": "pick", "completed": True, "isInProgress": False}])
+    return {"gameId": 1, "localPlayerCellId": 0, "myTeam": [{"cellId": 0, "championId": champion}],
+            "actions": actions, "timer": timer or {"phase": "BAN_PICK", "adjustedTimeLeftInPhase": 30000,
+                                                    "internalNowInEpochMs": 1_000_000 * 1000}}
+
+
+NAMES = {103: "Ahri"}.get
+
+
+class LiveActivityTest(unittest.TestCase):
+    def setUp(self):
+        self.t = ActivityTracker()
+        self.now = 1_000_000
+
+    def up(self, phase, **kw):
+        return self.t.update(phase, champ_name=NAMES, now=self.now, queue="Ranked Solo/Duo", **kw)
+
+    def test_queue_then_found_then_accept(self):
+        kind, st = self.up("Matchmaking", search={"timeInQueue": 42})
+        self.assertEqual((kind, st["phase"], st["since"]), ("update", "queue", self.now - 42))
+        self.now += 1
+        self.assertIsNone(self.up("Matchmaking", search={"timeInQueue": 43}))  # aynı durum: gönderme
+        kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "None", "timer": 2})
+        self.assertEqual((st["phase"], st["deadline"]), ("found", self.now + 10))
+        kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "Accepted", "timer": 5})
+        self.assertEqual(st["phase"], "accepted")
+        self.assertNotIn("deadline", st)
+
+    def test_champ_select_turns_and_lock(self):
+        self.up("Matchmaking", search={"timeInQueue": 0})
+        kind, st = self.up("ChampSelect", session=session([{"id": 1, "type": "ban", "isInProgress": True}]))
+        self.assertEqual((st["phase"], st["deadline"]), ("ban", self.now + 30))
+        kind, st = self.up("ChampSelect", session=session(champion=103))
+        self.assertEqual((st["phase"], st["champion"]), ("waiting", ""))
+        kind, st = self.up("ChampSelect", session=session([{"id": 2, "type": "pick", "isInProgress": True}], champion=103))
+        self.assertEqual((st["phase"], st["champion"]), ("pick", "Ahri"))
+        kind, st = self.up("ChampSelect", session=session(champion=103, locked=True))
+        self.assertEqual((st["phase"], st["champion"]), ("locked", "Ahri"))
+        fin = {"phase": "FINALIZATION", "adjustedTimeLeftInPhase": 20000, "internalNowInEpochMs": self.now * 1000}
+        kind, st = self.up("ChampSelect", session=session(champion=103, locked=True, timer=fin))
+        self.assertEqual(st["phase"], "finalizing")
+
+    def test_planning_is_not_my_turn(self):
+        plan = {"phase": "PLANNING", "adjustedTimeLeftInPhase": 25000, "internalNowInEpochMs": self.now * 1000}
+        kind, st = self.up("ChampSelect", session=session([{"id": 2, "type": "pick", "isInProgress": True}], timer=plan))
+        self.assertEqual(st["phase"], "waiting")
+
+    def test_game_start_and_lobby_end_the_activity(self):
+        self.up("Matchmaking")
+        kind, st = self.up("InProgress")
+        self.assertEqual((kind, st["phase"]), ("end", "queue"))
+        self.assertIsNone(self.up("Lobby"))  # zaten bitti
+
+    def test_small_timer_drift_is_ignored(self):
+        self.up("ChampSelect", session=session([{"id": 1, "type": "ban", "isInProgress": True}]))
+        self.now += 1
+        s = session([{"id": 1, "type": "ban", "isInProgress": True}],
+                    timer={"phase": "BAN_PICK", "adjustedTimeLeftInPhase": 29000, "internalNowInEpochMs": self.now * 1000})
+        self.assertIsNone(self.up("ChampSelect", session=s))
+
+    def test_missing_session_keeps_state(self):
+        self.up("Matchmaking")
+        self.assertIsNone(self.up("ChampSelect", session=None))
+
+
+class ActivityAlertTest(unittest.TestCase):
+    def test_alert_only_for_urgent_phase(self):
+        import kumanda_apns as apns
+        p = apns.build_activity_payload("update", {"phase": "found", "deadline": 110, "auto": False}, now=100, alert=True)
+        assert p["aps"]["alert"]["title"]["loc-key"] == "PUSH_READY_CHECK_TITLE"
+        assert p["aps"]["alert"]["body"]["loc-args"] == ["10"]
+        assert "sound" not in p["aps"]["alert"]
+        assert "alert" not in apns.build_activity_payload("update", {"phase": "queue"}, now=100, alert=True)["aps"]
+        assert "alert" not in apns.build_activity_payload("update", {"phase": "found"}, now=100)["aps"]
+
+
+if __name__ == "__main__":
+    unittest.main()

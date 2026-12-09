@@ -26,12 +26,20 @@ class FakeLCU:
 
 
 class FakePush:
-    def __init__(self, active=True):
-        self._active = active
-        self.events = []
+    def __init__(self, active=True, activity=False):
+        self._active, self._activity = active, activity
+        self.events, self.changes = [], []
 
     def active(self):
         return self._active
+
+    def activity_wanted(self):
+        return self._activity
+
+    def activity(self, change):
+        if change:
+            self.changes.append(change)
+        return 1 if change else 0
 
     def notify(self, ev):
         self.events.append(dict(ev))
@@ -40,17 +48,19 @@ class FakePush:
 
 class LoopTest(unittest.TestCase):
     def setUp(self):
-        self.saved = (server.lcu, server.PUSH, dict(server._auto), server._push_detector)
+        self.saved = (server.lcu, server.PUSH, dict(server._auto), server._push_detector, server._activity)
         server._push_detector = push_events.EventDetector()
+        server._activity = server.live_activity.ActivityTracker()
+        server._activity_queue["name"] = None
 
     def tearDown(self):
-        server.lcu, server.PUSH, auto, server._push_detector = self.saved
+        server.lcu, server.PUSH, auto, server._push_detector, server._activity = self.saved
         server._auto.clear()
         server._auto.update(auto)
 
-    def run_tick(self, routes, auto, push_active=True):
+    def run_tick(self, routes, auto, push_active=True, activity=False):
         server.lcu = FakeLCU(routes)
-        server.PUSH = FakePush(push_active)
+        server.PUSH = FakePush(push_active, activity)
         server._auto.clear()
         server._auto.update({**server.autopilot.defaults(), **auto})
         server.autopilot_tick()
@@ -108,6 +118,31 @@ class LoopTest(unittest.TestCase):
         lcu, push = self.run_tick(routes, {"enabled": False})
         self.assertEqual([(e["event"], e["dedupe"], e["auto"]) for e in push.events], [("pick_turn", "7", False)])
         self.assertEqual(lcu.gets.count("/lol-champ-select/v1/session"), 1)
+
+
+class ActivityLoopTest(LoopTest):
+    def test_activity_off_reads_nothing_extra(self):
+        lcu, push = self.run_tick(self.READY, {"enabled": False, "autoAccept": False})
+        self.assertNotIn("/lol-gameflow/v1/session", lcu.gets)
+        self.assertEqual(push.changes, [])
+
+    def test_ready_check_starts_activity_with_queue_name(self):
+        routes = dict(self.READY, **{"/lol-gameflow/v1/session": {"gameData": {"queue": {"id": 420}}}})
+        lcu, push = self.run_tick(routes, {"enabled": False, "autoAccept": False}, activity=True)
+        kind, st = push.changes[0]
+        self.assertEqual((kind, st["phase"]), ("update", "found"))
+        self.assertEqual(st["queue"], server.queue_name(420)[:48])
+        # aynı döngüde sıra adı bir daha okunmaz
+        server.lcu = FakeLCU(routes)
+        server.autopilot_tick()
+        self.assertNotIn("/lol-gameflow/v1/session", server.lcu.gets)
+
+    def test_game_start_ends_activity(self):
+        routes = dict(self.READY, **{"/lol-gameflow/v1/session": {}})
+        _, push = self.run_tick(routes, {"enabled": False, "autoAccept": False}, activity=True)
+        server.lcu = FakeLCU({"/lol-gameflow/v1/gameflow-phase": "InProgress"})
+        server.autopilot_tick()
+        self.assertEqual(push.changes[-1][0], "end")
 
 
 if __name__ == "__main__":

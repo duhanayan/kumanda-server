@@ -1,0 +1,121 @@
+"""Röle yolu ve Live Activity gönderimi (ağ yok: sahte röle taşıması)."""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import kumanda_apns as apns  # noqa: E402
+import kumanda_push as push  # noqa: E402
+
+TOKEN, ACT, START = "ab" * 32, "cd" * 40, "ef" * 40
+
+
+class FakeRelay:
+    def __init__(self, base):
+        self.base, self.calls, self.replies = base, [], []
+
+    def post(self, path, payload):
+        self.calls.append((path, payload))
+        return self.replies.pop(0) if self.replies else (200, None)
+
+    def close(self):
+        pass
+
+
+class RelayUrlTest(unittest.TestCase):
+    def tearDown(self):
+        os.environ.pop("KUMANDA_PUSH_RELAY", None)
+
+    def test_default_off_and_insecure(self):
+        os.environ.pop("KUMANDA_PUSH_RELAY", None)
+        self.assertEqual(apns.relay_url(), "https://push.kumanda.site")
+        os.environ["KUMANDA_PUSH_RELAY"] = "off"
+        self.assertIsNone(apns.relay_url())
+        os.environ["KUMANDA_PUSH_RELAY"] = "http://evil.example"
+        self.assertIsNone(apns.relay_url())
+        os.environ["KUMANDA_PUSH_RELAY"] = "http://localhost:8000/"
+        self.assertEqual(apns.relay_url(), "http://localhost:8000")
+
+
+class RelayServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.relays = []
+
+        def factory(base):
+            r = FakeRelay(base)
+            self.relays.append(r)
+            return r
+
+        self.svc = push.PushService(tempfile.mkdtemp(), host_fn=lambda: "PC", log=lambda *_: None,
+                                    relay=lambda: "https://relay.test", relay_factory=factory)
+        self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # senkron
+
+    def reg(self, **extra):
+        self.svc.devices.register(push.normalize_registration({"platform": "ios", "token": TOKEN, **extra}))
+
+    def test_configured_without_key(self):
+        self.assertTrue(self.svc.configured())
+        self.assertEqual(self.svc.desktop_status()["via"], "relay")
+
+    def test_notify_goes_through_relay(self):
+        self.reg()
+        self.assertEqual(self.svc.notify({"event": "pick_turn", "dedupe": "g1-5", "seconds": 27}), 1)
+        path, body = self.relays[0].calls[0]
+        self.assertEqual(path, "/v1/notify")
+        self.assertEqual((body["token"], body["event"], body["seconds"], body["host"]), (TOKEN, "pick_turn", 27, "PC"))
+
+    def test_dead_device_token_removed(self):
+        self.reg()
+        self.svc.sender._relay_t = FakeRelay("https://relay.test")
+        self.svc.sender._relay_t.replies = [(410, "Unregistered")]
+        self.svc.notify({"event": "ready_check", "dedupe": "x"})
+        self.assertEqual(len(self.svc.devices), 0)
+
+    def test_registration_validates_activity_tokens(self):
+        with self.assertRaises(push.RegistrationError):
+            push.normalize_registration({"platform": "ios", "token": TOKEN, "activityToken": "zz"})
+        r = push.normalize_registration({"platform": "ios", "token": TOKEN, "activityStartToken": START.upper()})
+        self.assertEqual((r["activityToken"], r["activityStartToken"]), ("", START))
+
+    def test_push_to_start_once_then_updates(self):
+        self.reg(activityStartToken=START)
+        st = {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}
+        self.assertEqual(self.svc.activity(("update", st)), 1)
+        self.assertEqual(self.svc.activity(("update", dict(st, phase="found"))), 0)  # başlatma bir kez
+        path, body = self.relays[0].calls[0]
+        self.assertEqual((path, body["event"], body["token"]), ("/v1/activity", "start", START))
+        # telefon güncelleme belirtecini bildirdi
+        self.reg(activityStartToken=START, activityToken=ACT)
+        self.svc.activity(("update", dict(st, phase="pick")))
+        self.assertEqual(self.relays[0].calls[-1][1]["token"], ACT)
+        self.svc.activity(("end", dict(st, phase="locked")))
+        self.assertEqual(self.relays[0].calls[-1][1]["event"], "end")
+        self.assertEqual(self.svc.devices.all()[0]["activityToken"], "")  # bitti: belirteç silindi
+
+    def test_dead_activity_token_keeps_device(self):
+        self.reg(activityToken=ACT)
+        self.svc.sender._relay_t = FakeRelay("https://relay.test")
+        self.svc.sender._relay_t.replies = [(410, "Unregistered")]
+        self.svc.activity(("update", {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}))
+        devs = self.svc.devices.all()
+        self.assertEqual((len(devs), devs[0]["activityToken"]), (1, ""))
+
+    def test_opt_out(self):
+        self.reg(activityToken=ACT, liveActivity=False)
+        self.assertEqual(self.svc.activity(("update", {"phase": "queue", "since": 1})), 0)
+
+
+class ActivityPayloadTest(unittest.TestCase):
+    def test_start_payload(self):
+        p = apns.build_activity_payload("start", {"phase": "queue"}, "PC", now=100)
+        self.assertEqual(p["aps"]["attributes-type"], "KumandaActivityAttributes")
+        self.assertEqual(p["aps"]["attributes"], {"host": "PC"})
+        h = apns.build_activity_headers("update", "com.x", "jwt", now=100)
+        self.assertEqual((h["apns-push-type"], h["apns-topic"], h["apns-priority"]),
+                         ("liveactivity", "com.x.push-type.liveactivity", "5"))
+
+
+if __name__ == "__main__":
+    unittest.main()
