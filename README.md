@@ -50,7 +50,7 @@ Prebuilt binaries: GitHub Releases (built by
 ### Automatic updates
 
 - The packaged app checks the latest [GitHub release](https://github.com/duhanayan/kumanda-server/releases)
-  a minute after it starts and then every 2 hours. A newer version is downloaded in the background and
+  30 seconds after it starts and then every 2 hours. A newer version is downloaded in the background and
   verified against the SHA-256 digest GitHub publishes for the release asset; anything without a digest
   or with a mismatch is discarded.
 - It installs on its own and Kumanda restarts (same flags; hidden again if it was in the tray), **except**

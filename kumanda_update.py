@@ -27,7 +27,7 @@ REPO = "duhanayan/kumanda-server"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 USER_AGENT = "Kumanda-Updater"  # generic; never personal data
 
-FIRST_CHECK_DELAY = 60          # s after start
+FIRST_CHECK_DELAY = 30          # s after start
 CHECK_INTERVAL = 2 * 3600       # s between checks
 GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
 MAX_DOWNLOAD = 300 * 1024 * 1024
