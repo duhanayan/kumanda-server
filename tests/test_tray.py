@@ -206,7 +206,8 @@ class ControllerTest(unittest.TestCase):
         notes = [x for x in b.calls if isinstance(x, tuple)]
         self.assertEqual(len(notes), 1)
         self.assertEqual(notes[0][1], "Kumanda")
-        self.assertIn("arka planda", notes[0][2])
+        expected = "Kumanda menü çubuğunda." if kt.sys.platform == "darwin" else "Kumanda sistem tepsisinde."
+        self.assertEqual(notes[0][2], expected)
         self.assertEqual([x for x in b.calls if isinstance(x, str)], ["hide", "show", "hide"])
 
     def test_notifier_failure_is_swallowed(self):

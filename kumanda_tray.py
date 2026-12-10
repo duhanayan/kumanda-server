@@ -39,19 +39,15 @@ TEXTS = {
         "open": "Kumanda'yı aç",
         "autostart": "Bilgisayar açılınca başlat",
         "quit": "Çıkış",
-        "hidden_win": "Kumanda arka planda çalışıyor — simgesi tepside. Tamamen kapatmak için "
-                      "simgeye sağ tıklayıp Çıkış'ı seçin.",
-        "hidden_mac": "Kumanda arka planda çalışıyor — simgesi menü çubuğunda. Tamamen kapatmak için "
-                      "simgeden Çıkış'ı seçin.",
+        "hidden_win": "Kumanda sistem tepsisinde.",
+        "hidden_mac": "Kumanda menü çubuğunda.",
     },
     "en": {
         "open": "Open Kumanda",
         "autostart": "Start when the computer starts",
         "quit": "Quit",
-        "hidden_win": "Kumanda is still running in the background — it's in the system tray. "
-                      "Right-click the icon and choose Quit to exit.",
-        "hidden_mac": "Kumanda is still running in the background — it's in the menu bar. "
-                      "Choose Quit from its icon to exit.",
+        "hidden_win": "Kumanda is in the system tray.",
+        "hidden_mac": "Kumanda is in the menu bar.",
     },
 }
 
