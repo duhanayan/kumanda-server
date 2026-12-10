@@ -37,21 +37,15 @@ MAC_AGENT_LABEL = "com.kumanda.server"
 TEXTS = {
     "tr": {
         "open": "Kumanda'yı aç",
-        "autostart": "Bilgisayar açılınca başlat",
         "quit": "Çıkış",
-        "hidden_win": "Kumanda arka planda çalışıyor — simgesi tepside. Tamamen kapatmak için "
-                      "simgeye sağ tıklayıp Çıkış'ı seçin.",
-        "hidden_mac": "Kumanda arka planda çalışıyor — simgesi menü çubuğunda. Tamamen kapatmak için "
-                      "simgeden Çıkış'ı seçin.",
+        "hidden_win": "Kumanda sistem tepsisinde.",
+        "hidden_mac": "Kumanda menü çubuğunda.",
     },
     "en": {
         "open": "Open Kumanda",
-        "autostart": "Start when the computer starts",
         "quit": "Quit",
-        "hidden_win": "Kumanda is still running in the background — it's in the system tray. "
-                      "Right-click the icon and choose Quit to exit.",
-        "hidden_mac": "Kumanda is still running in the background — it's in the menu bar. "
-                      "Choose Quit from its icon to exit.",
+        "hidden_win": "Kumanda is in the system tray.",
+        "hidden_mac": "Kumanda is in the menu bar.",
     },
 }
 
@@ -370,12 +364,10 @@ class HideNotifier:
 
 class TrayController:
     """Arayüzden bağımsız davranış. `backend` şunları sağlar:
-    show_window(), hide_window(), notify(title, text), quit_app(), refresh_menu()."""
+    show_window(), hide_window(), notify(title, text), quit_app()."""
 
-    def __init__(self, backend, settings, autostart, lang=None):
+    def __init__(self, backend, lang=None):
         self.backend = backend
-        self.settings = settings
-        self.autostart = autostart
         self.text = texts(lang)
         self.quitting = False
         self.visible = True
@@ -399,21 +391,3 @@ class TrayController:
     def quit(self):
         self.quitting = True
         self.backend.quit_app()
-
-    def autostart_available(self):
-        return self.autostart.available
-
-    def autostart_enabled(self):
-        return self.autostart.available and self.settings.autostart
-
-    def toggle_autostart(self):
-        if not self.autostart.available:
-            return False
-        want = not self.settings.autostart
-        if self.autostart.set(want):
-            self.settings.autostart = want
-        try:
-            self.backend.refresh_menu()
-        except Exception:  # noqa: BLE001
-            pass
-        return self.settings.autostart

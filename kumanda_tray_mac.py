@@ -63,10 +63,6 @@ class KumandaStatusTarget(AppKit.NSObject):
         if _controller is not None:
             _controller.show()
 
-    def toggleAutostart_(self, sender):
-        if _controller is not None:
-            _controller.toggle_autostart()
-
     def quit_(self, sender):
         if _controller is not None:
             _controller.quit()
@@ -90,7 +86,6 @@ class MacTray:
         self.controller = None
         self.item = None
         self.menu = None
-        self.auto_item = None
         self.target = None
 
     # --- TrayController arka ucu ---
@@ -124,12 +119,6 @@ class MacTray:
         except OSError:
             pass
 
-    def refresh_menu(self):
-        def refresh():
-            if self.auto_item is not None and self.controller is not None:
-                self.auto_item.setState_(1 if self.controller.autostart_enabled() else 0)
-        AppHelper.callAfter(refresh)
-
     def quit_app(self):
         AppHelper.callAfter(AppKit.NSApp.terminate_, None)
 
@@ -146,7 +135,7 @@ class MacTray:
         AppHelper.callAfter(self._build, hidden)
 
     def _build(self, hidden):
-        c, t = self.controller, self.controller.text
+        t = self.controller.text
         self.target = KumandaStatusTarget.alloc().init()
         menu = AppKit.NSMenu.alloc().init()
         menu.setAutoenablesItems_(False)
@@ -158,9 +147,6 @@ class MacTray:
             return mi
 
         add(t["open"], "open:")
-        self.auto_item = add(t["autostart"], "toggleAutostart:")
-        self.auto_item.setEnabled_(c.autostart_available())
-        self.auto_item.setState_(1 if c.autostart_enabled() else 0)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         add(t["quit"], "quit:")
         self.menu = menu
