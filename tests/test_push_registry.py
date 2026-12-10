@@ -96,6 +96,9 @@ class FakeSender:
         self.last_error = self.last_ok = None
         self.tokens = apns.TokenCache()
 
+    def relay(self):
+        return None
+
     def submit(self, note):
         self.notes.append(note)
         if note.done:
