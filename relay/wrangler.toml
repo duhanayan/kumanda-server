@@ -1,0 +1,12 @@
+# Cloudflare Worker for the Kumanda push relay. Deploy from this folder: `npx wrangler deploy`.
+# Secret (never committed): `npx wrangler secret put APNS_KEY_P8 < AuthKey_<KEYID>.p8`.
+name = "kumanda-push"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+routes = [{ pattern = "push.kumanda.site", custom_domain = true }]
+
+[vars]
+APNS_BUNDLE_ID = "com.duhanayan.kumanda"
+APNS_KEY_ID = "ALW99T548R"
+APNS_TEAM_ID = "Q6W9UH774Z"

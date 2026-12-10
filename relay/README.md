@@ -10,20 +10,22 @@ Apple Push Notification service, so the APNs key stays on the relay and never sh
 
 API: see "Push relay" in [`docs/API.md`](../docs/API.md).
 
-## Deploy on Deno Deploy (free tier)
+## Deploy on Cloudflare Workers (free plan)
+
+The relay runs as the `kumanda-push` Worker (`relay/worker.ts`, config in `relay/wrangler.toml`), served at
+`push.kumanda.site` as a Worker custom domain (Cloudflare creates the DNS record).
 
 1. Create an APNs key: Apple Developer → Certificates, IDs & Profiles → Keys → **+**, enable
-   *Apple Push Notifications service (APNs)*, download `AuthKey_<KEYID>.p8` (only downloadable once).
-2. Sign in at <https://dash.deno.com> with GitHub, **New Project** → link this repository, entry point
-   `relay/main.ts`, no build step.
-3. Project → Settings → Environment Variables:
-   - `APNS_KEY_P8`: the full contents of the .p8 file (including the BEGIN/END lines)
-   - `APNS_KEY_ID`: the 10-character Key ID
-   - `APNS_TEAM_ID`: `Q6W9UH774Z`
-   - `APNS_BUNDLE_ID`: `com.duhanayan.kumanda` (default)
-4. Settings → Domains → add `push.kumanda.site`, then in Cloudflare DNS add the record Deno shows
-   (a `CNAME` to the project's `*.deno.dev` host, **DNS only**, not proxied) and the TXT verification record.
-5. Check: `curl https://push.kumanda.site/` → `kumanda push relay`.
+   *Apple Push Notifications service (APNs)* for Sandbox & Production, download `AuthKey_<KEYID>.p8`
+   (only downloadable once). Put the Key ID in `wrangler.toml` (`APNS_KEY_ID`).
+2. From `relay/`:
+   ```bash
+   npx wrangler login
+   npx wrangler deploy
+   npx wrangler secret put APNS_KEY_P8 < AuthKey_<KEYID>.p8
+   ```
+3. Check: `curl https://push.kumanda.site/` → `kumanda push relay`. A POST with a fake token should come back
+   with `{"status":400,"reason":"BadDeviceToken"}`, which proves the APNs key is accepted.
 
 The desktop app uses `https://push.kumanda.site` by default; set `KUMANDA_PUSH_RELAY` to point elsewhere or
 `off` to disable it.

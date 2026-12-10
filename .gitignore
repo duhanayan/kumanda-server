@@ -22,3 +22,4 @@ dist/
 crash.log
 desktop.json
 desktop-instance.json
+relay/.wrangler/
