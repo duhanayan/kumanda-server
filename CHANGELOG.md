@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.6.4 — 2026-12-11
+
+- The Windows updater waits for Kumanda to exit without opening a command window.
+- The desktop app first checks for updates 30 seconds after startup, then every two hours.
+- Shorten the Windows tray and macOS menu bar notifications and remove the autostart toggle from both menus. Existing startup preferences still apply.
+
 ## 1.6.3 — 2026-12-11
 
 - **Pairing QR as a link:** the QR code now holds `https://kumanda.site/pair#...`; phones with the app open it directly, phones without it land on the store. Needs phone app 1.6.0 or newer.
