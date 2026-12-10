@@ -1,7 +1,7 @@
 """Kumanda — Windows tepsi simgesi (pystray + Pillow).
 
 Pencerenin X'i ve küçültme düğmesi pencereyi gizler; simgeye sol tık pencereyi geri getirir,
-sağ tık menüsü: Kumanda'yı aç / Bilgisayar açılınca başlat / Çıkış.
+sağ tık menüsü: Kumanda'yı aç / Çıkış.
 pystray'in win32 arka ucu kendi ileti döngüsünü çalıştığı iş parçacığında kurar; pywebview ana
 iş parçacığında kalır.
 """
@@ -64,10 +64,6 @@ class WinTray:
         if self.icon is not None:
             self.icon.notify(text, title)
 
-    def refresh_menu(self):
-        if self.icon is not None:
-            self.icon.update_menu()
-
     def quit_app(self):
         if self.icon is not None:
             try:
@@ -93,9 +89,6 @@ class WinTray:
 
         menu = pystray.Menu(
             pystray.MenuItem(t["open"], lambda icon, item: c.show(), default=True),
-            pystray.MenuItem(t["autostart"], lambda icon, item: c.toggle_autostart(),
-                             checked=lambda item: c.autostart_enabled(),
-                             enabled=lambda item: c.autostart_available()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t["quit"], lambda icon, item: c.quit()),
         )

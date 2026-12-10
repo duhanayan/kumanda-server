@@ -39,10 +39,10 @@ Prebuilt binaries: GitHub Releases (built by
 - Closing the window (and minimizing it on Windows) doesn't quit Kumanda: the server keeps running and
   its icon stays in the tray on Windows and in the menu bar on macOS (a notification says so the first time).
   Clicking the icon brings the window back; on macOS, clicking the Dock icon does too.
-- The icon's menu (right-click on Windows, right-click / ⌃-click on macOS): **Open Kumanda**,
-  **Start when the computer starts**, **Quit**. To close it completely, use **Quit** (⌘Q also works on macOS).
+- The icon's menu (right-click on Windows, right-click / ⌃-click on macOS): **Open Kumanda** and
+  **Quit**. To close it completely, use **Quit** (⌘Q also works on macOS).
 - Kumanda doesn't open twice; trying to open it again brings the running window to the front.
-- **Start when the computer starts** is on from the first launch; Kumanda starts without a window
+- Automatic startup is enabled by default. Kumanda starts without a window
   (`--background`) when you log in. On Windows it uses a "Kumanda" value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS `~/Library/LaunchAgents/com.kumanda.server.plist`.
   The choice is saved in `desktop.json` in the data folder. This option is disabled when running from source.

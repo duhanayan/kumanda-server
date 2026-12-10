@@ -187,19 +187,14 @@ class FakeBackend:
     def quit_app(self):
         self.calls.append("quit")
 
-    def refresh_menu(self):
-        self.calls.append("refresh")
-
 
 class ControllerTest(unittest.TestCase):
-    def make(self, frozen=True):
-        b = FakeBackend()
-        s = kt.DesktopSettings(tmpdir(self))
-        a = kt.Autostart(platform="win32", frozen=frozen, exe="C:\\k.exe", registry=FakeRegistry())
-        return b, kt.TrayController(b, s, a, lang="tr"), a
+    def make(self):
+        backend = FakeBackend()
+        return backend, kt.TrayController(backend, lang="tr")
 
     def test_notify_only_on_first_hide(self):
-        b, c, _ = self.make()
+        b, c = self.make()
         c.hide()
         c.show()
         c.hide()
@@ -216,28 +211,11 @@ class ControllerTest(unittest.TestCase):
         self.assertFalse(n.on_hide())
 
     def test_quit_and_no_hide_after_quit(self):
-        b, c, _ = self.make()
+        b, c = self.make()
         c.quit()
         c.hide()
         self.assertEqual(b.calls, ["quit"])
         self.assertTrue(c.quitting)
-
-    def test_toggle_autostart(self):
-        b, c, a = self.make()
-        self.assertTrue(c.autostart_enabled())
-        self.assertFalse(c.toggle_autostart())
-        self.assertFalse(c.settings.autostart)
-        self.assertFalse(a.is_enabled())
-        self.assertTrue(c.toggle_autostart())
-        self.assertTrue(a.is_enabled())
-        self.assertIn("refresh", b.calls)
-
-    def test_toggle_unavailable_is_noop(self):
-        b, c, _ = self.make(frozen=False)
-        self.assertFalse(c.autostart_available())
-        self.assertFalse(c.autostart_enabled())
-        self.assertFalse(c.toggle_autostart())
-        self.assertTrue(c.settings.autostart, "seçim değişmez")
 
 
 class DesktopMainTest(unittest.TestCase):

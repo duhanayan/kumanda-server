@@ -377,7 +377,7 @@ def setup_tray(window, data_dir, background):
         if backend is None:
             on_show = window.show
         else:
-            controller = kumanda_tray.TrayController(backend, settings, autostart)
+            controller = kumanda_tray.TrayController(backend)
             controller.visible = not background
             if sys.platform == "darwin":
                 backend.install(controller, hidden=background)
