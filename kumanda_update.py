@@ -27,7 +27,7 @@ REPO = "duhanayan/kumanda-server"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 USER_AGENT = "Kumanda-Updater"  # generic; never personal data
 
-FIRST_CHECK_DELAY = 60          # s after start
+FIRST_CHECK_DELAY = 30          # s after start
 CHECK_INTERVAL = 2 * 3600       # s between checks
 GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
 MAX_DOWNLOAD = 300 * 1024 * 1024
@@ -157,11 +157,18 @@ def win_script(pid, target, staged, args=()):
     The environment (e.g. KUMANDA_DATA_DIR) is inherited from Kumanda."""
     exe = ntpath.join(target, "Kumanda.exe")
     args_part = "".join(" " + win_quote(a) for a in args)
+    # A missing PID means Kumanda exited before the helper could open it.
+    wait = (
+        f"try {{ $process = [System.Diagnostics.Process]::GetProcessById({int(pid)}) }} "
+        "catch [System.ArgumentException] { exit 0 } catch { exit 1 }; "
+        "try { if ($process.WaitForExit(60000)) { exit 0 }; exit 1 } catch { exit 1 }"
+    )
     return "\r\n".join([
         "@echo off",
-        ":wait",
-        f'tasklist /FI "PID eq {int(pid)}" 2>NUL | find "{int(pid)}" >NUL && (timeout /t 1 /nobreak >NUL & goto wait)',
+        f'"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -Command "{wait}"',
+        "if errorlevel 1 exit /b 1",
         f'robocopy "{staged}" "{target}" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL',
+        "if errorlevel 8 exit /b 1",
         f'start "" "{exe}"{args_part}',
         'del "%~f0"',
         "",
@@ -332,8 +339,9 @@ class Updater:
             script = os.path.join(self.dir, "apply.cmd")
             with open(script, "w", encoding="utf-8", newline="") as f:
                 f.write(win_script(os.getpid(), target, self.staged, args))
-            flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_PROCESS_GROUP | NO_WINDOW
-            subprocess.Popen(["cmd.exe", "/c", script], creationflags=flags, close_fds=True,
+            # DETACHED_PROCESS overrides CREATE_NO_WINDOW when both are set.
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+            subprocess.Popen(["cmd.exe", "/d", "/c", script], creationflags=flags, close_fds=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.log(f"  güncelleme: {self.version} kuruluyor, Kumanda yeniden başlayacak")
         if self.quit_app is not None:

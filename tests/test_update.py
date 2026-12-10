@@ -95,7 +95,9 @@ class ScriptTest(unittest.TestCase):
 
     def test_windows_script_waits_copies_and_restarts(self):
         s = ku.win_script(456, r"C:\Kumanda", r"C:\Data\update\1.4.1\Kumanda", ["--background"])
-        self.assertIn('"PID eq 456"', s)
+        self.assertIn("GetProcessById(456)", s)
+        self.assertIn("WaitForExit(60000)", s)
+        self.assertNotIn("tasklist", s)
         self.assertIn(r'robocopy "C:\Data\update\1.4.1\Kumanda" "C:\Kumanda" /E', s)
         self.assertIn(r'start "" "C:\Kumanda\Kumanda.exe" --background', s)
         self.assertNotIn("/MIR", s)  # never delete files in the install folder
