@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import kumanda_apns as apns
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
+import kumanda_launcher as launcher_mod
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -3138,6 +3139,25 @@ def push_presence(body):
     return 200, {"ok": True}
 
 
+def _client_running():
+    """League istemcisi (LCU) şu an açık mı? Başarısız arama önbelleği atlanır."""
+    lcu._discover_retry_at = 0
+    return lcu.discover() is not None
+
+
+LAUNCHER = launcher_mod.Launcher(_client_running)
+
+
+def client_launch():
+    """Telefon: istemci kapalıysa Riot Client üzerinden League'i başlatır."""
+    try:
+        status = LAUNCHER.launch()
+    except OSError as e:
+        print(f"  League istemcisi başlatılamadı: {e}")
+        return 500, err("CLIENT_LAUNCH_FAILED", "League istemcisi başlatılamadı")
+    return 200, {"ok": status != launcher_mod.NOT_FOUND, "status": status}
+
+
 def push_unregister(body):
     token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
     if not token:
@@ -3591,12 +3611,15 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
-        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence"):
+        if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
+                          "/api/client/launch"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
-        if u.path == "/api/action" and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch") and not self._phone_ok():
             return
+        if u.path == "/api/client/launch":
+            return self._send(*client_launch())
         if u.path.startswith("/api/push/"):
             try:
                 body = self._json_body()
