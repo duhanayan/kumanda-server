@@ -2619,6 +2619,8 @@ def build_state():
                 "isLeader": True if lm.get("isLeader") is None else bool(lm.get("isLeader")),
                 # Bu sunucu üye komutlarını (member_kick / member_promote / member_invite) biliyor
                 "memberActions": True,
+                # Özel oyunda diğer takıma geçme komutunu (custom_switch_team) biliyor
+                "switchTeam": True,
                 "maxSize": gc.get("maxLobbySize") or 5,
                 "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
                 # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
@@ -2889,6 +2891,29 @@ def change_pick_type(pick):
     return 200, {"botsMissing": missing}
 
 
+def custom_switch_team():
+    """Özel oyunda kendini diğer takıma geçirir (istemci tek yönlü değiştirme yapar: 100 ↔ 200)."""
+    lb = lcu.get("/lol-lobby/v2/lobby")
+    if not lb:
+        return 409, err("NOT_IN_LOBBY", "Lobide değilsin")
+    gc = lb.get("gameConfig") or {}
+    if not gc.get("isCustom"):
+        return 409, err("NOT_CUSTOM_LOBBY", "Özel oyun lobisinde değilsin")
+    lm = lb.get("localMember") or {}
+    teams = {t: [m for m in gc.get(f"customTeam{t}") or [] if isinstance(m, dict)] for t in (100, 200)}
+
+    def is_me(m):
+        return (lm.get("puuid") and m.get("puuid") == lm.get("puuid")) or \
+            (lm.get("summonerId") and m.get("summonerId") == lm.get("summonerId"))
+
+    mine = next((t for t, ms in teams.items() if any(is_me(m) for m in ms)), None)
+    if mine is not None:
+        other = 200 if mine == 100 else 100
+        if len(teams[other]) >= (gc.get("maxTeamSize") or 5):
+            return 409, err("TEAM_FULL", "Diğer takım dolu", team=other)
+    return lcu.request("POST", "/lol-lobby/v1/lobby/custom/switch-teams")
+
+
 MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
 
 
@@ -3013,6 +3038,8 @@ def do_action(a):
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
             return 400, err("INVALID_SWAP", "Geçersiz değişim isteği")
         return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
+    if t == "custom_switch_team":
+        return custom_switch_team()
     if t in ("member_kick", "member_promote", "member_invite"):
         return lobby_member_action(a)
     if t == "play_again":
