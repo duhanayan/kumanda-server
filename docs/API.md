@@ -240,7 +240,7 @@ batch request for recent players.
 
 ```jsonc
 {
-  "connected": true,                 // if false, only webVersion, serverName and serverVersion are present
+  "connected": true,                 // if false, only webVersion, serverName, serverVersion and launch (see Launching) are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
@@ -395,7 +395,20 @@ Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIO
 
 Requires `X-Key` and follows the [one phone](#one-phone) rule like `/api/action`. Body: `{}` (ignored).
 When the League client isn't running, the server starts it through the Riot Client and returns right away;
-the phone then waits for `/api/state` to stop returning `503 CLIENT_NOT_FOUND` (the client can take a minute).
+the phone then waits for `/api/state` to report `connected: true` (the client can take a minute).
+
+Until then, `/api/state` with `connected: false` carries the launch stage for up to 10 minutes after the launch:
+
+```jsonc
+{"connected": false, "launch": {"stage": "riot_client"}}  // the Riot Client is starting
+{"connected": false, "launch": {"stage": "sign_in"}}      // the Riot Client is open, waiting for sign-in
+{"connected": false, "launch": {"stage": "league"}}       // League is starting (or updating)
+```
+
+If the Riot Client is already open, the server asks it to start League through its local API (port and password
+from its lockfile, `POST /product-launcher/v1/products/league_of_legends/patchlines/live`); a new Riot Client
+process would only bring its window forward. Otherwise it starts the Riot Client as below and, once the Riot
+Client is up and signed in (`GET /rso-auth/v1/authorization` → `200`), asks it to start League, for up to 5 minutes.
 
 ```jsonc
 {"ok": true,  "status": "launching"}        // started now, or already started in the last 90 s (not started again)

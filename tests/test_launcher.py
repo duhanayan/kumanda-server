@@ -1,5 +1,6 @@
 """League istemcisini telefondan başlatma: yol bulma, durum ve uç (süreç başlatma taklit)."""
 
+import base64
 import json
 import os
 import sys
@@ -68,6 +69,58 @@ class FindTest(unittest.TestCase):
         with mock.patch.object(launcher, "MAC_INSTALLS_JSON", path):
             self.assertEqual(launcher.find_riot_client("darwin", exists=lambda p: True), custom)
 
+    def test_read_lockfile(self):
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".lock") as f:
+            f.write("Riot Client:1115:49196:s3cret:https")
+        self.addCleanup(os.remove, f.name)
+        self.assertEqual(launcher.read_lockfile(f.name), (49196, "s3cret"))
+        self.assertIsNone(launcher.read_lockfile("/nonexistent/lockfile"))
+        self.assertIsNone(launcher.read_lockfile(None))
+
+    def test_api_launch_request(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("Riot Client:1:5000:pw:https")
+        self.addCleanup(os.remove, f.name)
+        seen = []
+
+        class Res:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(req):
+            seen.append(req)
+            return Res()
+
+        self.assertTrue(launcher.riot_api_launch(lockfile=f.name, opener=opener))
+        req = seen[0]
+        self.assertEqual((req.method, req.full_url),
+                         ("POST", "https://127.0.0.1:5000/product-launcher/v1/products/league_of_legends/patchlines/live"))
+        self.assertEqual(req.get_header("Authorization"), "Basic " + base64.b64encode(b"riot:pw").decode())
+
+        def refused(_):
+            raise urllib.error.URLError("refused")
+        self.assertFalse(launcher.riot_api_launch(lockfile=f.name, opener=refused))
+        self.assertFalse(launcher.riot_api_launch(lockfile="/nonexistent"))
+
+        def not_found(_):
+            raise urllib.error.HTTPError("u", 404, "nf", {}, None)
+        self.assertTrue(launcher.riot_signed_in(lockfile=f.name, opener=opener))
+        self.assertEqual(seen[-1].method, "GET")
+        self.assertTrue(seen[-1].full_url.endswith("/rso-auth/v1/authorization"))
+        self.assertFalse(launcher.riot_signed_in(lockfile=f.name, opener=not_found))
+        self.assertIsNone(launcher.riot_signed_in(lockfile=f.name, opener=refused))
+
+    def test_lockfile_paths(self):
+        self.assertTrue(launcher.riot_lockfile("darwin").endswith("Riot Client/Config/lockfile"))
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}):
+            self.assertIn("Riot Client", launcher.riot_lockfile("win32"))
+        self.assertIsNone(launcher.riot_lockfile("linux"))
+
     def test_unsupported_platform(self):
         self.assertEqual(launcher.candidates("linux"), [])
         self.assertIsNone(launcher.find_riot_client("linux", exists=lambda p: True))
@@ -98,8 +151,19 @@ class LauncherTest(unittest.TestCase):
         self.running = running
         self.now = 1000.0
         self.spawned = []
+        self.api_ok = False
+        self.api_calls = 0
+        self.followups = []
+        self.signed = None  # None: Riot Client kapalı
+
+        def api():
+            self.api_calls += 1
+            return self.api_ok
+
         return launcher.Launcher(lambda: self.running, find=lambda: exe, spawn=self.spawned.append,
-                                 clock=lambda: self.now, log=lambda *_: None)
+                                 clock=lambda: self.now, log=lambda *_: None, api_launch=api,
+                                 signed_in=lambda: self.signed, background=self.followups.append,
+                                 sleep=lambda _: None)
 
     def test_already_running(self):
         lch = self.make(running=True)
@@ -125,6 +189,66 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(lch.launch(), "launching")
         self.assertEqual(len(self.spawned), 2)
 
+    def test_open_riot_client_launches_league_through_api(self):
+        lch = self.make()
+        self.api_ok = True
+        self.signed = True
+        self.assertEqual(lch.launch(), "launching")
+        self.assertEqual(self.spawned, [], "Riot Client açıkken yeni süreç açılmaz")
+        self.assertEqual(self.followups, [])
+        self.assertEqual(lch.stage(), "league")
+        self.now += 10
+        self.assertEqual(lch.launch(), "launching")
+        self.assertEqual(self.api_calls, 1, "bekleme süresinde ikinci kez istenmez")
+
+    def test_follow_up_uses_api_once_riot_client_is_up(self):
+        lch = self.make()
+        self.assertEqual(lch.launch(), "launching")
+        self.assertEqual((self.spawned, len(self.followups)), ([RC], 1))
+        self.assertEqual(lch.stage(), "riot_client")
+        # Riot Client açılıyor (None), oturum bekleniyor (False), oturum açıldı (True) → API ile League.
+        answers = iter([None, False, True])
+        lch.signed_in = lambda: next(answers)
+        self.api_ok = True
+        self.followups[0]()
+        self.assertRaises(StopIteration, next, answers)
+        self.assertEqual(self.api_calls, 1, "oturum açılmadan League istenmez")
+        self.assertEqual(lch.stage(), "league")
+
+    def test_follow_up_stops_when_league_runs(self):
+        lch = self.make()
+        lch.launch()
+        self.running = True
+        calls = []
+        lch.api_launch = lambda: calls.append(1) or False
+        self.followups[0]()
+        self.assertEqual(calls, [])
+
+    def test_signed_out_riot_client_waits_for_sign_in(self):
+        lch = self.make()
+        self.signed = False
+        self.assertEqual(lch.launch(), "launching")
+        self.assertEqual((self.spawned, self.api_calls, len(self.followups)), ([], 0, 1))
+        self.assertEqual(lch.stage(), "sign_in")
+        self.signed = True
+        self.now += launcher.STAGE_CACHE
+        self.assertEqual(lch.stage(), "league")
+
+    def test_stage_is_cached_expires_and_resets(self):
+        lch = self.make()
+        self.assertIsNone(lch.stage(), "başlatma yoksa aşama yok")
+        lch.launch()
+        self.signed = False
+        self.now += 1
+        self.assertEqual(lch.stage(), "riot_client", "önbellek süresi dolmadan yeniden sorulmaz")
+        self.now += launcher.STAGE_CACHE
+        self.assertEqual(lch.stage(), "sign_in")
+        lch.reset_stage()
+        self.assertIsNone(lch.stage())
+        lch._stage_at = self.now
+        self.now += launcher.STAGE_WINDOW + 1
+        self.assertIsNone(lch.stage(), "çok eski başlatma bildirilmez")
+
     def test_not_found(self):
         lch = self.make(exe=None)
         self.assertEqual(lch.launch(), "not_found")
@@ -133,7 +257,8 @@ class LauncherTest(unittest.TestCase):
     def test_spawn_error_propagates_and_allows_retry(self):
         def boom(_):
             raise OSError("denied")
-        lch = launcher.Launcher(lambda: False, find=lambda: RC, spawn=boom, log=lambda *_: None)
+        lch = launcher.Launcher(lambda: False, find=lambda: RC, spawn=boom, log=lambda *_: None,
+                                api_launch=lambda: False, signed_in=lambda: None, background=lambda _: None)
         with self.assertRaises(OSError):
             lch.launch()
         self.assertIsNone(lch._launched_at)
@@ -160,8 +285,11 @@ class EndpointTest(unittest.TestCase):
         self.running = False
         self.exe = RC
         self.spawned = []
+        # Gerçek Riot Client'a (bu bilgisayarda açıksa) istek gitmesin.
         server.LAUNCHER = launcher.Launcher(lambda: self.running, find=lambda: self.exe,
-                                            spawn=self.spawned.append, log=lambda *_: None)
+                                            spawn=self.spawned.append, log=lambda *_: None,
+                                            api_launch=lambda: False, signed_in=lambda: None,
+                                            background=lambda _: None)
 
     def tearDown(self):
         server.LAUNCHER = self.old
@@ -211,3 +339,37 @@ class EndpointTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StateLaunchStageTest(unittest.TestCase):
+    """`/api/state`: istemci bağlı değilken telefondan başlatmanın aşaması bildirilir."""
+
+    def setUp(self):
+        self.old = server.LAUNCHER
+        server.LAUNCHER = launcher.Launcher(lambda: False, find=lambda: RC, spawn=lambda _: None,
+                                            log=lambda *_: None, api_launch=lambda: False,
+                                            signed_in=lambda: False, background=lambda _: None)
+        self.addCleanup(setattr, server, "LAUNCHER", self.old)
+
+    def test_offline_state_carries_stage(self):
+        with mock.patch.object(server.lcu, "get", side_effect=server.LCUOffline()):
+            self.assertNotIn("launch", server.build_state())
+            server.LAUNCHER.launch()
+            self.assertEqual(server.build_state()["launch"], {"stage": "sign_in"})
+
+    def test_connected_state_clears_stage(self):
+        server.LAUNCHER.launch()
+        # İlk çağrı (gameflow aşaması) yanıt verir: istemci bağlı. Sonraki çağrılar burada önemsiz.
+        calls = iter(["None"])
+
+        def get(*_a, **_k):
+            try:
+                return next(calls)
+            except StopIteration:
+                raise RuntimeError("rest of the state is not needed") from None
+        with mock.patch.object(server.lcu, "get", side_effect=get):
+            try:
+                server.build_state()
+            except RuntimeError:
+                pass
+        self.assertIsNone(server.LAUNCHER.stage())
