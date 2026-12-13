@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Launch League on macOS, launch progress:** when the Riot Client is already open (it starts at login on macOS), League is started through the Riot Client's local API; before, only the Riot Client window came up. If the Riot Client needs to start or sign in first, League starts once it is signed in. While the client isn't connected, `/api/state` reports `launch.stage` (`riot_client` / `sign_in` / `league`) so the app can show progress.
+
 - **Pairing without a code:** tapping a computer in the app pairs at once when no other phone is connected. If a phone is already connected, the computer asks "Allow / Deny" (allowing disconnects the old phone). The 4-digit comparison code is gone.
 - **Switch team in custom games:** `custom_switch_team` moves you to the other team (`409 TEAM_FULL` when it is full, `409 NOT_CUSTOM_LOBBY` outside custom lobbies). `lobby.switchTeam` tells the app the server supports it.
 - **Lobby member actions:** the lobby leader can kick a player (`member_kick`), make them the owner (`member_promote`) and allow or stop their invites (`member_invite`). Others get `403 NOT_LEADER`. `lobby.memberActions` tells the app the server supports them; members include `canInvite`.

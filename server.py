@@ -2571,8 +2571,14 @@ def build_state():
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
     except LCUOffline:
-        return {"connected": False, "webVersion": web_version()}
+        st = {"connected": False, "webVersion": web_version()}
+        # Telefondan League başlatıldıysa: Riot Client açılıyor / oturum bekleniyor / League açılıyor.
+        stage = LAUNCHER.stage()
+        if stage:
+            st["launch"] = {"stage": stage}
+        return st
 
+    LAUNCHER.reset_stage()
     st = {"connected": True, "phase": phase or "None", "webVersion": web_version(),
           "locale": client_locale(),
           "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None,
