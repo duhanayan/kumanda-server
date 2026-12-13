@@ -120,3 +120,37 @@ class ActivityPayloadTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RelayTlsTest(unittest.TestCase):
+    """Paketlenmiş uygulamada sistem sertifikaları görünmeyebilir: röle bağlantısı certifi paketini kullanır."""
+
+    def test_relay_uses_certifi_bundle_when_available(self):
+        import ssl
+        from unittest import mock
+
+        import kumanda_apns as apns
+        seen = {}
+        real = ssl.create_default_context
+
+        def fake_ctx(cafile=None, **_):
+            seen["cafile"] = cafile
+            return real()
+        with mock.patch.object(apns.ssl, "create_default_context", side_effect=fake_ctx):
+            apns.RelayTransport("https://relay.test")
+        try:
+            import certifi
+            self.assertEqual(seen["cafile"], certifi.where())
+        except ImportError:
+            self.assertIsNone(seen["cafile"])
+
+    def test_context_is_passed_to_urlopen(self):
+        from unittest import mock
+
+        import kumanda_apns as apns
+        ctx = object()
+        t = apns.RelayTransport("https://relay.test", context=ctx)
+        with mock.patch.object(apns.urllib.request, "urlopen", side_effect=apns.urllib.error.URLError("x")) as uo:
+            with self.assertRaises(OSError):
+                t.post("/v1/notify", {})
+        self.assertIs(uo.call_args.kwargs["context"], ctx)
