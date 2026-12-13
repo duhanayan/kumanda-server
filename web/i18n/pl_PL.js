@@ -561,7 +561,6 @@ I18N.register("pl_PL", {
   "desktop.newKeyDone": "Wygenerowano nowy kod. Zeskanuj ponownie kod QR na telefonach.",
   "desktop.pairReq.title": "Prośba o połączenie",
   "desktop.pairReq.text": "{device} chce połączyć się z tym komputerem.",
-  "desktop.pairReq.check": "Zezwól tylko, jeśli ten kod jest taki sam jak na telefonie.",
   "desktop.pairReq.replaces": "Jeśli pozwolisz, {device} zostanie rozłączony.",
   "desktop.pairReq.allow": "Zezwól",
   "desktop.pairReq.deny": "Odrzuć",

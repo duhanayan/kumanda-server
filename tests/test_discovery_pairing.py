@@ -30,7 +30,7 @@ class PairRequestsTest(unittest.TestCase):
 
     def test_key_only_after_approval_and_only_once(self):
         rid, code = self.reqs.create("Duhan'ın iPhone'u", "192.168.1.5")
-        self.assertRegex(code, r"^\d{4}$")
+        self.assertEqual(code, "", "karşılaştırma kodu yok")
         self.assertEqual(self.reqs.status(rid, "192.168.1.5", lambda: "KEY"), {"status": "pending"})
         self.assertEqual(self.reqs.pending()[0]["device"], "Duhan'ın iPhone'u")
         self.assertTrue(self.reqs.decide(rid, True))
@@ -134,9 +134,25 @@ class EndpointsTest(unittest.TestCase):
                 self.assertEqual(r.read(), b"JPEG")
         server._cache["icons"].clear()
 
-    def test_full_flow_needs_desktop_approval(self):
+    def test_no_connected_phone_pairs_at_once(self):
+        server.disconnect_phone()
+        server._kicked.clear()
+        status, body = self.call("POST", "/api/pair-request", {"device": "Test iPhone"})
+        self.assertEqual((status, body["approved"], body["code"]), (201, True, ""))
+        self.assertEqual(self.call("GET", "/api/desktop/info", headers={"X-Kumanda-Desktop": "1"})[1]["pairRequests"], [])
+        self.assertEqual(self.call("GET", f"/api/pair-request?id={body['id']}")[1],
+                         {"status": "approved", "key": server.ACCESS_KEY})
+
+    def test_connected_phone_needs_desktop_approval(self):
+        from unittest import mock
+
+        server.disconnect_phone()
+        server._kicked.clear()
+        with mock.patch.object(server, "lan_hosts", return_value=[]):
+            self.assertIsNone(server.claim_phone("192.168.1.50", "Eski telefon"))
         status, body = self.call("POST", "/api/pair-request", {"device": "Test iPhone"})
         self.assertEqual(status, 201)
+        self.assertNotIn("approved", body)
         rid = body["id"]
         self.assertEqual(self.call("GET", f"/api/pair-request?id={rid}")[1], {"status": "pending"})
         # Masaüstü başlığı olmadan karar verilemez
@@ -148,6 +164,8 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(info["pairRequests"], [])
         self.assertEqual(self.call("GET", f"/api/pair-request?id={rid}")[1],
                          {"status": "approved", "key": server.ACCESS_KEY})
+        server.disconnect_phone()
+        server._kicked.clear()
 
 
 if __name__ == "__main__":

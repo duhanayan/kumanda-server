@@ -561,7 +561,6 @@ I18N.register("zh_CN", {
   "desktop.newKeyDone": "已生成新访问码。请在手机上重新扫描二维码。",
   "desktop.pairReq.title": "连接请求",
   "desktop.pairReq.text": "{device} 想要连接到这台电脑。",
-  "desktop.pairReq.check": "仅当此代码与手机上的一致时才允许。",
   "desktop.pairReq.replaces": "如果允许，{device} 将被断开。",
   "desktop.pairReq.allow": "允许",
   "desktop.pairReq.deny": "拒绝",

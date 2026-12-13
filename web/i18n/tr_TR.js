@@ -562,7 +562,6 @@ I18N.register("tr_TR", {
   "desktop.newKeyDone": "Yeni kod oluşturuldu. Telefonlarla QR kodu yeniden tarayın.",
   "desktop.pairReq.title": "Bağlanma isteği",
   "desktop.pairReq.text": "{device} bu bilgisayara bağlanmak istiyor.",
-  "desktop.pairReq.check": "Bu kod telefonundakiyle aynıysa izin ver.",
   "desktop.pairReq.replaces": "İzin verirsen şu an bağlı olan cihazın bağlantısı kesilir: {device}",
   "desktop.pairReq.allow": "İzin ver",
   "desktop.pairReq.deny": "Reddet",

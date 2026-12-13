@@ -40,10 +40,11 @@ class PairRequests:
         return "".join(ch for ch in text if ch.isprintable()) or "Telefon"
 
     def create(self, device, ip, takeover=False):
-        """Yeni istek: (id, kod) veya sınır doluysa None. Aynı IP'nin eski bekleyen isteği silinir.
+        """Yeni istek: (id, "") veya sınır doluysa None. Aynı IP'nin eski bekleyen isteği silinir.
 
-        [takeover]: istek zaten erişim kodunu bilen (eşleşmiş) bir telefondan; yalnız bağlı telefonun yerini
-        almak için izin ister. Yeni yetki verilmediği için karşılaştırma kodu gerekmez (kod "" döner).
+        Karşılaştırma kodu artık yok: bağlı telefon yoksa sunucu isteği hemen onaylar, varsa bilgisayarda
+        yalnız izin sorulur. İkinci öğe eski uygulamalarla uyum için boş dize olarak kalır.
+        [takeover]: istek zaten erişim kodunu bilen (eşleşmiş) bir telefondan.
         """
         with self._lock:
             self._prune()
@@ -52,7 +53,7 @@ class PairRequests:
             if sum(1 for r in self._items.values() if r["status"] == "pending") >= MAX_PENDING:
                 return None
             rid = secrets.token_urlsafe(16)
-            code = "" if takeover else f"{secrets.randbelow(10000):04d}"
+            code = ""
             self._items[rid] = {"id": rid, "code": code, "device": self.clean_name(device), "ip": ip,
                                 "takeover": bool(takeover), "status": "pending", "created": self._clock()}
             return rid, code

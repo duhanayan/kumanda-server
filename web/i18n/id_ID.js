@@ -561,7 +561,6 @@ I18N.register("id_ID", {
   "desktop.newKeyDone": "Kode baru dibuat. Pindai ulang kode QR di ponsel.",
   "desktop.pairReq.title": "Permintaan koneksi",
   "desktop.pairReq.text": "{device} ingin terhubung ke komputer ini.",
-  "desktop.pairReq.check": "Izinkan hanya jika kode ini sama dengan yang ada di ponselmu.",
   "desktop.pairReq.replaces": "Jika kamu izinkan, {device} akan diputuskan.",
   "desktop.pairReq.allow": "Izinkan",
   "desktop.pairReq.deny": "Tolak",

@@ -561,7 +561,6 @@ I18N.register("th_TH", {
   "desktop.newKeyDone": "สร้างรหัสใหม่แล้ว สแกน QR โค้ดบนโทรศัพท์อีกครั้ง",
   "desktop.pairReq.title": "คำขอเชื่อมต่อ",
   "desktop.pairReq.text": "{device} ต้องการเชื่อมต่อกับคอมพิวเตอร์เครื่องนี้",
-  "desktop.pairReq.check": "อนุญาตเฉพาะเมื่อรหัสนี้ตรงกับรหัสบนโทรศัพท์ของคุณ",
   "desktop.pairReq.replaces": "หากอนุญาต {device} จะถูกตัดการเชื่อมต่อ",
   "desktop.pairReq.allow": "อนุญาต",
   "desktop.pairReq.deny": "ปฏิเสธ",

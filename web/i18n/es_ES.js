@@ -561,7 +561,6 @@ I18N.register("es_ES", {
   "desktop.newKeyDone": "Código nuevo generado. Vuelve a escanear el código QR en tus móviles.",
   "desktop.pairReq.title": "Solicitud de conexión",
   "desktop.pairReq.text": "{device} quiere conectarse a este ordenador.",
-  "desktop.pairReq.check": "Permítelo solo si este código coincide con el de tu móvil.",
   "desktop.pairReq.replaces": "Si lo permites, {device} se desconectará.",
   "desktop.pairReq.allow": "Permitir",
   "desktop.pairReq.deny": "Rechazar",

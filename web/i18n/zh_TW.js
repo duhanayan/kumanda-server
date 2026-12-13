@@ -561,7 +561,6 @@ I18N.register("zh_TW", {
   "desktop.newKeyDone": "已產生新存取碼。請在手機上重新掃描 QR 碼。",
   "desktop.pairReq.title": "連線要求",
   "desktop.pairReq.text": "{device} 想要連線到這台電腦。",
-  "desktop.pairReq.check": "僅在此代碼與手機上的相同時才允許。",
   "desktop.pairReq.replaces": "如果允許，{device} 將會中斷連線。",
   "desktop.pairReq.allow": "允許",
   "desktop.pairReq.deny": "拒絕",

@@ -561,7 +561,6 @@ I18N.register("cs_CZ", {
   "desktop.newKeyDone": "Nový kód vytvořen. Naskenuj QR kód v telefonech znovu.",
   "desktop.pairReq.title": "Žádost o připojení",
   "desktop.pairReq.text": "{device} se chce připojit k tomuto počítači.",
-  "desktop.pairReq.check": "Povol pouze tehdy, pokud se kód shoduje s kódem v telefonu.",
   "desktop.pairReq.replaces": "Pokud povolíš, {device} se odpojí.",
   "desktop.pairReq.allow": "Povolit",
   "desktop.pairReq.deny": "Odmítnout",

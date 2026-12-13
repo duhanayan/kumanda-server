@@ -3355,13 +3355,28 @@ def update_gate():
 on_pair_request = None
 
 
+def other_phone_connected(ip, now=None):
+    """Bu bilgisayara [ip] dışında bağlı (son PHONE_WINDOW içinde görülmüş) bir telefon var mı."""
+    now = now or time.time()
+    with _phones_lock:
+        return bool(_phone["ip"]) and _phone["ip"] != ip and now - _phone["seen"] <= PHONE_WINDOW
+
+
 def pair_request_create(body, ip, authed=False):
-    """[authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon yer değiştirmek istiyor): kodsuz onay."""
+    """Eşleşme isteği. Bağlı başka telefon yoksa hemen onaylanır (telefon ilk yoklamada erişim kodunu alır);
+    varsa bilgisayarda izin sorulur ve izin verilirse eski telefonun bağlantısı kesilir. Kod karşılaştırması yok.
+    [authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon)."""
     created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
     if not created:
         return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
     rid, code = created
-    print(f"  eşleşme: {pair_request_device(rid)} bağlanmak istiyor" + (f" (kod {code})" if code else " (eşleşmiş telefon)"))
+    device = pair_request_device(rid)
+    if not other_phone_connected(ip):
+        PAIR_REQUESTS.decide(rid, True)
+        print(f"  eşleşme: {device} bağlandı (bağlı başka telefon yoktu)")
+        return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL,
+                     "takeover": authed, "approved": True}
+    print(f"  eşleşme: {device} bağlanmak istiyor (bağlı telefonun yerine)")
     if on_pair_request is not None:
         try:
             on_pair_request()

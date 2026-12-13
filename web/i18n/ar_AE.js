@@ -582,7 +582,6 @@ I18N.register("ar_AE", {
   "desktop.newKeyDone": "تم إنشاء رمز جديد. امسح رمز QR مجددًا على هواتفك.",
   "desktop.pairReq.title": "طلب اتصال",
   "desktop.pairReq.text": "يريد {device} الاتصال بهذا الكمبيوتر.",
-  "desktop.pairReq.check": "اسمح فقط إذا كان هذا الرمز مطابقًا للرمز على هاتفك.",
   "desktop.pairReq.replaces": "إذا سمحت، فسيُقطع اتصال {device}.",
   "desktop.pairReq.allow": "سماح",
   "desktop.pairReq.deny": "رفض",

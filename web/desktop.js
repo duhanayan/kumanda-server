@@ -142,10 +142,7 @@
     name.textContent = r.device;
     const [before, after] = t("desktop.pairReq.text", { device: "\u0000" }).split("\u0000");
     text.append(before || "", name, after || "");
-    $("#pair-req-code").textContent = r.code;
-    // Eşleşmiş telefon yalnız yer değiştirmek istiyor: kod karşılaştırması yok, tek soruluk onay.
-    $("#pair-req-code").hidden = !r.code;
-    $("#pair-req-check").hidden = !r.code;
+    // Kod karşılaştırması yok: istek yalnız bağlı bir telefon varken gelir; tek soruluk onay.
     const rep = $("#pair-req-replaces");
     rep.hidden = !r.replaces;
     rep.textContent = r.replaces ? t("desktop.pairReq.replaces", { device: r.replaces }) : "";
