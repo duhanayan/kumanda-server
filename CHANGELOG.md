@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Launch League from the phone:** `POST /api/client/launch` starts the League client through the Riot Client when it isn't running (`launching` / `already_running` / `not_found`). Windows finds `RiotClientServices.exe` via `RiotClientInstalls.json`, the registry or the default folders; macOS via `/Users/Shared/Riot Games`. Needs phone app support.
+- **Push by app state:** `POST /api/push/presence`; nothing is pushed while the app is in the foreground, a backgrounded app gets only the Live Activity when it is on (otherwise only the alert), a closed app gets nothing. Phones that never report an app state (app 1.6.0) keep the old behavior.
+
 ## 1.6.4 — 2026-12-11
 
 - The Windows updater waits for Kumanda to exit without opening a command window.

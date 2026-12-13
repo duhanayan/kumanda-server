@@ -378,6 +378,28 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
 Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
 
+## Launching the League client (POST `/api/client/launch`)
+
+Requires `X-Key` and follows the [one phone](#one-phone) rule like `/api/action`. Body: `{}` (ignored).
+When the League client isn't running, the server starts it through the Riot Client and returns right away;
+the phone then waits for `/api/state` to stop returning `503 CLIENT_NOT_FOUND` (the client can take a minute).
+
+```jsonc
+{"ok": true,  "status": "launching"}        // started now, or already started in the last 90 s (not started again)
+{"ok": true,  "status": "already_running"}  // the League client is already up
+{"ok": false, "status": "not_found"}        // no Riot Client install was found (or the OS isn't Windows/macOS)
+```
+
+`500 CLIENT_LAUNCH_FAILED` if the process couldn't be started.
+
+- **Windows:** `RiotClientServices.exe --launch-product=league_of_legends --launch-patchline=live`. The path is
+  taken from `C:\ProgramData\Riot Games\RiotClientInstalls.json` (`rc_live`, `rc_default`, `rc_beta`), then from
+  the League uninstall entry in the registry (`HKCU`/`HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Riot Game league_of_legends.live`
+  → `UninstallString`), then from the default folders (`C:\Riot Games\Riot Client\`, `C:\Program Files\Riot Games\Riot Client\`,
+  `C:\Program Files (x86)\Riot Games\Riot Client\`). The process is detached and opens no console window.
+- **macOS:** `Riot Client.app/Contents/MacOS/RiotClientServices` with the same arguments; the app is taken from
+  `/Users/Shared/Riot Games/RiotClientInstalls.json` or `/Users/Shared/Riot Games/Riot Client.app`.
+
 ## Codes
 
 The tables below give the English meaning of each code. The texts the server actually sends (`message`, `text`, names)
@@ -391,6 +413,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 |---|---|---|
 | `BAD_KEY` | Wrong access key | |
 | `CLIENT_NOT_FOUND` | League client not found | |
+| `CLIENT_LAUNCH_FAILED` | The League client couldn't be started (`500`, `/api/client/launch`) | |
 | `BAD_REQUEST` | Bad request | |
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
