@@ -154,3 +154,13 @@ class RelayTlsTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 t.post("/v1/notify", {})
         self.assertIs(uo.call_args.kwargs["context"], ctx)
+
+
+class DesktopStatusLiveActivityTest(unittest.TestCase):
+    def test_live_activity_off_on_phone_shows_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            svc = push.PushService(os.path.join(d, "devices.json"), os.path.join(d, "cfg.json"),
+                                   relay_factory=lambda base: None, log=lambda *_: None)
+            svc.devices.register(push.normalize_registration(
+                {"platform": "ios", "token": "ab" * 32, "activityStartToken": "cd" * 32, "liveActivity": False}))
+            self.assertFalse(svc.desktop_status()["devices"][0]["liveActivity"])
