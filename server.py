@@ -2559,6 +2559,8 @@ def lobby_members(lb, gc, is_custom):
             "botPosition": m.get("botPosition") or "",
             "isMe": bool(me) and m.get("puuid") == me,
             "isLeader": bool(m.get("isLeader")),
+            # Lobiye davet edebilir mi (lider bunu açıp kapatabilir: member_invite)
+            "canInvite": bool(m.get("isLeader") or m.get("allowedInviteOthers")),
             "pos1": m.get("firstPositionPreference") or "",
             "pos2": m.get("secondPositionPreference") or "",
         })
@@ -2615,6 +2617,8 @@ def build_state():
                 "pos1": lm.get("firstPositionPreference") or "",
                 "pos2": lm.get("secondPositionPreference") or "",
                 "isLeader": True if lm.get("isLeader") is None else bool(lm.get("isLeader")),
+                # Bu sunucu üye komutlarını (member_kick / member_promote / member_invite) biliyor
+                "memberActions": True,
                 "maxSize": gc.get("maxLobbySize") or 5,
                 "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
                 # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
@@ -2885,6 +2889,33 @@ def change_pick_type(pick):
     return 200, {"botsMissing": missing}
 
 
+MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
+
+
+def lobby_member_action(a):
+    """Lider, lobideki başka bir oyuncuyu atar, liderliği ona verir ya da davet yetkisini açar/kapatır."""
+    sid = int(a["summonerId"])
+    if a["type"] == "member_invite":
+        op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(a.get("op"))
+        if not op:
+            return 400, err("INVALID_OP", "Geçersiz işlem")
+    else:
+        op = MEMBER_OPS[a["type"]]
+    lb = lcu.get("/lol-lobby/v2/lobby")
+    if not lb:
+        return 409, err("NOT_IN_LOBBY", "Lobide değilsin")
+    lm = lb.get("localMember") or {}
+    if not lm.get("isLeader"):
+        return 403, err("NOT_LEADER", "Yalnızca lobi lideri yapabilir")
+    gc = lb.get("gameConfig") or {}
+    others = [m for m in (lb.get("members") or []) + (gc.get("customTeam100") or []) + (gc.get("customTeam200") or [])
+              if isinstance(m, dict) and not m.get("isBot") and m.get("summonerId")
+              and not (lm.get("puuid") and m.get("puuid") == lm.get("puuid"))]
+    if sid <= 0 or sid == lm.get("summonerId") or not any(m.get("summonerId") == sid for m in others):
+        return 404, err("MEMBER_NOT_FOUND", "Bu oyuncu lobide değil")
+    return lcu.request("POST", f"/lol-lobby/v2/lobby/members/{sid}/{op}")
+
+
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
@@ -2982,6 +3013,8 @@ def do_action(a):
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
             return 400, err("INVALID_SWAP", "Geçersiz değişim isteği")
         return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
+    if t in ("member_kick", "member_promote", "member_invite"):
+        return lobby_member_action(a)
     if t == "play_again":
         return lcu.request("POST", "/lol-lobby/v2/play-again")
     return 400, err("UNKNOWN_COMMAND", f"Bilinmeyen komut: {t}", type=str(t))
