@@ -11,7 +11,7 @@
 ## 1.6.3 — 2026-12-11
 
 - **Pairing QR as a link:** the QR code now holds `https://kumanda.site/pair#...`; phones with the app open it directly, phones without it land on the store. Needs phone app 1.6.0 or newer.
-- **Push relay:** without a local APNs key, alerts and Live Activity updates can go through the stateless relay at `https://push.kumanda.site` (`relay/`), now prepared for Cloudflare Workers. The relay is not deployed yet, so relayed push is not active.
+- **Push relay:** without a local APNs key, alerts and Live Activity updates can go through the stateless relay at `https://push.kumanda.site` (`relay/`), running on Cloudflare Workers. The relay has been live since 2026-12-09, so relayed push is active.
 - Live Activity state from client snapshots (queue, match found, accepted, ban, pick, waiting, locked, finalizing)
 
 ## 1.6.1 — 2026-12-07
