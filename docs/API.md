@@ -272,12 +272,15 @@ batch request for recent players.
                                      //   (restriction QPPlayerScarcePositionCoverageRestriction)
     "slotChampions": [1, 103],       // only when quickPlay: champions you can put in a slot (owned, free, rented)
     "isLeader": true, "maxSize": 5, "maxTeam": 5,
+    "memberActions": true,           // this server knows member_kick / member_promote / member_invite (absent on 1.6.4
+                                     //   and older; the app hides the member actions then)
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
                                      // + Kumanda's own "PlayersNotReady" code: in the Lobby phase, players who haven't
                                      //   returned to the lobby yet (ready: false); queueing would give INVALID_PLAYER
     "members": [{
-      "name", "icon", "puuid", "isMe", "isLeader", "pos1", "pos2",
+      "name", "icon", "puuid", "summonerId", "isMe", "isLeader", "pos1", "pos2",
+      "canInvite": true,             // may invite others (the leader always can; see member_invite)
       "team": 100 | 200 | null,      // team in a custom game
       "bot": false, "champion": 0, "botUuid", "internalName", "difficulty", "botPosition"
     }]
@@ -373,7 +376,15 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
 | `autopilot_save` | `settings`: `{version: 3, enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. `autoAccept` accepts found matches on its own, even while `enabled` (auto pick/ban) is off; settings without `version: 3` (older apps, older saved settings) are read as `autoAccept = enabled and autoAccept`, so nobody starts auto-accepting without asking. In champion select the assigned role's lists are used; modes without roles get no picks or bans. Spells and runes are applied only after the pick is locked, for the locked champion's entry. Champions banned, picked by the enemy, or picked or hovered by a teammate are skipped (your own hover is never banned); during planning a champion is hovered only if you haven't hovered one yourself; a failed lock is retried up to 3 times; everything resets when champion select ends (also after a dodge). Jungle picks with spells must include Smite (11) → otherwise `400 AUTOPILOT_JUNGLE_NEEDS_SMITE`. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP`; old saved settings keep only `enabled`/`autoAccept` (roles start empty) | |
+| `member_kick` | `summonerId` | Lobby leader: remove another player from the lobby (`POST /lol-lobby/v2/lobby/members/{summonerId}/kick`) |
+| `member_promote` | `summonerId` | Lobby leader: make another player the lobby owner (`POST /lol-lobby/v2/lobby/members/{summonerId}/promote`) |
+| `member_invite` | `summonerId`, `op`: `grant`/`revoke` | Lobby leader: allow or stop another player inviting (`POST /lol-lobby/v2/lobby/members/{summonerId}/grant-invite` / `revoke-invite`) |
 | `play_again` | — | |
+
+Member commands (`member_*`): `403 NOT_LEADER` if you aren't the lobby leader, `409 NOT_IN_LOBBY` without a lobby,
+`404 MEMBER_NOT_FOUND` if `summonerId` isn't another (non-bot) player in the lobby, `400 INVALID_OP` for a bad
+`member_invite` op, `400 BAD_REQUEST` without a numeric `summonerId`. Like every command they need `X-Key` and follow
+the one-phone rule. Check `lobby.memberActions` before offering them.
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
 Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
@@ -431,6 +442,8 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `UNKNOWN_PICK_TYPE` | The custom mode doesn't have this pick type | |
 | `NOT_CUSTOM_LOBBY` | Not in a custom game lobby | |
 | `NOT_LEADER` | Only the lobby leader can do this | |
+| `NOT_IN_LOBBY` | You aren't in a lobby (`409`, `member_*`) | |
+| `MEMBER_NOT_FOUND` | This player isn't in the lobby (`404`, `member_*`) | |
 | `INVALID_POSITION` | Invalid role | |
 | `SPELLS_NOT_ALLOWED` | These spells can't be selected in this mode | |
 | `INVALID_OP` | Invalid operation | |
