@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- **Custom notification sounds (iPhone):** match found, ban turn and pick turn notifications name their own sound (`kumanda_match.caf`, `kumanda_ban.caf`, `kumanda_pick.caf`), bundled in the app. Older apps play the default sound.
 
 - **Launch League on macOS, launch progress:** when the Riot Client is already open (it starts at login on macOS), League is started through the Riot Client's local API; before, only the Riot Client window came up. If the Riot Client needs to start or sign in first, League starts once it is signed in. While the client isn't connected, `/api/state` reports `launch.stage` (`riot_client` / `sign_in` / `league`) so the app can show progress.
 
@@ -11,6 +10,7 @@
 - **Lobby member actions:** the lobby leader can kick a player (`member_kick`), make them the owner (`member_promote`) and allow or stop their invites (`member_invite`). Others get `403 NOT_LEADER`. `lobby.memberActions` tells the app the server supports them; members include `canInvite`.
 - **Launch League from the phone:** `POST /api/client/launch` starts the League client through the Riot Client when it isn't running (`launching` / `already_running` / `not_found`). Windows finds `RiotClientServices.exe` via `RiotClientInstalls.json`, the registry or the default folders; macOS via `/Users/Shared/Riot Games`. Needs phone app support.
 - **Push by app state:** `POST /api/push/presence`; nothing is pushed while the app is in the foreground, a backgrounded app gets only the Live Activity when it is on (otherwise only the alert), a closed app gets nothing. Phones that never report an app state (app 1.6.0) keep the old behavior.
+- **Custom notification sounds (iPhone):** match found, ban turn and pick turn notifications name their own sound (`kumanda_match.caf`, `kumanda_ban.caf`, `kumanda_pick.caf`), bundled in the app. Older apps play the default sound.
 
 ## 1.6.4 — 2026-12-11
 
