@@ -15,6 +15,7 @@ bir dakikayı bulabilir; bu sürede tekrar basılırsa ikinci kez başlatılmaz 
 
 import json
 import os
+import posixpath
 import subprocess
 import sys
 import threading
@@ -33,7 +34,8 @@ WIN_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Riot G
 
 MAC_INSTALLS_JSON = "/Users/Shared/Riot Games/RiotClientInstalls.json"
 MAC_DEFAULT_APP = "/Users/Shared/Riot Games/Riot Client.app"
-MAC_BINARY = os.path.join("Contents", "MacOS", "RiotClientServices")
+# macOS paths always use "/", also when this code (or its tests) runs on Windows.
+MAC_BINARY = posixpath.join("Contents", "MacOS", "RiotClientServices")
 
 # Windows: konsol açılmasın, süreç Kumanda'dan bağımsız yaşasın
 _DETACHED_PROCESS = 0x00000008
@@ -108,7 +110,7 @@ def candidates(plat=None, registry=_registry_exe):
 def _executable(path, plat=None):
     """Aday yoldan çalıştırılacak dosya: .app ise içindeki RiotClientServices."""
     if _platform(plat) == "mac" and path.rstrip("/").endswith(".app"):
-        return os.path.join(path, MAC_BINARY)
+        return posixpath.join(path, MAC_BINARY)
     return path
 
 

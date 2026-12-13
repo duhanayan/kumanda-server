@@ -60,7 +60,7 @@ class FindTest(unittest.TestCase):
 
     def test_mac_app_bundle(self):
         app = "/Users/Shared/Riot Games/Riot Client.app"
-        binary = os.path.join(app, "Contents", "MacOS", "RiotClientServices")
+        binary = app + "/Contents/MacOS/RiotClientServices"
         with mock.patch.object(launcher, "MAC_INSTALLS_JSON", "/nonexistent.json"):
             self.assertEqual(launcher.find_riot_client("darwin", exists=lambda p: p == binary), binary)
         path = installs_json({"rc_default": "/Applications/Riot Client.app"})

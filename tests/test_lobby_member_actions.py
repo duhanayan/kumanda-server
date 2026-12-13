@@ -83,6 +83,8 @@ class MemberActionTest(unittest.TestCase):
         fake.status = 500
         self.assertEqual(self.run_action(fake, {"type": "member_kick", "summonerId": FRIEND})[0], 500)
 
+    # Names come from the LCU; without a running client (CI) the lookup would raise LCUOffline.
+    @mock.patch.object(server, "member_name", lambda m: m.get("summonerName") or "Player")
     def test_lobby_state_fields(self):
         lb = lobby()
         members = server.lobby_members(lb, {}, False)
