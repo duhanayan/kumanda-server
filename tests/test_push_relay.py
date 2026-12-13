@@ -65,6 +65,7 @@ class RelayServiceTest(unittest.TestCase):
         path, body = self.relays[0].calls[0]
         self.assertEqual(path, "/v1/notify")
         self.assertEqual((body["token"], body["event"], body["seconds"], body["host"]), (TOKEN, "pick_turn", 27, "PC"))
+        self.assertEqual(body["sound"], "kumanda_pick.caf", "röle sesi APNs yüküne koyar")
 
     def test_dead_device_token_removed(self):
         self.reg()

@@ -40,6 +40,9 @@ LOC = {
     "push_test": ("PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
+# Uygulamaya gömülü sesler (kumanda-app ios/Runner/Sounds). Sesi olmayan eski uygulamada iOS varsayılan sesi çalar.
+SOUNDS = {"ready_check": "kumanda_match.caf", "ban_turn": "kumanda_ban.caf", "pick_turn": "kumanda_pick.caf",
+          "push_test": "kumanda_match.caf"}
 TEST_EVENT = "push_test"
 TEST_TTL = 5 * 60
 DEFAULT_RELAY = "https://push.kumanda.site"
@@ -134,7 +137,7 @@ def build_payload(event, host, auto=False, seconds=None):
     args = [str(int(seconds))] if (seconds is not None and not auto and event in ("ban_turn", "pick_turn")) else []
     aps = {
         "alert": {"title-loc-key": title, "loc-key": loc_key, "loc-args": args},
-        "sound": "default",
+        "sound": SOUNDS.get(event, "default"),
         "interruption-level": "active" if event == TEST_EVENT else "time-sensitive",
         "thread-id": "kumanda",
     }
@@ -482,7 +485,8 @@ class ApnsSender:
                 body["alert"] = True
             return "/v1/activity", body
         payload = {"token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
-                   "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}
+                   "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40],
+                   "sound": SOUNDS.get(note.event, "default")}
         if note.seconds is not None:
             payload["seconds"] = max(0, min(600, int(note.seconds)))
         return "/v1/notify", payload

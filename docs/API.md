@@ -80,6 +80,10 @@ the seen set is reset when the select session changes or champion select is left
 If autopilot will handle the event itself (match accept on / preset ban / preset pick), the notification is still
 sent, but with the `*_AUTO` body.
 
+Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test` → `kumanda_match.caf`,
+`ban_turn` → `kumanda_ban.caf`, `pick_turn` → `kumanda_pick.caf` (`aps.sound`; also sent to the push relay as
+`sound`). An app without these files plays the default sound.
+
 ### Registration (requires `X-Key`)
 
 ```jsonc
@@ -173,7 +177,7 @@ Dependencies are `httpx[http2]` and `cryptography`; if they aren't installed, th
 
 ```json
 {"aps": {"alert": {"title-loc-key": "PUSH_READY_CHECK_TITLE", "loc-key": "PUSH_READY_CHECK_BODY", "loc-args": []},
-         "sound": "default", "category": "READY_CHECK", "interruption-level": "time-sensitive", "thread-id": "kumanda"},
+         "sound": "kumanda_match.caf", "category": "READY_CHECK", "interruption-level": "time-sensitive", "thread-id": "kumanda"},
  "kumanda": {"event": "ready_check", "host": "192.168.1.4:8765"}}
 ```
 
