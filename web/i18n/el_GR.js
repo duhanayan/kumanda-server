@@ -561,7 +561,6 @@ I18N.register("el_GR", {
   "desktop.newKeyDone": "Δημιουργήθηκε νέος κωδικός. Σάρωσε ξανά τον κωδικό QR στα κινητά.",
   "desktop.pairReq.title": "Αίτημα σύνδεσης",
   "desktop.pairReq.text": "Η συσκευή {device} θέλει να συνδεθεί σε αυτόν τον υπολογιστή.",
-  "desktop.pairReq.check": "Επίτρεψέ το μόνο αν ο κωδικός ταιριάζει με αυτόν στο κινητό σου.",
   "desktop.pairReq.replaces": "Αν το επιτρέψεις, το {device} θα αποσυνδεθεί.",
   "desktop.pairReq.allow": "Αποδοχή",
   "desktop.pairReq.deny": "Απόρριψη",

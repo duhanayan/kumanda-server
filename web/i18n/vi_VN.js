@@ -561,7 +561,6 @@ I18N.register("vi_VN", {
   "desktop.newKeyDone": "Đã tạo mã mới. Hãy quét lại mã QR trên điện thoại.",
   "desktop.pairReq.title": "Yêu cầu kết nối",
   "desktop.pairReq.text": "{device} muốn kết nối với máy tính này.",
-  "desktop.pairReq.check": "Chỉ cho phép nếu mã này trùng với mã trên điện thoại của bạn.",
   "desktop.pairReq.replaces": "Nếu bạn cho phép, {device} sẽ bị ngắt kết nối.",
   "desktop.pairReq.allow": "Cho phép",
   "desktop.pairReq.deny": "Từ chối",

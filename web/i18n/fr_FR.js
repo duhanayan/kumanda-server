@@ -561,7 +561,6 @@ I18N.register("fr_FR", {
   "desktop.newKeyDone": "Nouveau code généré. Scannez à nouveau le QR code sur vos téléphones.",
   "desktop.pairReq.title": "Demande de connexion",
   "desktop.pairReq.text": "{device} souhaite se connecter à cet ordinateur.",
-  "desktop.pairReq.check": "Autorise uniquement si ce code correspond à celui de ton téléphone.",
   "desktop.pairReq.replaces": "Si vous acceptez, {device} sera déconnecté.",
   "desktop.pairReq.allow": "Autoriser",
   "desktop.pairReq.deny": "Refuser",

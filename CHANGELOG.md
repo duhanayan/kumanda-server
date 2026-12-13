@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pairing without a code:** tapping a computer in the app pairs at once when no other phone is connected. If a phone is already connected, the computer asks "Allow / Deny" (allowing disconnects the old phone). The 4-digit comparison code is gone.
 - **Switch team in custom games:** `custom_switch_team` moves you to the other team (`409 TEAM_FULL` when it is full, `409 NOT_CUSTOM_LOBBY` outside custom lobbies). `lobby.switchTeam` tells the app the server supports it.
 - **Lobby member actions:** the lobby leader can kick a player (`member_kick`), make them the owner (`member_promote`) and allow or stop their invites (`member_invite`). Others get `403 NOT_LEADER`. `lobby.memberActions` tells the app the server supports them; members include `canInvite`.
 - **Launch League from the phone:** `POST /api/client/launch` starts the League client through the Riot Client when it isn't running (`launching` / `already_running` / `not_found`). Windows finds `RiotClientServices.exe` via `RiotClientInstalls.json`, the registry or the default folders; macOS via `/Users/Shared/Riot Games`. Needs phone app support.

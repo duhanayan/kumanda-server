@@ -561,7 +561,6 @@ I18N.register("ru_RU", {
   "desktop.newKeyDone": "Новый код создан. Отсканируйте QR-код на телефонах заново.",
   "desktop.pairReq.title": "Запрос на подключение",
   "desktop.pairReq.text": "{device} хочет подключиться к этому компьютеру.",
-  "desktop.pairReq.check": "Разрешай, только если этот код совпадает с кодом на телефоне.",
   "desktop.pairReq.replaces": "Если разрешить, {device} будет отключён.",
   "desktop.pairReq.allow": "Разрешить",
   "desktop.pairReq.deny": "Отклонить",

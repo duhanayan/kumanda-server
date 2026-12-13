@@ -561,7 +561,6 @@ I18N.register("ja_JP", {
   "desktop.newKeyDone": "新しいコードを作成しました。スマホでQRコードを再スキャンしてください。",
   "desktop.pairReq.title": "接続リクエスト",
   "desktop.pairReq.text": "{device} がこのコンピューターへの接続を求めています。",
-  "desktop.pairReq.check": "このコードがスマホの表示と同じ場合のみ許可してください。",
   "desktop.pairReq.replaces": "許可すると {device} の接続が解除されます。",
   "desktop.pairReq.allow": "許可",
   "desktop.pairReq.deny": "拒否",

@@ -75,13 +75,20 @@ class PairRequestWindowTest(unittest.TestCase):
     def test_new_pair_request_shows_desktop_window(self):
         calls = []
         server.on_pair_request = lambda: calls.append(1)
-        status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.50")
+        with mock.patch.object(server, "other_phone_connected", return_value=True):
+            status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.50")
         self.assertEqual(status, 201)
         self.assertEqual(calls, [1])
+        # Bağlı telefon yokken istek hemen onaylanır; pencere açılmaz.
+        calls.clear()
+        with mock.patch.object(server, "other_phone_connected", return_value=False):
+            self.assertEqual(server.pair_request_create({"device": "Pixel 8"}, "10.0.0.52")[0], 201)
+        self.assertEqual(calls, [])
 
     def test_window_failure_does_not_break_request(self):
         server.on_pair_request = mock.Mock(side_effect=RuntimeError("no window"))
-        status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.51")
+        with mock.patch.object(server, "other_phone_connected", return_value=True):
+            status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.51")
         self.assertEqual(status, 201)
 
 

@@ -561,7 +561,6 @@ I18N.register("ro_RO", {
   "desktop.newKeyDone": "Cod nou generat. Scanează din nou codul QR pe telefoane.",
   "desktop.pairReq.title": "Cerere de conectare",
   "desktop.pairReq.text": "{device} vrea să se conecteze la acest computer.",
-  "desktop.pairReq.check": "Permite doar dacă acest cod este același cu cel de pe telefon.",
   "desktop.pairReq.replaces": "Dacă permiți, {device} va fi deconectat.",
   "desktop.pairReq.allow": "Permite",
   "desktop.pairReq.deny": "Refuză",

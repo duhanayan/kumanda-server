@@ -1,6 +1,7 @@
 """Aynı anda tek telefon; masaüstünde telefonun adı."""
 
 import unittest
+from unittest import mock
 
 import server
 
@@ -105,7 +106,8 @@ class DisconnectTest(unittest.TestCase):
 
 class TakeoverRequestTest(unittest.TestCase):
     def test_paired_phone_gets_no_compare_code(self):
-        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.7", authed=True)
+        with mock.patch.object(server, "other_phone_connected", return_value=True):
+            status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.7", authed=True)
         try:
             self.assertEqual(status, 201)
             self.assertEqual(body["code"], "")
@@ -115,13 +117,23 @@ class TakeoverRequestTest(unittest.TestCase):
         finally:
             server.PAIR_REQUESTS.decide(body["id"], False)
 
-    def test_new_device_still_gets_a_code(self):
-        status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.8")
+    def test_new_device_with_phone_connected_waits_without_code(self):
+        with mock.patch.object(server, "other_phone_connected", return_value=True):
+            status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.8")
         try:
-            self.assertEqual(len(body["code"]), 4)
+            self.assertEqual((status, body["code"]), (201, ""))
             self.assertFalse(body["takeover"])
+            self.assertNotIn("approved", body)
+            self.assertTrue(any(x["id"] == body["id"] for x in server.PAIR_REQUESTS.pending()))
         finally:
             server.PAIR_REQUESTS.decide(body["id"], False)
+
+    def test_new_device_without_phone_is_approved_at_once(self):
+        with mock.patch.object(server, "other_phone_connected", return_value=False):
+            status, body = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.9")
+        self.assertEqual((status, body.get("approved")), (201, True))
+        self.assertFalse(any(x["id"] == body["id"] for x in server.PAIR_REQUESTS.pending()))
+        self.assertEqual(server.PAIR_REQUESTS.status(body["id"], "10.0.0.9", lambda: "K"), {"status": "approved", "key": "K"})
 
 
 if __name__ == "__main__":

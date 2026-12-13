@@ -561,7 +561,6 @@ I18N.register("hu_HU", {
   "desktop.newKeyDone": "Új kód létrehozva. Olvasd be újra a QR-kódot a telefonokon.",
   "desktop.pairReq.title": "Csatlakozási kérés",
   "desktop.pairReq.text": "{device} csatlakozni szeretne ehhez a számítógéphez.",
-  "desktop.pairReq.check": "Csak akkor engedélyezd, ha ez a kód megegyezik a telefonodon lévővel.",
   "desktop.pairReq.replaces": "Ha engedélyezed, {device} kapcsolata megszakad.",
   "desktop.pairReq.allow": "Engedélyezés",
   "desktop.pairReq.deny": "Elutasítás",

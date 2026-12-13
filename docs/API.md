@@ -580,11 +580,13 @@ The endpoints below **don't require a key**:
 - `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "summoner": {"name", "tag", "icon"} | null}`:
   tells whether the address is Kumanda and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
 - `GET /api/hello/icon` → the signed-in player's profile icon (JPEG); 404 if none. No other images are accessible without a key.
-- `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code", "name", "ttl"}`. The computer window shows the device name and
-  the 4-digit `code` and asks "Allow / Deny". At most 4 pending requests at a time (`429 PAIR_BUSY`); an older request from the same IP is dropped.
+- `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code": "", "name", "ttl", "approved"?}`. There is no comparison code
+  (`code` stays as an empty string for older apps). If no other phone is connected, the request is approved at once (`"approved": true`) and the
+  first poll returns the key. If another phone is connected, the computer window shows the device name and asks "Allow / Deny"; allowing
+  disconnects the old phone. At most 4 pending requests at a time (`429 PAIR_BUSY`); an older request from the same IP is dropped.
 - `GET /api/pair-request?id=…` → `{"status": "pending" | "approved" | "denied" | "expired"}`; when `approved`, `"key"` is returned once
   (only to the IP that made the request). Requests expire after 120 s.
-- Desktop (this computer only): `/api/desktop/info` → `pairRequests: [{id, device, code, ip}]`; `POST /api/desktop/pair-decide {id, allow}`.
+- Desktop (this computer only): `/api/desktop/info` → `pairRequests: [{id, device, code: "", ip, takeover, replaces}]`; `POST /api/desktop/pair-decide {id, allow}`.
 
 ## One phone
 
@@ -594,5 +596,5 @@ Device name: the app sends the `X-Kumanda-Device: iPhone 11` header with every r
 
 Disconnecting and takeover:
 - `POST /api/desktop/phone-disconnect` (this computer only): the connected phone drops; that IP gets `409 {code: "PHONE_KICKED"}` until it is allowed on the computer or Kumanda is restarted (or a new code is generated).
-- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, the request is a "takeover": `code: ""`, `takeover: true`, approval on the computer without a code. Without a key it's a normal QR-less pairing (4-digit code). In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
+- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
 - Once allowed (`GET /api/pair-request` → `approved`), the requester becomes the connected phone and the old phone gets `PHONE_KICKED`.

@@ -561,7 +561,6 @@ I18N.register("ko_KR", {
   "desktop.newKeyDone": "새 코드가 생성되었습니다. 휴대폰에서 QR 코드를 다시 스캔하세요.",
   "desktop.pairReq.title": "연결 요청",
   "desktop.pairReq.text": "{device}에서 이 컴퓨터에 연결하려고 합니다.",
-  "desktop.pairReq.check": "이 코드가 휴대폰의 코드와 같을 때만 허용하세요.",
   "desktop.pairReq.replaces": "허용하면 {device}의 연결이 끊어집니다.",
   "desktop.pairReq.allow": "허용",
   "desktop.pairReq.deny": "거부",

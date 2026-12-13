@@ -1451,10 +1451,11 @@ class AuthCombosTest(HttpBase):
         try:
             for key, takeover in ((True, True), (None, False), ("nope", False), ("é", False)):
                 with self.subTest(key=key):
-                    status, body = self.call("POST", "/api/pair-request", {"device": "iPhone"}, key=key)
+                    with mock.patch.object(server, "other_phone_connected", return_value=True):
+                        status, body = self.call("POST", "/api/pair-request", {"device": "iPhone"}, key=key)
                     self.assertEqual(status, 201, body)
                     self.assertEqual(body["takeover"], takeover)
-                    self.assertEqual(body["code"] == "", takeover)
+                    self.assertEqual(body["code"], "", "karşılaştırma kodu yok")
             for raw in (b"[]", b"{", b"x" * 5000):
                 with self.subTest(raw=raw[:10]):
                     status, body = self.call("POST", "/api/pair-request", key=None, raw_body=raw)
