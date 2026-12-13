@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 import kumanda_apns as apns
+import kumanda_awake as awake_mod
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
@@ -3213,6 +3214,10 @@ def _client_running():
 
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
+# Sırada / şampiyon seçiminde / oyundayken bilgisayar boşta kalınca uykuya geçmesin.
+KEEP_AWAKE = awake_mod.KeepAwake(lambda: lcu.get("/lol-gameflow/v1/gameflow-phase"),
+                                 backend=awake_mod.default_backend())
+
 
 def client_launch():
     """Telefon: istemci kapalıysa Riot Client üzerinden League'i başlatır."""
@@ -3749,6 +3754,7 @@ def make_server(port=None, host="0.0.0.0"):
         _autopilot_started = True
         threading.Thread(target=autopilot_loop, daemon=True).start()
         threading.Thread(target=analysis_loop, daemon=True).start()
+        threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
     return server
 
 

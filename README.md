@@ -152,6 +152,8 @@ Tests: `python3 -m unittest discover -s tests`.
 - Custom game bots
 - **Autopilot**: accept / ban / pick / apply runes and spells (runs on the server,
   even while the phone is locked)
+- Keeps the computer from sleeping while you're in queue, champion select or a game (the screen can still
+  turn off), so picking from the phone without touching the PC doesn't drop the client
 - A fallback web interface under `web/` that opens in the browser
 
 API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
