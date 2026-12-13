@@ -22,6 +22,13 @@ Deno.test("notify: auto mode uses the auto text and no countdown", () => {
   assertEquals(body.aps.alert["loc-args"], []);
 });
 
+Deno.test("notify: passes a bundled sound name, falls back to default otherwise", () => {
+  const sound = (v: unknown) => JSON.parse(buildNotify({ token, env: "sandbox", event: "ready_check", sound: v }, now).body).aps.sound;
+  assertEquals(sound("kumanda_match.caf"), "kumanda_match.caf");
+  assertEquals(sound(undefined), "default");
+  assertEquals(sound("../x y.caf"), "default");
+});
+
 Deno.test("notify: rejects free text, bad tokens and unknown events", () => {
   assertThrows(() => buildNotify({ token, env: "sandbox", event: "hello" }), BadRequest);
   assertThrows(() => buildNotify({ token: "zz", env: "sandbox", event: "ready_check" }), BadRequest);

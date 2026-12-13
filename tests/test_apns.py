@@ -44,7 +44,7 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(p, {
             "aps": {"alert": {"title-loc-key": "PUSH_READY_CHECK_TITLE", "loc-key": "PUSH_READY_CHECK_BODY",
                               "loc-args": []},
-                    "sound": "default", "category": "READY_CHECK", "interruption-level": "time-sensitive",
+                    "sound": "kumanda_match.caf", "category": "READY_CHECK", "interruption-level": "time-sensitive",
                     "thread-id": "kumanda"},
             "kumanda": {"event": "ready_check", "host": "192.168.1.4:8765"}})
 
@@ -54,7 +54,9 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(p["aps"]["alert"]["title-loc-key"], "PUSH_BAN_TURN_TITLE")
         self.assertEqual(p["aps"]["alert"]["loc-args"], ["27"])
         self.assertEqual(p["aps"]["category"], "TURN")
+        self.assertEqual(p["aps"]["sound"], "kumanda_ban.caf")
         p = apns.build_payload("pick_turn", "h:1", auto=True, seconds=27)
+        self.assertEqual(p["aps"]["sound"], "kumanda_pick.caf")
         self.assertEqual(p["aps"]["alert"]["loc-key"], "PUSH_PICK_TURN_BODY_AUTO")
         self.assertEqual(p["aps"]["alert"]["loc-args"], [])
         self.assertEqual(apns.build_payload("ready_check", "h", auto=True)["aps"]["alert"]["loc-key"],
