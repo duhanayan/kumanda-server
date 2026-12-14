@@ -12,6 +12,7 @@
 - **Launch League from the phone:** `POST /api/client/launch` starts the League client through the Riot Client when it isn't running (`launching` / `already_running` / `not_found`). Windows finds `RiotClientServices.exe` via `RiotClientInstalls.json`, the registry or the default folders; macOS via `/Users/Shared/Riot Games`. Needs phone app support.
 - **Push by app state:** `POST /api/push/presence`; nothing is pushed while the app is in the foreground, a backgrounded app gets only the Live Activity when it is on (otherwise only the alert), a closed app gets nothing. Phones that never report an app state (app 1.6.0) keep the old behavior.
 - **Custom notification sounds (iPhone):** match found, ban turn and pick turn notifications name their own sound (`kumanda_match.caf`, `kumanda_ban.caf`, `kumanda_pick.caf`), bundled in the app. Older apps play the default sound.
+- **Notifications go to the connected phone only:** registering for notifications keeps only that phone (older phones and leftover tokens from reinstalls are dropped), registration follows the single-phone rule (`409 PHONE_BUSY`), and disconnecting the phone, letting a new phone replace it or creating a new access code clears all registrations.
 
 ## 1.6.4 — 2026-12-11
 

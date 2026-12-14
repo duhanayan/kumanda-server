@@ -121,12 +121,19 @@ class DeviceRegistry:
         with self._lock:
             return len(self._devices)
 
-    def register(self, reg):
-        """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer."""
+    def register(self, reg, exclusive=False):
+        """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer.
+        `exclusive`: bilgisayara aynı anda tek telefon bağlıdır; diğer kayıtlar (eski telefonlar, aynı telefonun
+        yeniden kurulumdan kalan belirteçleri) silinir. Silinen kayıt sayısını döner."""
         now = int(self.clock())
         if "appState" in reg:
             reg = {**reg, "appStateAt": now}
         with self._lock:
+            dropped = 0
+            if exclusive:
+                keep = [d for d in self._devices if d["token"] == reg["token"]]
+                dropped = len(self._devices) - len(keep)
+                self._devices = keep
             old = next((d for d in self._devices if d["token"] == reg["token"]), None)
             if old:
                 old.update(reg, updatedAt=now)
@@ -135,6 +142,7 @@ class DeviceRegistry:
                 self._devices.sort(key=lambda d: d.get("updatedAt", 0))
                 del self._devices[:-MAX_DEVICES]
             self._save()
+            return dropped
 
     def set_presence(self, token, state, live_activity=None):
         """Uygulama ön plana / arka plana geçti ya da kapandı. Kayıt yoksa False."""
@@ -162,6 +170,15 @@ class DeviceRegistry:
             if changed:
                 self._save()
             return changed
+
+    def clear(self):
+        """Tüm kayıtları siler (telefonun bağlantısı kesildi / erişim kodu yenilendi). Silinen sayı."""
+        with self._lock:
+            n = len(self._devices)
+            if n:
+                self._devices = []
+                self._save()
+            return n
 
     def remove(self, token=None, dev_id=None):
         with self._lock:

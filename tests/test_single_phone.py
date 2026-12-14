@@ -138,3 +138,55 @@ class TakeoverRequestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SinglePushDeviceTest(unittest.TestCase):
+    """Aynı anda tek telefon bağlıdır: bildirimi de yalnızca o alır."""
+
+    def setUp(self):
+        import tempfile
+
+        import kumanda_push as push
+        self.push = push
+        self.orig = server.PUSH
+        server.PUSH = push.PushService(tempfile.mkdtemp(), log=lambda *_: None, relay=lambda: None)
+        with server._phones_lock:
+            server._phone.update(ip=None, seen=0.0, name=None, web=False)
+            server._kicked.clear()
+
+    def tearDown(self):
+        server.PUSH = self.orig
+        with server._phones_lock:
+            server._phone.update(ip=None, seen=0.0, name=None, web=False)
+            server._kicked.clear()
+
+    def tokens(self):
+        return [d["token"] for d in server.PUSH.devices.all()]
+
+    def test_new_registration_drops_older_phones(self):
+        for t in ("a" * 64, "b" * 64):
+            self.assertEqual(server.push_register({"platform": "ios", "token": t})[0], 200)
+        self.assertEqual(self.tokens(), ["b" * 64])
+        server.push_register({"platform": "ios", "token": "b" * 64, "appState": "background"})  # yenileme
+        self.assertEqual(self.tokens(), ["b" * 64])
+
+    def test_disconnect_clears_push_devices(self):
+        server.push_register({"platform": "ios", "token": "a" * 64})
+        server.claim_phone("10.0.0.2", "iPhone")
+        server.disconnect_phone()
+        self.assertEqual(self.tokens(), [])
+
+    def test_replacing_phone_clears_push_devices(self):
+        server.push_register({"platform": "ios", "token": "a" * 64})
+        server.claim_phone("10.0.0.2", "Old")
+        self.assertEqual(self.tokens(), ["a" * 64], "aynı telefonun isteği kayıtları silmez")
+        server.claim_phone("10.0.0.3", "New", force=True)
+        self.assertEqual(self.tokens(), [])
+
+    def test_rotate_key_clears_push_devices(self):
+        from unittest import mock
+        server.push_register({"platform": "ios", "token": "a" * 64})
+        with mock.patch.object(server.paths, "rotate_key", return_value="NEWKEY12"), \
+                mock.patch.object(server, "ACCESS_KEY", server.ACCESS_KEY):
+            server.rotate_access_key()
+        self.assertEqual(self.tokens(), [])
