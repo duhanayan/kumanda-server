@@ -348,3 +348,16 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LongTokenTest(unittest.TestCase):
+    """Apple belirteç uzunluğunu sabit tutmaz: simülatörün Live Activity belirteçleri 128 bayt (256 hex)."""
+
+    def test_simulator_length_activity_tokens_accepted(self):
+        reg = push.normalize_registration({"platform": "ios", "token": "ab" * 80, "activityToken": "cd" * 128,
+                                           "activityStartToken": "ef" * 128})
+        self.assertEqual(len(reg["activityToken"]), 256)
+
+    def test_absurdly_long_token_rejected(self):
+        with self.assertRaises(push.RegistrationError):
+            push.normalize_registration({"platform": "ios", "token": "ab" * 300})

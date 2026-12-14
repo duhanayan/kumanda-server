@@ -164,3 +164,47 @@ class DesktopStatusLiveActivityTest(unittest.TestCase):
             svc.devices.register(push.normalize_registration(
                 {"platform": "ios", "token": "ab" * 32, "activityStartToken": "cd" * 32, "liveActivity": False}))
             self.assertFalse(svc.desktop_status()["devices"][0]["liveActivity"])
+
+
+class ActivityFallbackTest(RelayServiceTest):
+    """Uyarılı Live Activity gönderilemezse aynı olayın bildirimi gider (oyuncu habersiz kalmasın)."""
+
+    def setUp(self):
+        super().setUp()
+        sender = self.svc.sender
+
+        def submit(note):
+            res = sender.deliver(note)
+            if note.done:
+                note.done(res)
+        sender.submit = submit
+
+    def calls(self):
+        return [c for r in self.relays for c in r.calls]
+
+    def test_failed_alert_activity_falls_back_to_notification(self):
+        self.reg(activityToken=ACT)
+        self.svc.sender._relay_t = FakeRelay("https://relay.test")
+        self.svc.sender._relay_t.replies = [(400, "BadRequest"), (200, None)]
+        st = {"phase": "ban", "since": 1, "queue": "", "champion": "", "auto": False,
+              "deadline": int(self.svc.devices.clock()) + 25}
+        self.svc.activity(("update", st))
+        paths = [(p, b.get("event")) for p, b in self.svc.sender._relay_t.calls]
+        self.assertEqual(paths, [("/v1/activity", "update"), ("/v1/notify", "ban_turn")])
+        self.assertIn(self.svc.sender._relay_t.calls[1][1]["seconds"], (24, 25))
+
+    def test_successful_or_quiet_updates_send_no_extra_notification(self):
+        self.reg(activityToken=ACT)
+        self.svc.sender._relay_t = FakeRelay("https://relay.test")
+        st = {"phase": "ban", "since": 1, "queue": "", "champion": "", "auto": False}
+        self.svc.activity(("update", st))  # başarılı
+        self.svc.sender._relay_t.replies = [(400, "BadRequest")]
+        self.svc.activity(("update", dict(st, phase="locked")))  # uyarısız aşama: yedek yok
+        self.assertEqual([p for p, _ in self.svc.sender._relay_t.calls], ["/v1/activity", "/v1/activity"])
+
+    def test_fallback_respects_event_setting(self):
+        self.reg(activityToken=ACT, events={"ready_check": False})
+        self.svc.sender._relay_t = FakeRelay("https://relay.test")
+        self.svc.sender._relay_t.replies = [(400, "BadRequest")]
+        self.svc.activity(("update", {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}))
+        self.assertEqual([p for p, _ in self.svc.sender._relay_t.calls], ["/v1/activity"])
