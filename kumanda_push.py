@@ -232,7 +232,9 @@ class PushService:
             **self.config.summary(),
             "devices": [{"id": device_id(d["token"]), "name": d.get("name") or "", "platform": d["platform"],
                          "env": d["env"], "events": d["events"], "updatedAt": d.get("updatedAt"),
-                         "liveActivity": bool(d.get("activityToken") or d.get("activityStartToken"))}
+                         # Telefonda canlı etkinlikler kapalıysa (uygulama bildirir) belirteç olsa da kapalı.
+                         "liveActivity": d.get("liveActivity") is not False
+                         and bool(d.get("activityToken") or d.get("activityStartToken"))}
                         for d in self.devices.all()],
             "lastError": self.sender.last_error,
             "lastOk": self.sender.last_ok,

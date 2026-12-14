@@ -21,6 +21,7 @@ import json
 import os
 import queue
 import re
+import ssl
 import threading
 import time
 import urllib.error
@@ -341,11 +342,23 @@ class HttpxTransport:
         self._client.close()
 
 
+def relay_ssl_context():
+    """Paketlenmiş uygulama (PyInstaller) sistemin sertifika deposunu göremeyebilir; varsa certifi'nin paketi
+    kullanılır. Yoksa röleye HTTPS bağlantısı CERTIFICATE_VERIFY_FAILED ile düşer."""
+    try:
+        import certifi  # noqa: PLC0415
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001
+        return ssl.create_default_context()
+
+
 class RelayTransport:
     """Röleye düz HTTPS (urllib). Röle {status, reason} döner: APNs'in sonucu."""
 
-    def __init__(self, base, timeout=10.0):
+    def __init__(self, base, timeout=10.0, context=None):
         self.base, self.timeout = base, timeout
+        self.context = context or relay_ssl_context()
 
     def post(self, path, payload):
         """→ (status, reason | None). Ağ hatasında OSError."""
@@ -353,7 +366,7 @@ class RelayTransport:
                                      headers={"content-type": "application/json", "user-agent": "kumanda-desktop"},
                                      method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with urllib.request.urlopen(req, timeout=self.timeout, context=self.context) as r:  # noqa: S310
                 body = r.read(4096)
         except urllib.error.HTTPError as e:
             body = e.read(4096)
@@ -534,6 +547,9 @@ class ApnsSender:
                 if not via_relay:
                     self._transport_reset()
                 self._error(None, str(e) or "NetworkError")
+                if attempt == 1:
+                    cause = getattr(e.__cause__, "reason", None) or e.__cause__ or e
+                    self.log(f"  bildirim: {'röleye' if via_relay else 'APNs’e'} ulaşılamadı ({cause})")
                 if attempt == 0:
                     self.sleep(self.RETRY_DELAY)
                     continue
