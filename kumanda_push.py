@@ -26,10 +26,10 @@ import threading
 import time
 
 import kumanda_apns as apns
-from kumanda_push_events import EVENTS
+from kumanda_push_events import EVENTS, READY_CHECK_TTL
 
 DEVICES_NAME = "push_devices.json"
-TOKEN_RE = re.compile(r"^[0-9a-f]{64,200}$")
+TOKEN_RE = re.compile(r"^[0-9a-f]{64,512}$")  # Apple: length varies (simulator: 128 bytes)
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-]{1,155}$")
 MAX_DEVICES = 20
 APP_STATES = ("foreground", "background", "closed")
@@ -90,6 +90,10 @@ def normalize_registration(body):
             raise RegistrationError(field)
         reg[field] = val
     return reg
+
+
+# Live Activity aşaması → yerine geçecek uyarı bildirimi (etkinlik gönderilemezse)
+ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn"}
 
 
 class DeviceRegistry:
@@ -290,6 +294,25 @@ class PushService:
         """Live Activity alacak ya da bitirilmesi gereken etkinliği olan bir cihaz var mı?"""
         return any(d.get("activityToken") or self.delivery(d) in ("activity", "both") for d in self.devices.all())
 
+    def _fallback(self, dev, state, host):
+        """Uyarılı etkinlik gönderimi başarısız olursa (belirteç eskimiş, röle reddetti, ağ) aynı olayın
+        bildirimini gönderen geri çağrı: oyuncu maç bulunduğunu / sırasını yine öğrensin."""
+        event = ACTIVITY_FALLBACK.get((state or {}).get("phase"))
+        if not event or not dev["events"].get(event, True):
+            return None
+
+        def done(result):
+            if result.get("ok"):
+                return
+            deadline = state.get("deadline")
+            secs = max(0, int(deadline - self.devices.clock())) if isinstance(deadline, (int, float)) else None
+            self.log(f"  bildirim: Live Activity gönderilemedi, yerine {event} bildirimi")
+            self.sender.submit(apns.Notification(
+                dev, event, f"la-{state.get('since')}-{deadline}", host, auto=state.get("auto"),
+                seconds=None if event == "ready_check" else secs,
+                expires_in=READY_CHECK_TTL if event == "ready_check" else 30))
+        return done
+
     def activity(self, change):
         """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.
         Güncelleme belirteci olan cihaza update/end; olmayana (iOS 17.2+) bir kez push-to-start."""
@@ -308,14 +331,15 @@ class PushService:
             if kind != "end" and self.delivery(dev) not in ("activity", "both"):
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
+            done = self._fallback(dev, state, host) if alert else None
             if tok:
-                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert))
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1
             elif kind == "update" and start_tok and dev["token"] not in self._started:
                 self._started.add(dev["token"])
-                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host, alert=alert))
+                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host, alert=alert, done=done))
                 n += 1
         if kind == "end":
             self._started.clear()

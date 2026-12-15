@@ -35,7 +35,7 @@ const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", 
 
 export class BadRequest extends Error {}
 
-const isToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{32,200}$/.test(v);
+const isToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{32,512}$/.test(v);
 const isEnv = (v: unknown): v is Env => v === "production" || v === "sandbox";
 const shortText = (v: unknown, max: number) =>
   typeof v === "string" && v.length <= max && !/[\u0000-\u001f]/.test(v) ? v : undefined;
