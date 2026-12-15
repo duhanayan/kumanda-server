@@ -193,7 +193,8 @@ def self_test(report_path, port):
             import kumanda_tray_mac as backend
         else:
             return {"backend": None}
-        return {**backend.self_test_info(), "autostart": cmd, "lang": kumanda_tray.os_language()}
+        extra = {"appNap": __import__("kumanda_awake").prevent_app_nap()} if sys.platform == "darwin" else {}
+        return {**backend.self_test_info(), "autostart": cmd, "lang": kumanda_tray.os_language(), **extra}
 
     step("tray", tray)
     report["ok"] = all(v["ok"] for v in report["steps"].values())
@@ -292,6 +293,8 @@ def main(argv=None):
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
     server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
+    # macOS: gizli pencereyle menü çubuğunda dururken App Nap sunucuyu uyutmasın.
+    __import__("kumanda_awake").prevent_app_nap()
     if sys.stdout:  # pencereli pakette stdout genelde yok
         try:
             server.print_banner(qr=False)

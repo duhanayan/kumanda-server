@@ -64,6 +64,9 @@ if sys.platform == "darwin":
             "LSMinimumSystemVersion": "11.0",
             "NSHighResolutionCapable": True,
             "LSApplicationCategoryType": "public.app-category.utilities",
+            # Menü çubuğunda gizli pencereyle çalışan sunucu: App Nap onu uyutursa telefon bağlanamaz
+            # (kumanda_awake.prevent_app_nap çalışırken de bildirir).
+            "LSAppNapIsDisabled": True,
             # Sunucu sadece 127.0.0.1'deki sayfayı açıyor (http): ATS bunu yerel ağ istisnasıyla geçirir
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         },
