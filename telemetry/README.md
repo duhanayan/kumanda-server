@@ -101,6 +101,13 @@ Without either, `/admin` answers 404.
 `scripts/query.sh <errors, crashfree, screens, devices, requests or process> [days]` and `scripts/query.sh samples <fp>`
 run SQL with your wrangler login (`--local` for `wrangler dev` data).
 
+### iOS crash stacks
+
+MetricKit stacks arrive unsymbolicated (`Runner + 123456`, plus the binaries' UUIDs on the last line). Keep each
+release's Xcode archive, then: `scripts/symbolicate.sh <archive>/dSYMs < stack.txt`. Dart errors arrive with
+function names because release builds are not obfuscated (if `--obfuscate --split-debug-info` is ever used, keep
+the symbols per version and use `flutter symbolize`).
+
 ### GitHub issues (optional, off)
 
 One issue per error group once it reaches `GITHUB_MIN_COUNT` occurrences; the issue holds the group summary only
