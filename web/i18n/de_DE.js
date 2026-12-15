@@ -612,6 +612,7 @@ I18N.register("de_DE", {
   "desktop.push.ev.ready_check": "Match gefunden",
   "desktop.push.ev.ban_turn": "Bann",
   "desktop.push.ev.pick_turn": "Wahl",
+  "desktop.push.ev.game_start": "Spielstart",
   "desktop.push.allOff": "Alle Benachrichtigungen aus",
 
   "gamePhase.None": "Hauptmenü",

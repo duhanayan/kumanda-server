@@ -39,6 +39,7 @@ LOC = {
     "ban_turn": ("PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"),
     "pick_turn": ("PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"),
     "push_test": ("PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"),
+    "game_start": ("PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
 # Uygulamaya gömülü sesler (kumanda-app ios/Runner/Sounds). Sesi olmayan eski uygulamada iOS varsayılan sesi çalar.
@@ -139,7 +140,8 @@ def build_payload(event, host, auto=False, seconds=None):
     aps = {
         "alert": {"title-loc-key": title, "loc-key": loc_key, "loc-args": args},
         "sound": SOUNDS.get(event, "default"),
-        "interruption-level": "active" if event == TEST_EVENT else "time-sensitive",
+        # Oyun başladı bilgi amaçlı: Odak modunu delmez.
+        "interruption-level": "active" if event in (TEST_EVENT, "game_start") else "time-sensitive",
         "thread-id": "kumanda",
     }
     if event in CATEGORIES:
@@ -162,7 +164,8 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
 ACTIVITY_EVENTS = ("start", "update", "end")
 
 
-ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN"}
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
+STARTED_DISMISS = 60  # sn: "Oyun başladı" kilit ekranında bu kadar kalır
 
 
 def activity_stale_date(state, now):
@@ -185,10 +188,14 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
     if alert and name:
         deadline = state.get("deadline")
         left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
-        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") else f"PUSH_{name}_BODY"
+        started = state.get("phase") == "started"
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not started else f"PUSH_{name}_BODY"
         aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
+        if started:
+            aps["alert"]["sound"] = "default"  # oyun başladı için ayrı bildirim yok: etkinlik kendisi çalar
     if event == "end":
-        aps["dismissal-date"] = t if dismiss_now else t + 30
+        started = (state or {}).get("phase") == "started"
+        aps["dismissal-date"] = t if dismiss_now else t + (STARTED_DISMISS if started else 30)
     else:
         aps["stale-date"] = activity_stale_date(state, t)
     if event == "start":

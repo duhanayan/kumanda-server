@@ -612,6 +612,7 @@ I18N.register("pl_PL", {
   "desktop.push.ev.ready_check": "Znaleziono mecz",
   "desktop.push.ev.ban_turn": "Ban",
   "desktop.push.ev.pick_turn": "Wybór",
+  "desktop.push.ev.game_start": "Start gry",
   "desktop.push.allOff": "Wszystkie powiadomienia wyłączone",
 
   "gamePhase.None": "Menu główne",

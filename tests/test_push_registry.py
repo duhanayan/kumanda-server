@@ -32,13 +32,16 @@ class NormalizeTest(unittest.TestCase):
     def test_valid(self):
         r = push.normalize_registration(reg(token=TOKEN.upper()))
         self.assertEqual(r["token"], TOKEN)
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True})
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True, "game_start": False})
+        r = push.normalize_registration(reg(events={"game_start": True}))
+        self.assertTrue(r["events"]["game_start"])
 
     def test_defaults(self):
         r = push.normalize_registration({"platform": "ios", "token": TOKEN})
         self.assertEqual(r["env"], "production")
         self.assertEqual(r["bundleId"], "com.duhanayan.kumanda")
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True})
+        # game_start'ı bilmeyen eski uygulamada metni yok: istemedikçe kapalı.
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True, "game_start": False})
 
     def test_invalid(self):
         for body, field in ((reg(platform="android"), "platform"), (reg(token="xyz"), "token"),
@@ -231,6 +234,26 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.end_orphan_activities(now=501), 0, "belirteç silindi: bir kez")
         self.assertEqual(self.make(configured=False).end_orphan_activities(), 0)
 
+    def test_game_started(self):
+        """Oyun başlayınca arka plandaki telefona uyarılı "Oyun başladı" + bitiş; öndekine yalnız bitiş (uygulama
+        kendisi gösterir); durumunu bildirmeyen eski uygulamaya (aşamayı bilmez) son içerikle bitiş."""
+        svc = self.make()
+        pick = {"phase": "pick", "since": 1, "queue": "", "champion": "Ahri", "auto": False, "deadline": 50}
+        started = {"phase": "started", "since": 1, "queue": "", "champion": "Ahri", "auto": False}
+        bg, fg, old = "a1" * 32, "b2" * 32, "c3" * 32
+        svc.devices.register(push.normalize_registration(reg(activityToken=bg, appState="background")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2, activityToken=fg, appState="foreground")))
+        svc.devices.register(push.normalize_registration(reg(token="ee" * 32, activityToken=old)))
+        svc.activity(("update", pick))
+        svc.sender.notes.clear()
+        self.assertEqual(svc.activity(("end", started)), 3)
+        got = {(n.token, n.event, n.state["phase"], n.alert) for n in svc.sender.notes}
+        self.assertEqual(got, {(bg, "update", "started", True), (bg, "end", "started", False),
+                               (fg, "end", "started", False), (old, "end", "pick", False)})
+        bg_notes = [n.event for n in svc.sender.notes if n.token == bg]
+        self.assertEqual(bg_notes, ["update", "end"], "uyarı bitişten önce")
+        self.assertTrue(all(not d.get("activityToken") for d in svc.devices.all()))
+
     def test_activity_end_reaches_foreground_device(self):
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
@@ -259,7 +282,8 @@ class ServiceTest(unittest.TestCase):
         svc.devices.register(push.normalize_registration(reg()))
         pub = svc.public_status()
         self.assertEqual(pub["devices"], [{"name": "Duhan'ın iPhone'u", "platform": "ios",
-                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True}}])
+                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True,
+                                                      "game_start": False}}])
         self.assertNotIn(TOKEN, json.dumps(svc.desktop_status()))
 
 

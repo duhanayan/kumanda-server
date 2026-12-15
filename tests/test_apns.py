@@ -75,7 +75,15 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(keys, {
             "PUSH_READY_CHECK_TITLE", "PUSH_READY_CHECK_BODY", "PUSH_READY_CHECK_BODY_AUTO", "PUSH_BAN_TURN_TITLE",
             "PUSH_BAN_TURN_BODY", "PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO",
-            "PUSH_BAN_TURN_BODY_AUTO", "PUSH_TEST_TITLE", "PUSH_TEST_BODY"})
+            "PUSH_BAN_TURN_BODY_AUTO", "PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_GAME_START_TITLE",
+            "PUSH_GAME_START_BODY"})
+
+    def test_game_start_payload(self):
+        p = apns.build_payload("game_start", "10.0.0.2:8765", auto=True)["aps"]
+        self.assertEqual(p["alert"], {"title-loc-key": "PUSH_GAME_START_TITLE", "loc-key": "PUSH_GAME_START_BODY",
+                                      "loc-args": []})
+        self.assertEqual((p["sound"], p["interruption-level"]), ("default", "active"))
+        self.assertNotIn("category", p)
 
     def test_headers(self):
         h = apns.build_headers("ready_check", "1800000001", "com.duhanayan.kumanda", "JWT", 15, now=1800000001)

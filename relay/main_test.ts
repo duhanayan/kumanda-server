@@ -57,6 +57,28 @@ Deno.test("activity: alert only for phases that need the player", () => {
   assert(!("alert" in q));
 });
 
+Deno.test("notify: game start is a plain, non time-sensitive alert", () => {
+  const aps = JSON.parse(buildNotify({ token, env: "sandbox", event: "game_start", auto: true, seconds: 5 }, now).body).aps;
+  assertEquals(aps.alert, { "title-loc-key": "PUSH_GAME_START_TITLE", "loc-key": "PUSH_GAME_START_BODY", "loc-args": [] });
+  assertEquals(aps["interruption-level"], "active");
+  assert(!("category" in aps));
+});
+
+Deno.test("activity: game started alerts with sound, no auto text, and stays 60 s after the end", () => {
+  const up = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "started", since: now - 100, queue: "Ranked Solo/Duo", auto: true } }, now).body).aps;
+  assertEquals(up.alert, { title: { "loc-key": "PUSH_GAME_START_TITLE" },
+    body: { "loc-key": "PUSH_GAME_START_BODY", "loc-args": ["0"] }, sound: "default" });
+  const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end",
+    state: { phase: "started", since: now - 100 } }, now).body).aps;
+  assertEquals(end["dismissal-date"], now + 60);
+  assertEquals(end["content-state"].phase, "started");
+  // Match found stays silent: the separate alert push rings.
+  const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "found", since: now, deadline: now + 10 } }, now).body).aps;
+  assert(!("sound" in found.alert));
+});
+
 Deno.test("activity: end gets a dismissal date, start carries attributes", () => {
   const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: { phase: "locked", since: now } }, now).body).aps;
   assertEquals(end["dismissal-date"], now + 30);

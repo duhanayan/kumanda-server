@@ -612,6 +612,7 @@ I18N.register("pt_BR", {
   "desktop.push.ev.ready_check": "Partida encontrada",
   "desktop.push.ev.ban_turn": "Banimento",
   "desktop.push.ev.pick_turn": "Escolha",
+  "desktop.push.ev.game_start": "Início da partida",
   "desktop.push.allOff": "Todas as notificações desativadas",
 
   "gamePhase.None": "Início",

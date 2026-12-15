@@ -612,6 +612,7 @@ I18N.register("th_TH", {
   "desktop.push.ev.ready_check": "พบแมตช์",
   "desktop.push.ev.ban_turn": "แบน",
   "desktop.push.ev.pick_turn": "เลือก",
+  "desktop.push.ev.game_start": "เกมเริ่ม",
   "desktop.push.allOff": "ปิดการแจ้งเตือนทั้งหมด",
 
   "gamePhase.None": "หน้าหลัก",

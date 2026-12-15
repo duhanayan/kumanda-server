@@ -10,6 +10,7 @@ olaylarını üretir. Android uygulamasındaki arka plan servisi aynı kurallar�
 | `ready_check` | aşama `ReadyCheck` oldu ve benim yanıtım `None`                      | aşamaya giriş zamanı   |
 | `ban_turn`    | benim `ban` eylemim `isInProgress`, tamamlanmamış, PLANNING değil    | eylem kimliği          |
 | `pick_turn`   | aynısı `pick` için                                                  | eylem kimliği          |
+| `game_start`  | sıradan / maç kabulünden / seçimden oyuna (`GameStart`…) geçildi     | geçiş zamanı           |
 
 Eylem kimlikleri her şampiyon seçiminde baştan başladığı için görülenler oturum (gameId)
 değişince sıfırlanır. Otomatik mod olayı kendisi halledecekse yine bildirilir ama `auto=True`
@@ -23,7 +24,13 @@ import kumanda_autopilot as auto_settings
 READY_CHECK = "ready_check"
 BAN_TURN = "ban_turn"
 PICK_TURN = "pick_turn"
-EVENTS = (READY_CHECK, BAN_TURN, PICK_TURN)
+GAME_START = "game_start"
+EVENTS = (READY_CHECK, BAN_TURN, PICK_TURN, GAME_START)
+# Kayıtta belirtilmezse kapalı olan olaylar: bunları bilmeyen eski uygulamada metin (yerelleştirme) yok.
+OPT_IN_EVENTS = (GAME_START,)
+PRE_GAME = ("Matchmaking", "ReadyCheck", "ChampSelect")
+IN_GAME = ("GameStart", "InProgress", "Reconnect")
+GAME_START_TTL = 60
 
 READY_CHECK_TTL = 15  # sn: maç kabul ekranı ~12 sn açık kalır
 MIN_TURN_TTL = 10
@@ -142,6 +149,11 @@ class EventDetector:
         elif phase != "ChampSelect":
             # Seçimden çıkıldı (ör. biri kaçtı): yeni seçim aynı gameId ile gelse de baştan say
             self.session, self.seen_actions = None, set()
+
+        # --- Oyun başladı (yalnızca maç öncesinden geçişte; yeniden bağlanma ya da açılışta oyunda olmak sayılmaz) ---
+        if phase in IN_GAME and self.phase in PRE_GAME:
+            events.append(PushEvent(event=GAME_START, dedupe=str(int(now)), auto=False, seconds=None,
+                                    expiresIn=GAME_START_TTL))
 
         self.phase = phase
         return events

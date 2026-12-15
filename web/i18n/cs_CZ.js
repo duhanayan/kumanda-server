@@ -612,6 +612,7 @@ I18N.register("cs_CZ", {
   "desktop.push.ev.ready_check": "Zápas nalezen",
   "desktop.push.ev.ban_turn": "Ban",
   "desktop.push.ev.pick_turn": "Výběr",
+  "desktop.push.ev.game_start": "Hra začala",
   "desktop.push.allOff": "Všechna oznámení vypnuta",
 
   "gamePhase.None": "Hlavní nabídka",

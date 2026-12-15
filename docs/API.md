@@ -60,7 +60,7 @@ all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when reques
 
 ## Notifications (iPhone, APNs)
 
-Contract v1. Notifications for three events, even while the phone is locked: **match found**, **ban turn**, **pick turn**.
+Contract v1. Notifications for four events, even while the phone is locked: **match found**, **ban turn**, **pick turn**, **game start**.
 The server sends notifications to iPhone via APNs; the Android app doesn't use server notifications and applies the same
 detection rules over `/api/state` in its own background service.
 
@@ -74,6 +74,7 @@ key) reads the client and derives events from the same snapshot before autopilot
 | `ready_check` | Phase became `ReadyCheck` and my `playerResponse` is `None` | Time the phase was entered (epoch s) |
 | `ban_turn` | In champion select my `ban` action is `isInProgress` and not completed; the timer is **not** `PLANNING` (the hover phase doesn't count) | Action `id` |
 | `pick_turn` | Same for `pick` | Action `id` |
+| `game_start` | Phase goes from `Matchmaking` / `ReadyCheck` / `ChampSelect` to `GameStart` / `InProgress` / `Reconnect` (not on reconnecting, nor when the desktop starts mid-game) | Transition time |
 
 No second notification is sent for the same dedupe key. Because action IDs restart (from 0) in every champion select,
 the seen set is reset when the select session changes or champion select is left.
@@ -82,7 +83,7 @@ sent, but with the `*_AUTO` body.
 
 Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test` → `kumanda_match.caf`,
 `ban_turn` → `kumanda_ban.caf`, `pick_turn` → `kumanda_pick.caf` (`aps.sound`; also sent to the push relay as
-`sound`). An app without these files plays the default sound.
+`sound`). An app without these files plays the default sound. `game_start` plays the default sound.
 
 ### Registration (requires `X-Key`)
 
@@ -101,7 +102,8 @@ Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test
   Both optional, 32–200 hex characters; omitted or empty clears them. The phone re-registers when either changes.
 
 - If the same token registers again, the registration is updated (name, environment, event preferences). At most 20 devices; beyond that the oldest is dropped.
-- Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`.
+- Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`,
+  except `game_start` → `false` (apps that don't send it don't have its text).
 - Without notification permission the iOS app (after 1.6.0) still registers, with every event `false`: Live Activities
   don't need notification permission, so such a phone gets only the Live Activity (start, updates, end), never an alert.
 - Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
@@ -151,13 +153,17 @@ While a device has an activity token, the autopilot loop (1 s) turns each client
 content state (`kumanda_live_activity.py`) and sends it only when something visible changes:
 
 ```jsonc
-{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing",
+{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing" | "started",
  "since": 1765000000,      // epoch s: when the queue started (stopwatch)
  "deadline": 1765000030,   // epoch s, optional: end of the accept timer / champ-select timer
  "queue": "Ranked Solo/Duo", "champion": "Ahri", "auto": false}
 ```
 
-Game start, lobby or the client closing ends the activity (`event: end`, dismissed after 30 s). Topic
+Game start ends the activity with `phase: "started"`: a phone in the background first gets an update with an alert
+(`PUSH_GAME_START_*`, default sound; an end event can't carry an alert), then `event: end` dismissed after 60 s. A phone
+in the foreground gets only the end (the app shows it itself); an app that never reported its state (1.6.0) doesn't
+know `started` and gets the end with the last content. Lobby or the client closing ends the activity with the last
+content (`event: end`, dismissed after 30 s). Topic
 `<bundleId>.push-type.liveactivity`, `apns-push-type: liveactivity`, priority 5 for updates and 10 for start/end.
 Only the player's own turn, own champion and timers the client already shows are included.
 
@@ -197,6 +203,7 @@ in the desktop status.
 | `ban_turn` | `PUSH_BAN_TURN_TITLE` | `PUSH_BAN_TURN_BODY` / `PUSH_BAN_TURN_BODY_AUTO` | `["<seconds left>"]` / `[]` | `TURN` |
 | `pick_turn` | `PUSH_PICK_TURN_TITLE` | `PUSH_PICK_TURN_BODY` / `PUSH_PICK_TURN_BODY_AUTO` | `["<seconds left>"]` / `[]` | `TURN` |
 | `push_test` | `PUSH_TEST_TITLE` | `PUSH_TEST_BODY` | `[]` | none (`interruption-level: active`) |
+| `game_start` | `PUSH_GAME_START_TITLE` | `PUSH_GAME_START_BODY` | `[]` | none (`interruption-level: active`) |
 
 Full list of localization keys (in the iOS app's `Localizable.strings`, in 22 languages):
 `PUSH_READY_CHECK_TITLE`, `PUSH_READY_CHECK_BODY`, `PUSH_READY_CHECK_BODY_AUTO`, `PUSH_BAN_TURN_TITLE`,

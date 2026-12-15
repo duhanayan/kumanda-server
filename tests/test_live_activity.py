@@ -53,9 +53,23 @@ class LiveActivityTest(unittest.TestCase):
         kind, st = self.up("ChampSelect", session=session([{"id": 2, "type": "pick", "isInProgress": True}], timer=plan))
         self.assertEqual(st["phase"], "waiting")
 
-    def test_game_start_and_lobby_end_the_activity(self):
+    def test_game_start_ends_with_started(self):
+        self.up("Matchmaking", search={"timeInQueue": 42})
+        self.up("ChampSelect", session=session([{"id": 2, "type": "pick", "isInProgress": True}], champion=103))
+        for phase in ("GameStart", "InProgress", "Reconnect"):
+            t = ActivityTracker()
+            t.update("Matchmaking", now=self.now, queue="Ranked Solo/Duo", search={"timeInQueue": 42})
+            kind, st = t.update(phase, now=self.now)
+            self.assertEqual((kind, st), ("end", {"phase": "started", "since": self.now - 42, "queue": "Ranked Solo/Duo",
+                                                  "champion": "", "auto": False}), phase)
+        kind, st = self.up("GameStart")
+        self.assertEqual((kind, st["phase"], st["champion"]), ("end", "started", "Ahri"))
+        self.assertNotIn("deadline", st)
+        self.assertIsNone(self.up("InProgress"))  # zaten bitti
+
+    def test_lobby_ends_with_last_state(self):
         self.up("Matchmaking")
-        kind, st = self.up("InProgress")
+        kind, st = self.up("Lobby")
         self.assertEqual((kind, st["phase"]), ("end", "queue"))
         self.assertIsNone(self.up("Lobby"))  # zaten bitti
 
@@ -80,6 +94,15 @@ class ActivityAlertTest(unittest.TestCase):
         assert "sound" not in p["aps"]["alert"]
         assert "alert" not in apns.build_activity_payload("update", {"phase": "queue"}, now=100, alert=True)["aps"]
         assert "alert" not in apns.build_activity_payload("update", {"phase": "found"}, now=100)["aps"]
+
+    def test_game_started_alert_rings_and_stays_a_minute(self):
+        import kumanda_apns as apns
+        st = {"phase": "started", "since": 1, "queue": "", "champion": "", "auto": True}
+        up = apns.build_activity_payload("update", st, now=100, alert=True)["aps"]
+        self.assertEqual(up["alert"], {"title": {"loc-key": "PUSH_GAME_START_TITLE"},
+                                       "body": {"loc-key": "PUSH_GAME_START_BODY", "loc-args": ["0"]},
+                                       "sound": "default"})
+        self.assertEqual(apns.build_activity_payload("end", st, now=100)["aps"]["dismissal-date"], 160)
 
 
 if __name__ == "__main__":
