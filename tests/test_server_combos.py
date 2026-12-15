@@ -839,7 +839,7 @@ class ActionCombosTest(HttpBase):
         self.assertEqual((sent["recommendationChampionId"], sent["recommendationIndex"]), (1, 0))
         self.assertEqual((sent["primaryStyleId"], sent["subStyleId"], sent["selectedPerkIds"]),
                          (8000, 8100, list(range(9))))
-        self.assertEqual(sent["name"], "Annie")
+        self.assertTrue(sent["name"].startswith("Annie"), sent["name"])
         self.assertEqual(lcu.calls[1][2], 42)
         # The user's own pages (and an old "Kumanda" page) are left alone.
         self.assertNotIn(("PUT", "/lol-perks/v1/pages/5"), lcu.written())
@@ -855,7 +855,7 @@ class ActionCombosTest(HttpBase):
         self.assertEqual(lcu.written(), [("PUT", "/lol-perks/v1/pages/9"), ("PUT", "/lol-perks/v1/currentpage")])
         sent = lcu.calls[0][2]
         self.assertEqual((sent["id"], sent["order"], sent["isTemporary"], sent["recommendationIndex"]), (9, 0, True, 0))
-        self.assertEqual(sent["name"], "Annie")
+        self.assertTrue(sent["name"].startswith("Annie"), sent["name"])
 
     def test_apply_runes_falls_back_when_the_client_rejects_temporary_pages(self):
         lcu = self.use(action_routes(), writes={("POST", "/lol-perks/v1/pages"): (400, {"message": "nope"})})

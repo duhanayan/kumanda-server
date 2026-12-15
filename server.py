@@ -841,8 +841,10 @@ KUMANDA_PAGE = "Kumanda"
 
 def _apply_temporary(r, idx, champion_id, champ, perks):
     """Öneriyi istemcinin geçici (önerilen) sayfasına yazar. (status, data, page_id)."""
+    # İstemcinin kendi adlandırması: "Lissandra - Electrocute".
+    keystone = (perk_info().get(perks[0]) or {}).get("name", "") if perks else ""
     body = {
-        "name": champ or "Recommended",
+        "name": " - ".join(x for x in (champ, keystone) if x) or "Recommended",
         "primaryStyleId": r["primaryPerkStyleId"],
         "subStyleId": r["secondaryPerkStyleId"],
         "selectedPerkIds": perks,
