@@ -13,7 +13,7 @@ API: see "Push relay" in [`docs/API.md`](../docs/API.md).
 ## Deploy on Cloudflare Workers (free plan)
 
 The relay runs as the `kumanda-push` Worker (`relay/worker.ts`, config in `relay/wrangler.toml`), served at
-`push.kumanda.site` as a Worker custom domain (Cloudflare creates the DNS record).
+`push.leagueremote.com` as a Worker custom domain (Cloudflare creates the DNS record).
 
 1. Create an APNs key: Apple Developer → Certificates, IDs & Profiles → Keys → **+**, enable
    *Apple Push Notifications service (APNs)* for Sandbox & Production, download `AuthKey_<KEYID>.p8`
@@ -24,10 +24,10 @@ The relay runs as the `kumanda-push` Worker (`relay/worker.ts`, config in `relay
    npx wrangler deploy
    npx wrangler secret put APNS_KEY_P8 < AuthKey_<KEYID>.p8
    ```
-3. Check: `curl https://push.kumanda.site/` → `kumanda push relay`. A POST with a fake token should come back
+3. Check: `curl https://push.leagueremote.com/` → `kumanda push relay`. A POST with a fake token should come back
    with `{"status":400,"reason":"BadDeviceToken"}`, which proves the APNs key is accepted.
 
-The desktop app uses `https://push.kumanda.site` by default; set `KUMANDA_PUSH_RELAY` to point elsewhere or
+The desktop app uses `https://push.leagueremote.com` by default; set `KUMANDA_PUSH_RELAY` to point elsewhere or
 `off` to disable it.
 
 ## Run locally

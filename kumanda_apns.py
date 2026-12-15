@@ -6,7 +6,7 @@
 
 İki yol var:
 - Röle (varsayılan): yerel anahtar yoksa bildirimler Kumanda push rölesine (`KUMANDA_PUSH_RELAY`,
-  varsayılan https://push.kumanda.site; "off" kapatır) düz HTTPS ile gider. Röle durumsuzdur, hiçbir şey
+  varsayılan https://push.leagueremote.com; "off" kapatır) düz HTTPS ile gider. Röle durumsuzdur, hiçbir şey
   saklamaz ve yükü kendi sabit sözlüğünden kurar (relay/main.ts). Ek paket gerektirmez.
 - Yerel anahtar: geliştirici kendi .p8 anahtarını kaydederse doğrudan APNs'e gider. Bunun için
   httpx[http2] ve cryptography gerekir; yoksa `deps_missing()` eksikleri söyler.
@@ -47,7 +47,7 @@ SOUNDS = {"ready_check": "kumanda_match.caf", "ban_turn": "kumanda_ban.caf", "pi
           "push_test": "kumanda_match.caf"}
 TEST_EVENT = "push_test"
 TEST_TTL = 5 * 60
-DEFAULT_RELAY = "https://push.kumanda.site"
+DEFAULT_RELAY = "https://push.leagueremote.com"
 
 
 def relay_url():

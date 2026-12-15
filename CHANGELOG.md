@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Diagnostic log:** everything the desktop prints (commands, push, Auto mode, errors, uncaught exceptions) also goes to `logs/kumanda.log` in the data folder with millisecond timestamps, plus a per-minute request summary (how often the phone polls, slowest request, which addresses) and game phase changes. Rotates at 2 MB (3 backups); the access key is never written
+- **Push relay address:** the default is now `https://push.leagueremote.com`. The relay answers on both addresses, so `push.kumanda.site` keeps working for desktop 1.6.x.
 
 - **Live Activity says "Game started":** when the game starts, the iPhone's Live Activity shows "Game started" with an alert (Dynamic Island opens, Lock Screen lights up, default sound) and goes away a minute later, instead of just disappearing. Older phone apps (1.6.0) still get the old ending. A phone without a Live Activity gets a "Game started" notification instead (new `game_start` event, off unless the app asks for it, so 1.6.0 never gets it; shown in the desktop's device list). The relay accepts the new `started` phase (needs a relay redeploy before this desktop ships).
 - **Live Activity says "Game started":** when the game starts, the iPhone's Live Activity shows "Game started" with an alert (Dynamic Island opens, Lock Screen lights up, default sound) and goes away a minute later, instead of just disappearing. Older phone apps (1.6.0) still get the old ending. The relay accepts the new `started` phase (needs a relay redeploy before this desktop ships).

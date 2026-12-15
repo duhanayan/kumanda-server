@@ -19,11 +19,11 @@ Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIE
 The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
-https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+https://leagueremote.com/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
 
-The parameters are in the fragment (after `#`), so a browser never sends them to kumanda.site. With the phone app
-installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the `kumanda.site/pair` page
+The parameters are in the fragment (after `#`), so a browser never sends them to leagueremote.com. With the phone app
+installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the `leagueremote.com/pair` page
 sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
 before 1.5.1 only understand that older form.
 
@@ -137,7 +137,7 @@ Registrations are stored in `push_devices.json` (0600) in the data folder. If AP
 Without a local APNs key, notifications go through the Kumanda push relay (`relay/main.ts`, a Cloudflare Worker), so the
 developer's APNs key never ships to users' computers. The relay is stateless: it stores and logs nothing and
 builds every payload itself from a fixed vocabulary (the localization keys and Live Activity phases below), so it
-can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `https://push.kumanda.site`;
+can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `https://push.leagueremote.com`;
 `off` disables it, only `https://` or `http://localhost` are accepted). Plain HTTPS via `urllib`: no extra packages.
 
 - `POST /v1/notify` `{token, env, event, auto, seconds?, host, dedupe}` → APNs alert (same payload as below).
