@@ -1,8 +1,22 @@
 {
-  "fmt": { "lineWidth": 120 },
-  "imports": { "@std/assert": "jsr:@std/assert@1" },
+  "fmt": {
+    "lineWidth": 120,
+    "include": [
+      "src/",
+      "test/"
+    ]
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@1"
+  },
   "tasks": {
     "test": "deno test --allow-read test/",
     "check": "deno fmt --check && deno lint && deno test --allow-read test/"
+  },
+  "lint": {
+    "include": [
+      "src/",
+      "test/"
+    ]
   }
 }

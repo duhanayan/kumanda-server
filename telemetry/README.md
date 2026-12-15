@@ -63,7 +63,7 @@ Workers free plan: 100k requests/day, 10 ms CPU per request (validation + hashin
 | `POST /v1/errors` | error reports, `202 {"ok":true,"groups":[fp…]}` |
 | `POST /v1/perf` | performance summary, `202 {"ok":true}` |
 | `GET /admin` | owner dashboard (page holds no data) |
-| `GET /admin/api/{overview,errors,error?fp=,screens?by=screen|device|os|version|screen_device,requests[?by=os],process}` | JSON; filters `days`, `app`, `platform`, `version` |
+| `GET /admin/api/…` | JSON: `overview`, `errors`, `error?fp=`, `screens?by=` (`screen`, `device`, `os`, `version`, `screen_device`), `requests` (`?by=os`), `process`; filters `days`, `app`, `platform`, `version` |
 
 Client rules: 2xx → drop the batch; 400/404/405/413/415 → drop (bad data, never retried); 429/503/5xx/network →
 keep and retry later (honour `Retry-After`, otherwise exponential backoff up to 6 h).
@@ -98,7 +98,7 @@ Without either, `/admin` answers 404.
 
 ### Queries from the terminal
 
-`scripts/query.sh errors|crashfree|screens|devices|requests|process [days]` and `scripts/query.sh samples <fp>`
+`scripts/query.sh <errors, crashfree, screens, devices, requests or process> [days]` and `scripts/query.sh samples <fp>`
 run SQL with your wrangler login (`--local` for `wrangler dev` data).
 
 ### GitHub issues (optional, off)

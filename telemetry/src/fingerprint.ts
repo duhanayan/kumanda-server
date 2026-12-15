@@ -34,7 +34,7 @@ export function frames(stack: string): string[] {
     if (m) {
       const f = `${m[1]}+${m[2]}`;
       out.push(f);
-      if (/^Runner|^League Remote|^Kumanda/.test(m[1])) own.push(f);
+      if (/^(Runner|App|League_Remote|Kumanda)$/.test(m[1])) own.push(f);
     }
   }
   // Python prints the innermost frame last; Dart and native print it first.
