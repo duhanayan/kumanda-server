@@ -1514,7 +1514,8 @@ class AuthCombosTest(HttpBase):
         self.use(offline=True)
         status, body = self.call("GET", "/api/state")
         self.assertEqual((status, body["connected"]), (200, False))
-        self.assertEqual(set(body), {"connected", "webVersion", "serverName", "serverVersion"})
+        self.assertEqual(set(body), {"connected", "webVersion", "serverName", "serverVersion", "minAppVersion",
+                                     "desktopUpdate"})
         status, body = self.call("GET", "/api/runes")
         self.assertEqual((status, body["code"]), (503, "CLIENT_NOT_FOUND"))
 

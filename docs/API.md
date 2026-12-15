@@ -256,6 +256,8 @@ batch request for recent players.
   "connected": true,                 // if false, only webVersion, serverName, serverVersion and launch (see Launching) are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
+  "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
+  "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
@@ -403,6 +405,26 @@ the one-phone rule. Check `lobby.memberActions` before offering them.
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
 Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
+
+## Version handshake
+
+The phone app (App Store) and the desktop app (updates itself from GitHub every 2 hours) can drift apart.
+
+- **App too old.** The desktop sends `minAppVersion` (server constant `MIN_APP_VERSION`) in `/api/hello` (no key) and
+  `/api/state`. An app older than that shows a blocking "Update required" screen whose only button opens the store page.
+  Bump `MIN_APP_VERSION` by hand only in a desktop release that really breaks older apps. Apps that predate this field
+  (1.6.0 and older) ignore it.
+- **Desktop too old.** The app has its own minimum desktop version. If `serverVersion` is lower it calls
+  `POST /api/update/check` (key and the one-phone rule required, body ignored) → `200 {"ok": true, "started": bool,
+  "state", "version"}`. This only moves the regular GitHub release check forward: the phone cannot pass a URL or a
+  version, the desktop still installs only the latest GitHub release whose SHA-256 digest matches. At most one check per
+  5 minutes (`kumanda_update.REQUEST_COOLDOWN`); a call inside that window just returns the current state. An update
+  requested this way installs even though the phone is connected (the normal checks wait while a phone is in
+  lobby/queue/champ select); the desktop then quits, swaps itself and starts again (macOS and Windows).
+- `desktopUpdate.state` (also in `/api/state`): `idle` (no newer release) | `checking` | `downloading` | `ready` |
+  `installing` | `available` (newer release exists but this copy can't replace itself, e.g. a read-only install) |
+  `error` (offline, bad download) | `unsupported` (running from source or with `KUMANDA_NO_UPDATE=1`).
+  `idle`, `available`, `error` and `unsupported` after a request mean the user has to update the desktop by hand.
 
 ## Launching the League client (POST `/api/client/launch`)
 
@@ -603,7 +625,7 @@ Invitation: `fromCode: "unknown_friend"` → name not found ("A friend").
 The server announces itself via Bonjour/mDNS as `_kumanda._tcp.local.` (TXT: `v=1`, `name`, `ver`; the access key is not announced).
 The endpoints below **don't require a key**:
 
-- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "summoner": {"name", "tag", "icon"} | null}`:
+- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "minAppVersion", "summoner": {"name", "tag", "icon"} | null}`:
   tells whether the address is Kumanda and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
 - `GET /api/hello/icon` → the signed-in player's profile icon (JPEG); 404 if none. No other images are accessible without a key.
 - `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code": "", "name", "ttl", "approved"?}`. There is no comparison code
