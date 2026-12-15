@@ -113,7 +113,7 @@ date.
 
 Questions or requests: open an issue at
 <https://github.com/duhanayan/kumanda-server/issues>. The current version of this policy is at
-<https://kumanda.site/privacy.html>.
+<https://leagueremote.com/privacy.html>.
 
 *Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
 anyone officially involved in producing or managing Riot Games properties. Riot Games, and all
@@ -229,7 +229,7 @@ Bu politika değişirse güncel sürüm yeni yürürlük tarihiyle bu adreste ya
 ### İletişim
 
 Soru ve talepler için: <https://github.com/duhanayan/kumanda-server/issues> adresinde bir issue aç. Bu politikanın güncel
-sürümü: <https://kumanda.site/tr/privacy.html>.
+sürümü: <https://leagueremote.com/tr/privacy.html>.
 
 *Kumanda, Riot Games tarafından onaylanmamıştır ve Riot Games'in ya da Riot Games mülklerinin
 üretimi veya yönetiminde resmî olarak yer alan herhangi birinin görüşlerini yansıtmaz. Riot Games
