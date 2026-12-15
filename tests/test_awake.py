@@ -101,5 +101,45 @@ class BackendTest(unittest.TestCase):
         self.assertIsNone(awake.default_backend("linux"))
 
 
+class FakeProcessInfo:
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    def beginActivityWithOptions_reason_(self, options, reason):
+        if self.fail:
+            raise RuntimeError("no AppKit")
+        self.calls.append((options, reason))
+        return object()
+
+
+class AppNapTest(unittest.TestCase):
+    """Menü çubuğunda gizli duran uygulamayı macOS App Nap'e alıp ağ sunucusunu uyutuyordu: telefon bağlanamıyor,
+    menüden açılan pencere boş kalıyordu."""
+
+    def setUp(self):
+        awake._app_nap_activity = None
+        self.addCleanup(setattr, awake, "_app_nap_activity", None)
+
+    def test_begins_activity_once_on_macos(self):
+        pi = FakeProcessInfo()
+        self.assertTrue(awake.prevent_app_nap(pi, platform="darwin"))
+        self.assertTrue(awake.prevent_app_nap(pi, platform="darwin"))
+        self.assertEqual(len(pi.calls), 1, "etkinlik bir kez başlar, uygulama boyunca tutulur")
+        options = pi.calls[0][0]
+        self.assertEqual(options & 0x00FFFFFF & ~(1 << 20), options & 0x00FFFFFF)
+        self.assertFalse(options & (1 << 20), "sistem uykusu engellenmez")
+
+    def test_other_platforms_and_failures(self):
+        pi = FakeProcessInfo()
+        self.assertFalse(awake.prevent_app_nap(pi, platform="win32"))
+        self.assertEqual(pi.calls, [])
+        self.assertFalse(awake.prevent_app_nap(FakeProcessInfo(fail=True), platform="darwin"))
+
+    def test_bundle_disables_app_nap(self):
+        spec = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kumanda.spec"),
+                    encoding="utf-8").read()
+        self.assertIn('"LSAppNapIsDisabled": True', spec)
+
+
 if __name__ == "__main__":
     unittest.main()

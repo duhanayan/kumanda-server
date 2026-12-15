@@ -107,3 +107,37 @@ class KeepAwake:
             sleep(CHECK_EVERY)
         if self.holding and self.backend is not None:
             self.backend.release()
+
+
+# --- macOS App Nap ---------------------------------------------------------------------------------------------
+# Kumanda çoğunlukla menü çubuğunda, penceresi gizli çalışır. macOS böyle bir uygulamayı bir süre sonra App Nap'e
+# alır: zamanlayıcılar ertelenir, ağ dinleyen iş parçacığı uyandırılmaz. Sonuç: telefonun istekleri kuyrukta
+# bekler, bilgisayar ağda "yok" görünür, menü çubuğundan açılan pencere (127.0.0.1'den yüklenir) boş kalır.
+# Bir "etkinlik" bildirmek bunu önler. Sistem uykusuna izin verilir (onu maç sürecinde caffeinate yönetir).
+
+# NSActivityUserInitiated (0x00FFFFFF) eksi NSActivityIdleSystemSleepDisabled (1 << 20)
+NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP = 0x00FFFFFF & ~(1 << 20)
+
+_app_nap_activity = None  # bırakılırsa etkinlik biter: uygulama ömrü boyunca tutulur
+
+
+def prevent_app_nap(process_info=None, platform=None):
+    """macOS'ta App Nap'i kapatır (bir kez). Başarılıysa True. Diğer platformlarda ya da PyObjC yoksa False."""
+    global _app_nap_activity
+    if (platform or sys.platform) != "darwin":
+        return False
+    if _app_nap_activity is not None:
+        return True
+    try:
+        if process_info is None:
+            import Foundation
+            process_info = Foundation.NSProcessInfo.processInfo()
+            options = Foundation.NSActivityUserInitiatedAllowingIdleSystemSleep
+        else:
+            options = NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP
+        _app_nap_activity = process_info.beginActivityWithOptions_reason_(
+            options, "Kumanda serves the phone app on the local network")
+    except Exception:  # noqa: BLE001 - App Nap kapatılamazsa uygulama yine çalışır
+        return False
+    return _app_nap_activity is not None
+

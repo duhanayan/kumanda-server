@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **macOS: the desktop app no longer goes unreachable after a while:** sitting in the menu bar with its window hidden, the app was put into App Nap by macOS. The HTTP server thread stopped being woken: phone requests waited in the queue, the computer looked offline on the network, and the window opened from the menu bar stayed empty. The app now tells macOS it is serving the phone (`NSProcessInfo.beginActivity`, system sleep still allowed) and the bundle sets `LSAppNapIsDisabled`. The self-test reports `appNap`.
 - **No sleep during a match:** while the League client is in queue, ready check, champion select or a game, the computer doesn't go to sleep from inactivity (macOS `caffeinate -i`, Windows `SetThreadExecutionState`). The screen can still turn off. Released when the match ends or the client closes.
 
 - **Launch League on macOS, launch progress:** when the Riot Client is already open (it starts at login on macOS), League is started through the Riot Client's local API; before, only the Riot Client window came up. If the Riot Client needs to start or sign in first, League starts once it is signed in. While the client isn't connected, `/api/state` reports `launch.stage` (`riot_client` / `sign_in` / `league`) so the app can show progress.
