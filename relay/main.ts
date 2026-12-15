@@ -97,6 +97,14 @@ function contentState(s: unknown, now: number) {
   return out;
 }
 
+/** Until when the content is current (then iOS shows "not updating" and the timer stops): 30 s after the
+ *  countdown ends, 1 min for "accepted", 30 min otherwise. Same rule as kumanda_apns.activity_stale_date and
+ *  the app's LiveActivityBridge.staleDate. */
+export function staleDate(cs: Record<string, unknown>, t: number): number {
+  if (typeof cs.deadline === "number") return Math.max(cs.deadline, t) + 30;
+  return t + (cs.phase === "accepted" ? 60 : 30 * 60);
+}
+
 /** POST /v1/activity → a Live Activity push: event update | end, or start (push-to-start token). */
 export function buildActivity(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
   if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
@@ -105,6 +113,7 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
   const t = Math.floor(now);
   const aps: Record<string, unknown> = { timestamp: t, event, "content-state": contentState(b.state, now) };
   if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + 30;
+  else aps["stale-date"] = staleDate(aps["content-state"] as Record<string, unknown>, t);
   if (event === "start") {
     aps["attributes-type"] = "KumandaActivityAttributes";
     aps.attributes = { host: shortText(b.host ?? "", 64) ?? "" };

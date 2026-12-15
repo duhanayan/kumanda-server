@@ -196,6 +196,19 @@ class ServiceTest(unittest.TestCase):
         reloaded = push.DeviceRegistry(svc.devices.data_dir)
         self.assertEqual(svc.delivery(reloaded.all()[0]), "alert")
 
+    def test_end_orphan_activities(self):
+        """Bu çalışmanın bilmediği etkinlik (masaüstü yeniden başladı): bir kez, hemen kaldırılarak biter."""
+        svc = self.make()
+        svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2)))
+        self.assertEqual(svc.end_orphan_activities(now=500), 1)
+        note = svc.sender.notes[-1]
+        self.assertEqual((note.event, note.token, note.dismiss_now), ("end", "ef" * 32, True))
+        self.assertEqual(note.state["phase"], "queue")
+        self.assertFalse(svc.devices.all()[0].get("activityToken"))
+        self.assertEqual(svc.end_orphan_activities(now=501), 0, "belirteç silindi: bir kez")
+        self.assertEqual(self.make(configured=False).end_orphan_activities(), 0)
+
     def test_activity_end_reaches_foreground_device(self):
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
