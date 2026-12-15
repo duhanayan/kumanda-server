@@ -369,6 +369,7 @@ class PushService:
             if kind != "end" and self.delivery(dev) not in ("activity", "both"):
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
+            done = self._fallback(dev, state, host) if alert and not started else None
             if tok and started:
                 # Oyun başladı. Durumunu bildirmeyen eski uygulama (1.6.0) bu aşamayı bilmez: son içerikle biter.
                 # Arka plandaki cihaza önce uyarılı güncelleme (bitişte uyarı verilemez), sonra bitiş; öndeki
@@ -383,7 +384,6 @@ class PushService:
                 self.devices.clear_activity_token(tok)
                 n += 1
             elif tok:
-                done = self._fallback(dev, state, host) if alert else None
                 self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
