@@ -82,15 +82,20 @@ def scrub(text, secrets=()):
     return out
 
 
-_ID = re.compile(r"/(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9_-]{60,})(?=/|$)", re.I)
+def _is_id(seg):
+    """Yol parçası bir kimlik mi (sayı, UUID, PUUID, sohbet kimliği `x@pvp.net`, uzun/karışık dizgi)?"""
+    return bool(seg) and (seg.isdigit() or "@" in seg or "%" in seg or len(seg) >= 24
+                          or (len(seg) >= 8 and re.search(r"\d", seg) and re.search(r"[A-Za-z]", seg)
+                              and not re.fullmatch(r"v\d+", seg)))
 
 
 def route_name(method, path):
-    """`GET /lol-summoner/v1/summoners/123` → `GET /lol-summoner/v1/summoners/{id}` (sorgu ve kimlikler atılır)."""
+    """`GET /lol-summoner/v1/summoners/123` → `GET /lol-summoner/v1/summoners/{id}`: sorgu dizesi ve kimlikler
+    (ad, PUUID, sohbet kimliği gibi kişisel olabilecek parçalar) atılır, yalnız uç adı kalır."""
     path = path.split("?", 1)[0].split("#", 1)[0] or "/"
-    path = _ID.sub("/{id}", path)
+    path = "/".join("{id}" if _is_id(p) else p for p in path.split("/"))
     path = re.sub(r"[^A-Za-z0-9_/{}.:@-]", "_", path)[:95]
-    return f"{method.upper()[:7]} {path}"
+    return f"{re.sub(r'[^A-Z]', '', method.upper())[:7] or 'GET'} {path}"
 
 
 def bucket(ms):
@@ -184,7 +189,7 @@ class Telemetry:
         self.url = None if override.lower() == "off" else (override or url or DEFAULT_URL or None)
         if self.url:
             self.url = self.url.rstrip("/")
-        self.secrets = [s for s in secrets if s]
+        self._secrets = secrets  # liste ya da (anahtar değişebildiği için) liste döndüren işlev
         self.log_lines = log_lines or (lambda n: [])
         self.opener = opener or _open
         self.clock = clock
@@ -205,6 +210,14 @@ class Telemetry:
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread = None
+
+    @property
+    def secrets(self):
+        try:
+            values = self._secrets() if callable(self._secrets) else self._secrets
+            return [v for v in values if v]
+        except Exception:  # noqa: BLE001
+            return []
 
     # --- ayarlar ---
     @staticmethod
@@ -514,6 +527,8 @@ def install(data_dir, version, secrets=(), log_lines=None, **kw):
         if _state is not None:
             return _state
         _state = Telemetry(data_dir, version, secrets=secrets, log_lines=log_lines, **kw)
+    if not _state.url:
+        return _state  # adres yok: ayarlar okunur/yazılır ama hiçbir şey toplanmaz, dosyalara dokunulmaz
     _state.take_crash_log()
     _hook()
     _state.start()
@@ -548,8 +563,12 @@ def state():
     return _state
 
 
+def _active():
+    return _state is not None and bool(_state.url)
+
+
 def event(kind, type_, message="", stack="", fatal=False, context=None):
-    if _state:
+    if _active():
         try:
             _state.event(kind, type_, message, stack, fatal=fatal, context=context)
         except Exception:  # noqa: BLE001
@@ -557,7 +576,7 @@ def event(kind, type_, message="", stack="", fatal=False, context=None):
 
 
 def exception(kind, exc, fatal=False, context=None):
-    if _state:
+    if _active():
         try:
             _state.exception(kind, exc, fatal=fatal, context=context)
         except Exception:  # noqa: BLE001
@@ -572,7 +591,7 @@ def current_exception(kind, context=None):
 
 
 def note_request(kind, method, path, ms, ok=True):
-    if _state:
+    if _active():
         try:
             _state.note_request(kind, method, path, ms, ok)
         except Exception:  # noqa: BLE001
@@ -580,7 +599,7 @@ def note_request(kind, method, path, ms, ok=True):
 
 
 def note_startup(ms):
-    if _state:
+    if _active():
         _state.note_startup(ms)
 
 

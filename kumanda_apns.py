@@ -398,6 +398,11 @@ class RelayTransport:
                 return int(d.get("status") or 0), d.get("reason") or None
             return e.code, d.get("error") or "Relay"
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            try:  # telemetri: röleye ulaşılamıyor (aynıları sayaçla tek rapor)
+                import kumanda_telemetry
+                kumanda_telemetry.event("relay", "RelayUnreachable", type(e).__name__)
+            except Exception:  # noqa: BLE001
+                pass
             raise OSError("RelayUnreachable") from e
         try:
             d = json.loads(body or b"{}")

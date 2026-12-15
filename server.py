@@ -40,6 +40,7 @@ import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
 import kumanda_log as difflog
+import kumanda_telemetry as telemetry
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -243,9 +244,11 @@ class LCU:
             req.add_header("Accept", "application/json")
             if data is not None:
                 req.add_header("Content-Type", "application/json")
+            t0 = time.monotonic()
             try:
                 with urllib.request.urlopen(req, context=self.ctx, timeout=timeout) as r:
                     content = r.read()
+                    _note_lcu(method, path, t0, r.status)
                     return r.status, (content if raw else _json(content))
             except urllib.error.HTTPError as e:
                 if e.code == 401 and attempt == 0:
@@ -253,9 +256,11 @@ class LCU:
                     self.port = None
                     continue
                 content = e.read()
+                _note_lcu(method, path, t0, e.code)
                 return e.code, (content if raw else _json(content))
             except TimeoutError:
                 # İstemci açık ama cevap yavaş (ör. Riot sunucusundan veri bekliyor).
+                _note_lcu(method, path, t0, 504, timeout=True)
                 return 504, None
             except OSError:
                 self.port = None
@@ -267,6 +272,23 @@ class LCU:
     def get(self, path, timeout=5):
         status, data = self.request("GET", path, timeout=timeout)
         return data if 200 <= status < 300 else None
+
+
+def _note_lcu(method, path, t0, status, timeout=False):
+    """Telemetri: LCU istek süresi (performans özeti) ve 5xx / zaman aşımı (hata raporu, aynıları sayaçla)."""
+    ms = (time.monotonic() - t0) * 1000
+    telemetry.note_request("lcu", method, path, ms, ok=status < 500)
+    if status >= 500:
+        telemetry.event("lcu", "Timeout" if timeout else f"HTTP {status}", telemetry.route_name(method, path),
+                        context={"phase": str(difflog.current_phase() or "-")[:40]})
+
+
+def lcu_password():
+    """Telemetri temizliği için: LCU şifresi (raporlara asla girmesin)."""
+    try:
+        return base64.b64decode(lcu.auth.split(" ", 1)[1]).decode().split(":", 1)[1] if lcu.auth else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 lcu = LCU()
@@ -3471,6 +3493,7 @@ def log_handler_error(method, path):
     import traceback
     detail = traceback.format_exc()
     print(f"  hata: {method} {path}\n{detail}", file=sys.stderr)
+    telemetry.current_exception("handler", context={"route": telemetry.route_name(method, path)})
     try:
         log = os.path.join(DATA_DIR, "error.log")
         mode = "w" if os.path.exists(log) and os.path.getsize(log) > ERROR_LOG_MAX else "a"
@@ -3490,8 +3513,10 @@ class Handler(BaseHTTPRequestHandler):
         self._responded = True
         t0 = getattr(self, "_t0", None)
         if t0 is not None:
-            difflog.note_request(self.command, urlparse(self.path).path, code, (time.monotonic() - t0) * 1000,
+            ms = (time.monotonic() - t0) * 1000
+            difflog.note_request(self.command, urlparse(self.path).path, code, ms,
                                  self.client_address[0] if self.client_address else "")
+            telemetry.note_request("api", self.command, urlparse(self.path).path, ms, ok=code < 500)
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -3561,6 +3586,16 @@ class Handler(BaseHTTPRequestHandler):
             disconnect_phone()
             print("  telefonun bağlantısı kesildi")
             return self._send(200, desktop_info())
+        if path == "/api/desktop/telemetry":
+            # Hata raporları / performans özetleri anahtarları (masaüstü sayfası → Tanılama).
+            if method == "POST":
+                try:
+                    body = self._json_body()
+                except (ValueError, TypeError):
+                    return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                pick = lambda k: bool(body[k]) if isinstance(body.get(k), bool) else None  # noqa: E731
+                return self._send(200, telemetry.configure(errors=pick("errors"), perf=pick("perf")))
+            return self._send(200, telemetry.status())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())
@@ -3804,6 +3839,9 @@ def make_server(port=None, host="0.0.0.0"):
         PORT = int(port)
     difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
                     header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
+    # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
+    telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=lambda: [ACCESS_KEY, lcu_password()],
+                      log_lines=difflog.recent)
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
     if not _autopilot_started:

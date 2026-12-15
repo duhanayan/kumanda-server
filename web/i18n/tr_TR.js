@@ -579,6 +579,12 @@ I18N.register("tr_TR", {
   "desktop.web.qrLabel": "Web arayüzü için QR kodu",
   "desktop.serverError": "Sunucuya ulaşılamıyor",
   // Masaüstü penceresi: iPhone bildirimleri (APNs anahtarı)
+  "desktop.diag.title": "Tanılama",
+  "desktop.diag.errors": "Hata raporları gönder",
+  "desktop.diag.errorsHelp": "Çökmeler ve hatalar, kişisel veriler çıkarılarak. Sorunları daha hızlı düzeltmemize yardım eder.",
+  "desktop.diag.perf": "Performans istatistikleri gönder",
+  "desktop.diag.perfHelp": "Bu cihazdan hız, bellek ve ağ özetleri. Neyi iyileştireceğimizi bulmamıza yardım eder.",
+  "desktop.diag.privacy": "Raporlarda hesabın, arkadaşların, sohbetin ve eşleşme kodun asla yer almaz. Ayrıntılar: leagueremote.com/privacy",
   "desktop.push.title": "Bildirimler",
   "desktop.push.help": "iPhone'a maç bulundu, yasaklama ve seçim sırası bildirimleri telefon kilitliyken de gelsin diye Apple Push (APNs) anahtarını ekle. Android'de gerekmez.",
   "desktop.push.keyFile": "APNs anahtarı (.p8)",
