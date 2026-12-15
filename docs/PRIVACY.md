@@ -73,7 +73,7 @@ champion and icon images from CommunityDragon.
 If you enable notifications on iPhone, the app registers Apple push tokens with **your own**
 desktop app. The tokens are stored only on your computer (in the Kumanda data folder). When a match
 is found, when it is your turn, or when the lock screen Live Activity changes, your computer sends a
-short request to the Kumanda push relay (`push.kumanda.site`), which forwards it to Apple Push
+short request to the Kumanda push relay (`push.leagueremote.com`), which forwards it to Apple Push
 Notification service (APNs). Apple requires the sending key to stay with the developer, which is
 why the relay exists.
 
@@ -192,7 +192,7 @@ ve simge görsellerini CommunityDragon'dan yükler.
 iPhone'da bildirimleri açarsan uygulama Apple anlık bildirim jetonlarını **kendi** masaüstü
 uygulamana kaydeder. Jetonlar yalnız bilgisayarında (Kumanda veri klasöründe) saklanır. Maç
 bulunduğunda, sıra sana geldiğinde veya kilit ekranındaki canlı etkinlik değiştiğinde bilgisayarın
-Kumanda bildirim rölesine (`push.kumanda.site`) kısa bir istek gönderir, röle de bunu Apple Push
+Kumanda bildirim rölesine (`push.leagueremote.com`) kısa bir istek gönderir, röle de bunu Apple Push
 Notification service'e (APNs) iletir. Apple gönderim anahtarının geliştiricide kalmasını istediği
 için röle vardır.
 

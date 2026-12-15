@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Push relay address:** the default is now `https://push.leagueremote.com`. The relay answers on both addresses, so `push.kumanda.site` keeps working for desktop 1.6.x.
+
 - **Live Activity says "Game started":** when the game starts, the iPhone's Live Activity shows "Game started" with an alert (Dynamic Island opens, Lock Screen lights up, default sound) and goes away a minute later, instead of just disappearing. Older phone apps (1.6.0) still get the old ending. A phone without a Live Activity gets a "Game started" notification instead (new `game_start` event, off unless the app asks for it, so 1.6.0 never gets it; shown in the desktop's device list). The relay accepts the new `started` phase (needs a relay redeploy before this desktop ships).
 - **Live Activity says "Game started":** when the game starts, the iPhone's Live Activity shows "Game started" with an alert (Dynamic Island opens, Lock Screen lights up, default sound) and goes away a minute later, instead of just disappearing. Older phone apps (1.6.0) still get the old ending. The relay accepts the new `started` phase (needs a relay redeploy before this desktop ships).
 - **macOS: the desktop app no longer goes unreachable after a while:** sitting in the menu bar with its window hidden, the app was put into App Nap by macOS. The HTTP server thread stopped being woken: phone requests waited in the queue, the computer looked offline on the network, and the window opened from the menu bar stayed empty. The app now tells macOS it is serving the phone (`NSProcessInfo.beginActivity`, system sleep still allowed) and the bundle sets `LSAppNapIsDisabled`. The self-test reports `appNap`.

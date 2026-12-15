@@ -4,7 +4,11 @@ name = "kumanda-push"
 main = "worker.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
-routes = [{ pattern = "push.kumanda.site", custom_domain = true }]
+# push.kumanda.site stays for desktop 1.6.x, which has it built in.
+routes = [
+  { pattern = "push.leagueremote.com", custom_domain = true },
+  { pattern = "push.kumanda.site", custom_domain = true },
+]
 
 [vars]
 APNS_BUNDLE_ID = "com.duhanayan.kumanda"

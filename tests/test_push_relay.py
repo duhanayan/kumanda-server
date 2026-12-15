@@ -30,7 +30,7 @@ class RelayUrlTest(unittest.TestCase):
 
     def test_default_off_and_insecure(self):
         os.environ.pop("KUMANDA_PUSH_RELAY", None)
-        self.assertEqual(apns.relay_url(), "https://push.kumanda.site")
+        self.assertEqual(apns.relay_url(), "https://push.leagueremote.com")
         os.environ["KUMANDA_PUSH_RELAY"] = "off"
         self.assertIsNone(apns.relay_url())
         os.environ["KUMANDA_PUSH_RELAY"] = "http://evil.example"
