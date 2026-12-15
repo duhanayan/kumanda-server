@@ -420,7 +420,11 @@ def queues():
                         or "Clash" in name):
                     continue
                 group = queue_group(q)
-                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group})
+                # mapId/gameMode: "arena" grubu etkinlik modlarını da topluyor (ör. Sihirdar Vadisi'nde 18v18
+                # "Arena 3x6"); uygulama haritayı ve alt yazıyı bunlardan doğru seçer. Eski uygulamalar yok sayar.
+                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
+                              "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
+                              "gameMode": mode or None})
 
             def order(q):
                 return (
