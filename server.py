@@ -112,6 +112,7 @@ def rotate_access_key():
         ACCESS_KEY = paths.rotate_key(KEY_FILE, ACCESS_KEY)
     with _phones_lock:
         _kicked.clear()  # yeni kodla herkes yeniden eşleşir
+    PUSH.devices.clear()  # eski kodla eşleşmiş telefonlar artık bildirim almasın
     print("  Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.")
     return ACCESS_KEY
 
@@ -3114,15 +3115,19 @@ def claim_phone(ip, name=None, web=False, now=None, force=False):
     now = now or time.time()
     with _phones_lock:
         cur = _phone["ip"]
+        replaced = False
         if force:
             _kicked.discard(ip)
             if cur and cur != ip and now - _phone["seen"] <= PHONE_WINDOW:
                 _kicked.add(cur)  # yerini yeni telefona bıraktı
+                replaced = True
         if cur and cur != ip and not force and now - _phone["seen"] <= PHONE_WINDOW:
             return _phone["name"] or "?"
         if cur != ip or name:
             _phone.update(name=name or (_phone["name"] if cur == ip else None), web=web)
         _phone.update(ip=ip, seen=now)
+    if replaced:
+        PUSH.devices.clear()  # yerini bırakan telefon bildirim de almasın (yeni telefon kendisi kaydolur)
     return None
 
 
@@ -3137,6 +3142,7 @@ def disconnect_phone():
         if _phone["ip"]:
             _kicked.add(_phone["ip"])
         _phone.update(ip=None, seen=0.0, name=None, web=False)
+    PUSH.devices.clear()  # bağlantısı kesilen telefona bildirim de gitmesin
 
 
 def pending_pair_requests(now=None):
@@ -3190,8 +3196,9 @@ def push_register(body):
         reg = push_mod.normalize_registration(body)
     except push_mod.RegistrationError as e:
         return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
-    PUSH.devices.register(reg)
-    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})")
+    dropped = PUSH.devices.register(reg, exclusive=True)  # aynı anda tek telefon: yalnızca bu cihaz bildirim alır
+    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})"
+          + (f"; önceki {dropped} kayıt silindi" if dropped else ""))
     return 200, {"ok": True, "configured": PUSH.configured()}
 
 
@@ -3707,7 +3714,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
-        if u.path in ("/api/action", "/api/client/launch") and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch", "/api/push/register") and not self._phone_ok():
             return
         if u.path == "/api/client/launch":
             return self._send(*client_launch())

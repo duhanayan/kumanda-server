@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **macOS: the desktop app no longer goes unreachable after a while:** sitting in the menu bar with its window hidden, the app was put into App Nap by macOS. The HTTP server thread stopped being woken: phone requests waited in the queue, the computer looked offline on the network, and the window opened from the menu bar stayed empty. The app now tells macOS it is serving the phone (`NSProcessInfo.beginActivity`, system sleep still allowed) and the bundle sets `LSAppNapIsDisabled`. The self-test reports `appNap`.
 - **Live Activity no longer stays on the iPhone forever:** after a restart the desktop didn't know about an activity it had started and never ended it. Now, whenever the client is in a phase that needs no activity (lobby, game, post-game, client closed) and a phone still has an activity token, the activity is ended and removed at once. Updates also carry a `stale-date` (30 s after a countdown ends, 1 min for accepted, 30 min otherwise), so if updates stop the Lock Screen says it isn't updating instead of counting on. The relay sets the same `stale-date` (needs a relay redeploy).
 - **No sleep during a match:** while the League client is in queue, ready check, champion select or a game, the computer doesn't go to sleep from inactivity (macOS `caffeinate -i`, Windows `SetThreadExecutionState`). The screen can still turn off. Released when the match ends or the client closes.
 
@@ -13,6 +14,9 @@
 - **Launch League from the phone:** `POST /api/client/launch` starts the League client through the Riot Client when it isn't running (`launching` / `already_running` / `not_found`). Windows finds `RiotClientServices.exe` via `RiotClientInstalls.json`, the registry or the default folders; macOS via `/Users/Shared/Riot Games`. Needs phone app support.
 - **Push by app state:** `POST /api/push/presence`; nothing is pushed while the app is in the foreground, a backgrounded app gets only the Live Activity when it is on (otherwise only the alert), a closed app gets nothing. Phones that never report an app state (app 1.6.0) keep the old behavior.
 - **Custom notification sounds (iPhone):** match found, ban turn and pick turn notifications name their own sound (`kumanda_match.caf`, `kumanda_ban.caf`, `kumanda_pick.caf`), bundled in the app. Older apps play the default sound.
+- **Notification fallback for Live Activities:** if a match found / ban turn / pick turn Live Activity update can't be delivered (stale token, relay rejected it, network), the regular notification is sent instead, so the player still hears about it.
+- **Longer push tokens:** device and Live Activity tokens up to 256 bytes are accepted by the desktop app and the relay (Apple doesn't fix the length; Simulator tokens are 128 bytes and were rejected).
+- **Notifications go to the connected phone only:** registering for notifications keeps only that phone (older phones and leftover tokens from reinstalls are dropped), registration follows the single-phone rule (`409 PHONE_BUSY`), and disconnecting the phone, letting a new phone replace it or creating a new access code clears all registrations.
 
 ## 1.6.4 — 2026-12-11
 

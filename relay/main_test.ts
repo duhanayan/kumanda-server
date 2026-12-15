@@ -96,3 +96,9 @@ Deno.test("http: health, 404, bad json, bad request, unconfigured relay", async 
     body: JSON.stringify({ token, env: "sandbox", event: "push_test" }) }));
   assertEquals(r.status, 503); // no APNS_* env in tests
 });
+
+Deno.test("tokens: accepts 128-byte (simulator) tokens, rejects absurd lengths", () => {
+  const long = "cd".repeat(128);
+  buildNotify({ token: long, env: "sandbox", event: "ready_check" }, now);
+  assertThrows(() => buildNotify({ token: "cd".repeat(300), env: "sandbox", event: "ready_check" }, now));
+});
