@@ -329,6 +329,23 @@ class PushService:
                 seconds=None if event == "ready_check" else secs,
                 expires_in=READY_CHECK_TTL if event == "ready_check" else 30))
         return done
+    def end_orphan_activities(self, now=None):
+        """Bu çalışmanın bilmediği etkinlikleri bitirir: etkinlik gerektirmeyen bir aşamadayken hâlâ güncelleme
+        belirteci kayıtlı cihaz (masaüstü yeniden başladı, bitiş gönderilemedi...). Yoksa telefondaki etkinlik
+        saatlerce sayıp durur. Belirteç silinir: her etkinlik için bir kez. Kuyruklanan sayı."""
+        if not self.configured():
+            return 0
+        t = int(self.devices.clock() if now is None else now)
+        state = {"phase": "queue", "since": t, "queue": "", "champion": "", "auto": False}
+        n = 0
+        for dev in self.devices.all():
+            tok = dev.get("activityToken")
+            if not tok:
+                continue
+            self.sender.submit(apns.ActivityNote(dev, tok, "end", state, self.host_fn() or "", dismiss_now=True))
+            self.devices.clear_activity_token(tok)
+            n += 1
+        return n
 
     def activity(self, change):
         """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.

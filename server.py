@@ -1873,6 +1873,8 @@ def _activity_tick(phase, rc, session):
                               queue=(_activity_queue["name"] or "")[:48],
                               champ_name=lambda cid: champ_name_of(cid)[:32], auto=bool(_auto.get("enabled")))
     PUSH.activity(change)
+    if change is None and _activity.state is None and phase not in ("Matchmaking", "ReadyCheck", "ChampSelect"):
+        PUSH.end_orphan_activities()  # etkinlik gerektirmeyen aşama: önceki çalışmadan kalanı kapat
 
 
 def autopilot_tick():
@@ -1895,7 +1897,10 @@ def autopilot_tick():
     except LCUOffline:
         _push_detector.update(None)
         if activity_on:
-            PUSH.activity(_activity.update(None))  # istemci kapandı: etkinliği bitir
+            change = _activity.update(None)  # istemci kapandı: etkinliği bitir
+            PUSH.activity(change)
+            if change is None:
+                PUSH.end_orphan_activities()
         raise
     rc = session = None
     if phase == "ReadyCheck" and (push_on or accept_on):

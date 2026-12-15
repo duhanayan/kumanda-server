@@ -66,6 +66,16 @@ Deno.test("activity: end gets a dismissal date, start carries attributes", () =>
   assertEquals(start.attributes, { host: "PC" });
 });
 
+Deno.test("activity: stale date on update/start, none on end", () => {
+  const aps = (event: string, state: Record<string, unknown>) =>
+    JSON.parse(buildActivity({ token, env: "sandbox", event, state: { since: now, ...state } }, now).body).aps;
+  assertEquals(aps("update", { phase: "queue" })["stale-date"], now + 1800);
+  assertEquals(aps("update", { phase: "accepted" })["stale-date"], now + 60);
+  assertEquals(aps("update", { phase: "found", deadline: now + 10 })["stale-date"], now + 40);
+  assertEquals(aps("start", { phase: "pick", deadline: now + 20 })["stale-date"], now + 50);
+  assert(!("stale-date" in aps("end", { phase: "locked" })));
+});
+
 Deno.test("activity: rejects unknown phases and out-of-range times", () => {
   assertThrows(() => buildActivity({ token, env: "sandbox", event: "update", state: { phase: "ingame", since: now } }, now), BadRequest);
   assertThrows(() => buildActivity({ token, env: "sandbox", event: "update", state: { phase: "queue", since: now + 9999 } }, now), BadRequest);

@@ -84,3 +84,27 @@ class ActivityAlertTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleDateTest(unittest.TestCase):
+    """Güncelleme gelmezse kilit ekranı "güncellenmiyor" göstersin, sayaç sonsuza dek saymasın."""
+
+    def test_rule(self):
+        import kumanda_apns as apns
+        self.assertEqual(apns.activity_stale_date({"phase": "found", "deadline": 110}, 100), 140)
+        self.assertEqual(apns.activity_stale_date({"phase": "pick", "deadline": 90}, 100), 130)
+        self.assertEqual(apns.activity_stale_date({"phase": "accepted"}, 100), 160)
+        self.assertEqual(apns.activity_stale_date({"phase": "queue"}, 100), 100 + 1800)
+
+    def test_payloads(self):
+        import kumanda_apns as apns
+        up = apns.build_activity_payload("update", {"phase": "queue"}, now=100)["aps"]
+        self.assertEqual(up["stale-date"], 1900)
+        start = apns.build_activity_payload("start", {"phase": "found", "deadline": 112}, "PC", now=100)["aps"]
+        self.assertEqual(start["stale-date"], 142)
+        end = apns.build_activity_payload("end", {"phase": "queue"}, now=100)["aps"]
+        self.assertNotIn("stale-date", end)
+        self.assertEqual(end["dismissal-date"], 130)
+        self.assertEqual(apns.build_activity_payload("end", {"phase": "queue"}, now=100, dismiss_now=True)["aps"]
+                         ["dismissal-date"], 100)
+
