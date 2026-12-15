@@ -28,6 +28,7 @@ const LOC: Record<string, [string, string, string]> = {
   ban_turn: ["PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"],
   pick_turn: ["PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"],
   push_test: ["PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"],
+  game_start: ["PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"],
 };
 const CATEGORIES: Record<string, string> = { ready_check: "READY_CHECK", ban_turn: "TURN", pick_turn: "TURN" };
 // Live Activity phases (KumandaActivityAttributes.ContentState.phase in the iOS widget extension).
@@ -37,7 +38,7 @@ const ACTIVITY_LOC: Record<string, [string, string, string]> = {
   found: LOC.ready_check,
   ban: LOC.ban_turn,
   pick: LOC.pick_turn,
-  started: ["PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"],
+  started: LOC.game_start,
 };
 
 export class BadRequest extends Error {}
@@ -66,7 +67,8 @@ export function buildNotify(b: Record<string, unknown>, now = Date.now() / 1000)
   const aps: Record<string, unknown> = {
     alert: { "title-loc-key": loc[0], "loc-key": auto ? loc[2] : loc[1], "loc-args": args },
     sound: shortText(b.sound, 40) && /^[\w.-]+$/.test(String(b.sound)) ? b.sound : "default",
-    "interruption-level": event === "push_test" ? "active" : "time-sensitive",
+    // Game started is informational: it doesn't break through Focus.
+    "interruption-level": event === "push_test" || event === "game_start" ? "active" : "time-sensitive",
     "thread-id": "kumanda",
   };
   if (CATEGORIES[event]) aps.category = CATEGORIES[event];

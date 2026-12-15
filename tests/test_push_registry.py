@@ -32,13 +32,16 @@ class NormalizeTest(unittest.TestCase):
     def test_valid(self):
         r = push.normalize_registration(reg(token=TOKEN.upper()))
         self.assertEqual(r["token"], TOKEN)
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True})
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True, "game_start": False})
+        r = push.normalize_registration(reg(events={"game_start": True}))
+        self.assertTrue(r["events"]["game_start"])
 
     def test_defaults(self):
         r = push.normalize_registration({"platform": "ios", "token": TOKEN})
         self.assertEqual(r["env"], "production")
         self.assertEqual(r["bundleId"], "com.duhanayan.kumanda")
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True})
+        # game_start'ı bilmeyen eski uygulamada metni yok: istemedikçe kapalı.
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True, "game_start": False})
 
     def test_invalid(self):
         for body, field in ((reg(platform="android"), "platform"), (reg(token="xyz"), "token"),
@@ -279,7 +282,8 @@ class ServiceTest(unittest.TestCase):
         svc.devices.register(push.normalize_registration(reg()))
         pub = svc.public_status()
         self.assertEqual(pub["devices"], [{"name": "Duhan'ın iPhone'u", "platform": "ios",
-                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True}}])
+                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True,
+                                                      "game_start": False}}])
         self.assertNotIn(TOKEN, json.dumps(svc.desktop_status()))
 
 

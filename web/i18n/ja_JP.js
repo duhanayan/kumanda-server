@@ -612,6 +612,7 @@ I18N.register("ja_JP", {
   "desktop.push.ev.ready_check": "マッチング成立",
   "desktop.push.ev.ban_turn": "BAN",
   "desktop.push.ev.pick_turn": "ピック",
+  "desktop.push.ev.game_start": "ゲーム開始",
   "desktop.push.allOff": "すべての通知がオフ",
 
   "gamePhase.None": "ホーム",

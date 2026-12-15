@@ -612,6 +612,7 @@ I18N.register("el_GR", {
   "desktop.push.ev.ready_check": "Βρέθηκε αγώνας",
   "desktop.push.ev.ban_turn": "Αποκλεισμός",
   "desktop.push.ev.pick_turn": "Επιλογή",
+  "desktop.push.ev.game_start": "Έναρξη αγώνα",
   "desktop.push.allOff": "Όλες οι ειδοποιήσεις ανενεργές",
 
   "gamePhase.None": "Αρχικό μενού",

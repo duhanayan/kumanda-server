@@ -612,6 +612,7 @@ I18N.register("hu_HU", {
   "desktop.push.ev.ready_check": "Meccs található",
   "desktop.push.ev.ban_turn": "Tiltás",
   "desktop.push.ev.pick_turn": "Választás",
+  "desktop.push.ev.game_start": "Meccs kezdete",
   "desktop.push.allOff": "Minden értesítés kikapcsolva",
 
   "gamePhase.None": "Főmenü",

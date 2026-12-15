@@ -612,6 +612,7 @@ I18N.register("zh_TW", {
   "desktop.push.ev.ready_check": "已找到對戰",
   "desktop.push.ev.ban_turn": "禁用",
   "desktop.push.ev.pick_turn": "選擇",
+  "desktop.push.ev.game_start": "對戰開始",
   "desktop.push.allOff": "所有通知皆已關閉",
 
   "gamePhase.None": "主畫面",

@@ -39,6 +39,7 @@ LOC = {
     "ban_turn": ("PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"),
     "pick_turn": ("PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"),
     "push_test": ("PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"),
+    "game_start": ("PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
 # Uygulamaya gömülü sesler (kumanda-app ios/Runner/Sounds). Sesi olmayan eski uygulamada iOS varsayılan sesi çalar.
@@ -139,7 +140,8 @@ def build_payload(event, host, auto=False, seconds=None):
     aps = {
         "alert": {"title-loc-key": title, "loc-key": loc_key, "loc-args": args},
         "sound": SOUNDS.get(event, "default"),
-        "interruption-level": "active" if event == TEST_EVENT else "time-sensitive",
+        # Oyun başladı bilgi amaçlı: Odak modunu delmez.
+        "interruption-level": "active" if event in (TEST_EVENT, "game_start") else "time-sensitive",
         "thread-id": "kumanda",
     }
     if event in CATEGORIES:

@@ -26,7 +26,7 @@ import threading
 import time
 
 import kumanda_apns as apns
-from kumanda_push_events import EVENTS, READY_CHECK_TTL
+from kumanda_push_events import EVENTS, OPT_IN_EVENTS, READY_CHECK_TTL
 
 DEVICES_NAME = "push_devices.json"
 TOKEN_RE = re.compile(r"^[0-9a-f]{64,512}$")  # Apple: length varies (simulator: 128 bytes)
@@ -69,7 +69,7 @@ def normalize_registration(body):
         raw_events = {}
     if not isinstance(raw_events, dict):
         raise RegistrationError("events")
-    events = {e: bool(raw_events.get(e, True)) for e in EVENTS}
+    events = {e: bool(raw_events.get(e, e not in OPT_IN_EVENTS)) for e in EVENTS}
     name = body.get("name")
     name = str(name).strip()[:64] if name else ""
     reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
@@ -93,7 +93,7 @@ def normalize_registration(body):
 
 
 # Live Activity aşaması → yerine geçecek uyarı bildirimi (etkinlik gönderilemezse)
-ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn"}
+ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn", "started": "game_start"}
 
 
 class DeviceRegistry:
