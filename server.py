@@ -39,6 +39,7 @@ import kumanda_awake as awake_mod
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
+import kumanda_log as difflog
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -3262,7 +3263,7 @@ def _client_running():
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
 # Sırada / şampiyon seçiminde / oyundayken bilgisayar boşta kalınca uykuya geçmesin.
-KEEP_AWAKE = awake_mod.KeepAwake(lambda: lcu.get("/lol-gameflow/v1/gameflow-phase"),
+KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
                                  backend=awake_mod.default_backend())
 
 
@@ -3487,6 +3488,10 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode()
         self._responded = True
+        t0 = getattr(self, "_t0", None)
+        if t0 is not None:
+            difflog.note_request(self.command, urlparse(self.path).path, code, (time.monotonic() - t0) * 1000,
+                                 self.client_address[0] if self.client_address else "")
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -3592,11 +3597,13 @@ class Handler(BaseHTTPRequestHandler):
         _request_lang.set(lang[:16] if lang else None)
 
     def do_GET(self):
+        self._t0 = time.monotonic()
         self._responded = False
         self._note_lang()
         self._guarded(self._do_get)
 
     def do_POST(self):
+        self._t0 = time.monotonic()
         self._responded = False
         self._note_lang()
         # Gövdeyi baştan oku: yanıt gövde okunmadan gönderilip bağlantı kapanırsa Windows bağlantıyı
@@ -3795,6 +3802,8 @@ def make_server(port=None, host="0.0.0.0"):
     global PORT, _autopilot_started
     if port:
         PORT = int(port)
+    difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
+                    header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
     if not _autopilot_started:
