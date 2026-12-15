@@ -80,7 +80,8 @@ class EndpointsTest(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             free = sock.getsockname()[1]
         cls.old_port = server.PORT
-        cls.httpd = server.make_server(port=free, host="127.0.0.1")
+        # Arka plan döngüleri olmadan: test süreci boyunca yaşayıp başka testlerin sahte istemcisine istek atarlardı
+        cls.httpd = server.make_server(port=free, host="127.0.0.1", background=False)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -99,6 +100,10 @@ class EndpointsTest(unittest.TestCase):
                 return r.status, json.loads(r.read())
         except HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
+
+    def test_no_background_loops_leak_into_other_tests(self):
+        names = {t.name for t in threading.enumerate()}
+        self.assertFalse(names & {"autopilot", "analysis", "keep-awake"}, names)
 
     def test_push_ui_hidden_for_regular_users(self):
         from unittest import mock
@@ -166,6 +171,35 @@ class EndpointsTest(unittest.TestCase):
                          {"status": "approved", "key": server.ACCESS_KEY})
         server.disconnect_phone()
         server._kicked.clear()
+
+
+class BackgroundLoopsTest(unittest.TestCase):
+    """make_server arka plan döngülerini uygulamada başlatır, background=False ile başlatmaz."""
+
+    def started_targets(self, **kwargs):
+        from unittest import mock
+        import socket
+
+        with socket.socket() as sock:  # gerçek uygulamanın 8765'ine dokunmamak için boş port
+            sock.bind(("127.0.0.1", 0))
+            free = sock.getsockname()[1]
+        old_port = server.PORT
+        try:
+            with mock.patch.object(server, "_autopilot_started", False), \
+                    mock.patch.object(server.threading, "Thread") as thread:
+                server.make_server(port=free, host="127.0.0.1", **kwargs).server_close()
+        finally:
+            server.PORT = old_port
+        return [c.kwargs.get("target") for c in thread.call_args_list]
+
+    def test_app_starts_loops(self):
+        targets = self.started_targets()
+        self.assertIn(server.autopilot_loop, targets)
+        self.assertIn(server.analysis_loop, targets)
+        self.assertIn(server.KEEP_AWAKE.run, targets)
+
+    def test_background_false_starts_nothing(self):
+        self.assertEqual(self.started_targets(background=False), [])
 
 
 if __name__ == "__main__":

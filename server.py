@@ -3797,8 +3797,12 @@ class Handler(BaseHTTPRequestHandler):
 _autopilot_started = False
 
 
-def make_server(port=None, host="0.0.0.0"):
-    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır."""
+def make_server(port=None, host="0.0.0.0", background=True):
+    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır.
+
+    background=False: arka plan döngüleri (otomatik mod, analiz, uyku engeli) başlatılmaz. Testler için:
+    bu döngüler modül genelindeki lcu/_auto/PUSH'u her saniye okur; test süreci boyunca yaşayıp başka
+    testlerin sahte istemcisine istek atarlar (ör. fazladan bir "kabul" POST'u)."""
     global PORT, _autopilot_started
     if port:
         PORT = int(port)
@@ -3806,10 +3810,10 @@ def make_server(port=None, host="0.0.0.0"):
                     header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
-    if not _autopilot_started:
+    if background and not _autopilot_started:
         _autopilot_started = True
-        threading.Thread(target=autopilot_loop, daemon=True).start()
-        threading.Thread(target=analysis_loop, daemon=True).start()
+        threading.Thread(target=autopilot_loop, name="autopilot", daemon=True).start()
+        threading.Thread(target=analysis_loop, name="analysis", daemon=True).start()
         threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
     return server
 
