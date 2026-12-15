@@ -839,6 +839,55 @@ def save_page(a):
 KUMANDA_PAGE = "Kumanda"
 
 
+def _apply_temporary(r, idx, champion_id, champ, perks):
+    """Öneriyi istemcinin geçici (önerilen) sayfasına yazar. (status, data, page_id)."""
+    body = {
+        "name": champ or "Recommended",
+        "primaryStyleId": r["primaryPerkStyleId"],
+        "subStyleId": r["secondaryPerkStyleId"],
+        "selectedPerkIds": perks,
+        "isTemporary": True,
+        "isRecommendationOverride": False,
+        "recommendationChampionId": champion_id,
+        "recommendationIndex": idx,
+        "runeRecommendationId": r.get("runeRecommendationId") or "",
+        "current": True,
+    }
+    pages = lcu.get("/lol-perks/v1/pages") or []
+    temp = next((p for p in pages if p.get("isTemporary") and p.get("isEditable", True)), None)
+    if temp:
+        status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{temp['id']}", {**temp, **body, "id": temp["id"]})
+        return status, data, temp["id"]
+    status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
+    return status, data, data.get("id") if isinstance(data, dict) else None
+
+
+def _apply_to_custom_page(a, champ, r, perks):
+    """Eski yol: daha önce Kumanda'nın açtığı sayfa, yeni sayfa ya da kullanıcının açıkça seçtiği sayfa.
+    Başka sayfaya sormadan yazmıyoruz. (status, data, page_id); status None ise data hazır yanıttır."""
+    body = {
+        "name": f"{KUMANDA_PAGE}: {champ}".strip(),
+        "primaryStyleId": r["primaryPerkStyleId"],
+        "subStyleId": r["secondaryPerkStyleId"],
+        "selectedPerkIds": perks,
+        "current": True,
+    }
+    pages = lcu.get("/lol-perks/v1/pages") or []
+    target = next((p for p in pages if p.get("isEditable") and not p.get("isTemporary")
+                   and p.get("name", "").startswith(KUMANDA_PAGE)), None)
+    if not target and a.get("overwritePageId") is not None:
+        target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
+        if not target:
+            return None, (400, err("PAGE_NOT_EDITABLE", "Bu sayfa düzenlenemiyor")), None
+    if target:
+        status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{target['id']}", {**body, "id": target["id"]})
+        return status, data, target["id"]
+    if (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
+        status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
+        return status, data, data.get("id") if isinstance(data, dict) else None
+    return None, (409, err("NEED_OVERWRITE", "need_overwrite")), None
+
+
 def apply_recommended(a):
     me = my_champ_info()
     if not me or not me["championId"]:
@@ -851,32 +900,16 @@ def apply_recommended(a):
     r = recs[idx]
 
     champ = next((c["name"] for c in champions() if c["id"] == me["championId"]), "")
-    body = {
-        "name": f"{KUMANDA_PAGE}: {champ}".strip(),
-        "primaryStyleId": r["primaryPerkStyleId"],
-        "subStyleId": r["secondaryPerkStyleId"],
-        "selectedPerkIds": [p["id"] for p in r["perks"]],
-        "current": True,
-    }
+    perks = [p["id"] for p in r["perks"]]
 
-    # Hedef sayfa: 1) daha önce Kumanda'nın açtığı sayfa, 2) yeni sayfa,
-    # 3) kullanıcının açıkça seçtiği sayfa. Başka sayfaya sormadan yazmıyoruz.
-    pages = lcu.get("/lol-perks/v1/pages") or []
-    target = next((p for p in pages if p.get("isEditable") and p.get("name", "").startswith(KUMANDA_PAGE)), None)
-    if not target and a.get("overwritePageId") is not None:
-        target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
-        if not target:
-            return 400, err("PAGE_NOT_EDITABLE", "Bu sayfa düzenlenemiyor")
-
-    if target:
-        status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{target['id']}", {**body, "id": target["id"]})
-        page_id = target["id"]
-    elif (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
-        status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
-        page_id = data.get("id") if isinstance(data, dict) else None
-    else:
-        return 409, err("NEED_OVERWRITE", "need_overwrite")
-
+    # İstemci gibi: öneri geçici sayfaya yazılır, kullanıcının sayfalarına dokunulmaz ve boş sayfa
+    # hakkı gerekmez. Varsa eski geçici sayfa yeniden kullanılır. İstemci geçici sayfayı reddederse
+    # eski yola düşeriz (Kumanda sayfası / yeni sayfa / kullanıcının seçtiği sayfa).
+    status, data, page_id = _apply_temporary(r, idx, me["championId"], champ, perks)
+    if not 200 <= status < 300:
+        status, data, page_id = _apply_to_custom_page(a, champ, r, perks)
+        if status is None:
+            return data
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Recommended runes like the client:** applying a recommended rune page from the phone (or Auto mode) now writes it to the client's temporary recommended page and selects it, the same way picking a recommendation in the client does. Your own rune pages are no longer overwritten, no free page slot is needed, and no "Kumanda: <champion>" page is created. If the client refuses a temporary page, the old behaviour (Kumanda page, new page, or the page you pick) is the fallback
 - **No sleep during a match:** while the League client is in queue, ready check, champion select or a game, the computer doesn't go to sleep from inactivity (macOS `caffeinate -i`, Windows `SetThreadExecutionState`). The screen can still turn off. Released when the match ends or the client closes.
 
 - **Launch League on macOS, launch progress:** when the Riot Client is already open (it starts at login on macOS), League is started through the Riot Client's local API; before, only the Riot Client window came up. If the Riot Client needs to start or sign in first, League starts once it is signed in. While the client isn't connected, `/api/state` reports `launch.stage` (`riot_client` / `sign_in` / `league`) so the app can show progress.
