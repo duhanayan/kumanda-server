@@ -196,6 +196,29 @@ class ServiceTest(unittest.TestCase):
         reloaded = push.DeviceRegistry(svc.devices.data_dir)
         self.assertEqual(svc.delivery(reloaded.all()[0]), "alert")
 
+    def test_activity_only_device(self):
+        """Bildirim izni olmayan iPhone tüm olayları kapalı kaydolur (1.6.0 sonrası uygulama): Live Activity iOS'ta
+        bildirim izninden bağımsızdır. Bildirim hiç gitmez; etkinlik başlar, güncellenir, biter."""
+        svc = self.make()
+        off = {"ready_check": False, "ban_turn": False, "pick_turn": False}
+        state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
+        svc.devices.register(push.normalize_registration(
+            reg(events=off, appState="background", activityStartToken="ab" * 32)))
+        for ev in ("ready_check", "ban_turn", "pick_turn"):
+            self.assertEqual(svc.notify({"event": ev, "dedupe": "1", "expiresIn": 15}), 0, ev)
+        self.assertTrue(svc.activity_wanted())
+        self.assertEqual(svc.activity(("update", state)), 1)
+        self.assertEqual(svc.sender.notes[-1].event, "start")
+        svc.devices.register(push.normalize_registration(
+            reg(events=off, appState="background", activityToken="ef" * 32)))
+        self.assertEqual(svc.activity(("update", state)), 1)
+        self.assertEqual(svc.activity(("end", state)), 1)
+        self.assertEqual([n.event for n in svc.sender.notes], ["start", "update", "end"])
+        # Live Activity'si de kapalı (ya da belirteci yok): hiçbir şey gitmez
+        svc.devices.set_presence(TOKEN, "background", live_activity=False)
+        self.assertEqual(svc.notify({"event": "ready_check", "dedupe": "2", "expiresIn": 15}), 0)
+        self.assertEqual(svc.activity(("update", state)), 0)
+
     def test_activity_end_reaches_foreground_device(self):
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))

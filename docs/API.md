@@ -102,6 +102,8 @@ Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test
 
 - If the same token registers again, the registration is updated (name, environment, event preferences). At most 20 devices; beyond that the oldest is dropped.
 - Missing fields: `env` → `production`, `bundleId` → `com.duhanayan.kumanda`, an event not in `events` → `true`.
+- Without notification permission the iOS app (after 1.6.0) still registers, with every event `false`: Live Activities
+  don't need notification permission, so such a phone gets only the Live Activity (start, updates, end), never an alert.
 - Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
   `platform` is only `ios` for now; `token` is 64–200 hexadecimal characters.
 - `POST /api/push/presence` `{"token": "...", "appState": "foreground" | "background" | "closed", "liveActivity": bool?}`
