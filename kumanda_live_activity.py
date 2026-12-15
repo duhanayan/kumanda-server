@@ -13,8 +13,10 @@ eklentisindeki `KumandaActivityAttributes.ContentState` ile ve relay/main.ts'dek
 | `waiting`    | şampiyon seçimi, sıra başkasında                      | sayaç (varsa)             |
 | `locked`     | şampiyonum kilitli, seçim sürüyor                     | sayaç (varsa)             |
 | `finalizing` | son aşama (kostüm, rün düzenleme)                     | sayaç                     |
+| `started`    | oyun başladı (yalnızca bitişte, uyarıyla)             | yok                       |
 
-Oyun başlayınca (`GameStart`/`InProgress`) ya da lobiye dönülünce etkinlik biter (`end`). Gizli bilgi yok:
+Oyun başlayınca (`GameStart`/`InProgress`/`Reconnect`) etkinlik `started` içeriğiyle biter; lobiye dönülünce
+son içerikle biter (`end`). Gizli bilgi yok:
 yalnızca oyuncunun kendi sırası, kendi şampiyonu ve istemcinin zaten gösterdiği sayaçlar.
 """
 
@@ -22,7 +24,8 @@ import time
 
 import kumanda_push_events as push_events
 
-PHASES = ("queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing")
+PHASES = ("queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started")
+IN_GAME = ("GameStart", "InProgress", "Reconnect")
 READY_CHECK_SECONDS = 12
 
 
@@ -122,6 +125,10 @@ class ActivityTracker:
         old = self.state
         if new is None:
             self.state = None
+            if old and phase in IN_GAME:
+                started = {k: v for k, v in old.items() if k != "deadline"}
+                started["phase"] = "started"
+                return ("end", started)
             return ("end", dict(old)) if old else None
         if self._same(old, new):
             return None

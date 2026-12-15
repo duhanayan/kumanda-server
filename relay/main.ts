@@ -28,14 +28,22 @@ const LOC: Record<string, [string, string, string]> = {
   ban_turn: ["PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"],
   pick_turn: ["PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"],
   push_test: ["PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"],
+  game_start: ["PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"],
 };
 const CATEGORIES: Record<string, string> = { ready_check: "READY_CHECK", ban_turn: "TURN", pick_turn: "TURN" };
 // Live Activity phases (KumandaActivityAttributes.ContentState.phase in the iOS widget extension).
-const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing"]);
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started"]);
+// Live Activity alerts per phase: [title, body, body in auto mode]. "started" (game started) has no auto text.
+const ACTIVITY_LOC: Record<string, [string, string, string]> = {
+  found: LOC.ready_check,
+  ban: LOC.ban_turn,
+  pick: LOC.pick_turn,
+  started: LOC.game_start,
+};
 
 export class BadRequest extends Error {}
 
-const isToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{32,200}$/.test(v);
+const isToken = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{32,512}$/.test(v);
 const isEnv = (v: unknown): v is Env => v === "production" || v === "sandbox";
 const shortText = (v: unknown, max: number) =>
   typeof v === "string" && v.length <= max && !/[\u0000-\u001f]/.test(v) ? v : undefined;
@@ -59,7 +67,8 @@ export function buildNotify(b: Record<string, unknown>, now = Date.now() / 1000)
   const aps: Record<string, unknown> = {
     alert: { "title-loc-key": loc[0], "loc-key": auto ? loc[2] : loc[1], "loc-args": args },
     sound: shortText(b.sound, 40) && /^[\w.-]+$/.test(String(b.sound)) ? b.sound : "default",
-    "interruption-level": event === "push_test" ? "active" : "time-sensitive",
+    // Game started is informational: it doesn't break through Focus.
+    "interruption-level": event === "push_test" || event === "game_start" ? "active" : "time-sensitive",
     "thread-id": "kumanda",
   };
   if (CATEGORIES[event]) aps.category = CATEGORIES[event];
@@ -97,6 +106,14 @@ function contentState(s: unknown, now: number) {
   return out;
 }
 
+/** Until when the content is current (then iOS shows "not updating" and the timer stops): 30 s after the
+ *  countdown ends, 1 min for "accepted", 30 min otherwise. Same rule as kumanda_apns.activity_stale_date and
+ *  the app's LiveActivityBridge.staleDate. */
+export function staleDate(cs: Record<string, unknown>, t: number): number {
+  if (typeof cs.deadline === "number") return Math.max(cs.deadline, t) + 30;
+  return t + (cs.phase === "accepted" ? 60 : 30 * 60);
+}
+
 /** POST /v1/activity → a Live Activity push: event update | end, or start (push-to-start token). */
 export function buildActivity(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
   if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
@@ -104,7 +121,9 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
   if (!["update", "end", "start"].includes(event)) throw new BadRequest("event");
   const t = Math.floor(now);
   const aps: Record<string, unknown> = { timestamp: t, event, "content-state": contentState(b.state, now) };
-  if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + 30;
+  const endPhase = String((b.state as Record<string, unknown> | undefined)?.phase);
+  if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + (endPhase === "started" ? 60 : 30);
+  else aps["stale-date"] = staleDate(aps["content-state"] as Record<string, unknown>, t);
   if (event === "start") {
     aps["attributes-type"] = "KumandaActivityAttributes";
     aps.attributes = { host: shortText(b.host ?? "", 64) ?? "" };
@@ -112,12 +131,14 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
   // Optional alert when the phase changes to something that needs the player (match found, your turn): it
   // expands the Dynamic Island / lights the Lock Screen. Silent, because the separate alert push already rings.
   const cs = aps["content-state"] as Record<string, unknown>;
-  const alertPhase = String(cs.phase);
-  if (b.alert === true && (alertPhase === "found" || alertPhase === "pick" || alertPhase === "ban")) {
-    const key = alertPhase === "found" ? "ready_check" : alertPhase === "pick" ? "pick_turn" : "ban_turn";
+  const loc = b.alert === true ? ACTIVITY_LOC[String(cs.phase)] : undefined;
+  if (loc) {
     const left = typeof cs.deadline === "number" ? Math.max(0, cs.deadline - t) : 0;
-    const body = cs.auto === true ? LOC[key][2] : LOC[key][1];
-    aps.alert = { title: { "loc-key": LOC[key][0] }, body: { "loc-key": body, "loc-args": [String(left)] } };
+    const body = cs.auto === true ? loc[2] : loc[1];
+    const alert: Record<string, unknown> = { title: { "loc-key": loc[0] }, body: { "loc-key": body, "loc-args": [String(left)] } };
+    // Game started has no separate alert push, so the activity itself plays the sound.
+    if (cs.phase === "started") alert.sound = "default";
+    aps.alert = alert;
   }
   return {
     env: b.env,

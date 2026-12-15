@@ -612,6 +612,7 @@ I18N.register("ru_RU", {
   "desktop.push.ev.ready_check": "Матч найден",
   "desktop.push.ev.ban_turn": "Бан",
   "desktop.push.ev.pick_turn": "Выбор",
+  "desktop.push.ev.game_start": "Начало игры",
   "desktop.push.allOff": "Все уведомления выключены",
 
   "gamePhase.None": "Главное меню",

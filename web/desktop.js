@@ -282,7 +282,7 @@
       name.textContent = dev.name || "iPhone";
       const meta = document.createElement("span");
       meta.className = "dev-meta";
-      const on = ["ready_check", "ban_turn", "pick_turn"].filter((e) => dev.events && dev.events[e]);
+      const on = ["ready_check", "ban_turn", "pick_turn", "game_start"].filter((e) => dev.events && dev.events[e]);
       meta.textContent = [t(`desktop.push.env.${dev.env}`),
         on.length ? on.map((e) => t(`desktop.push.ev.${e}`)).join(", ") : t("desktop.push.allOff")].join(" · ");
       const rm = document.createElement("button");

@@ -57,6 +57,28 @@ Deno.test("activity: alert only for phases that need the player", () => {
   assert(!("alert" in q));
 });
 
+Deno.test("notify: game start is a plain, non time-sensitive alert", () => {
+  const aps = JSON.parse(buildNotify({ token, env: "sandbox", event: "game_start", auto: true, seconds: 5 }, now).body).aps;
+  assertEquals(aps.alert, { "title-loc-key": "PUSH_GAME_START_TITLE", "loc-key": "PUSH_GAME_START_BODY", "loc-args": [] });
+  assertEquals(aps["interruption-level"], "active");
+  assert(!("category" in aps));
+});
+
+Deno.test("activity: game started alerts with sound, no auto text, and stays 60 s after the end", () => {
+  const up = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "started", since: now - 100, queue: "Ranked Solo/Duo", auto: true } }, now).body).aps;
+  assertEquals(up.alert, { title: { "loc-key": "PUSH_GAME_START_TITLE" },
+    body: { "loc-key": "PUSH_GAME_START_BODY", "loc-args": ["0"] }, sound: "default" });
+  const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end",
+    state: { phase: "started", since: now - 100 } }, now).body).aps;
+  assertEquals(end["dismissal-date"], now + 60);
+  assertEquals(end["content-state"].phase, "started");
+  // Match found stays silent: the separate alert push rings.
+  const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
+    state: { phase: "found", since: now, deadline: now + 10 } }, now).body).aps;
+  assert(!("sound" in found.alert));
+});
+
 Deno.test("activity: end gets a dismissal date, start carries attributes", () => {
   const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: { phase: "locked", since: now } }, now).body).aps;
   assertEquals(end["dismissal-date"], now + 30);
@@ -64,6 +86,16 @@ Deno.test("activity: end gets a dismissal date, start carries attributes", () =>
     state: { phase: "queue", since: now } }, now).body).aps;
   assertEquals(start["attributes-type"], "KumandaActivityAttributes");
   assertEquals(start.attributes, { host: "PC" });
+});
+
+Deno.test("activity: stale date on update/start, none on end", () => {
+  const aps = (event: string, state: Record<string, unknown>) =>
+    JSON.parse(buildActivity({ token, env: "sandbox", event, state: { since: now, ...state } }, now).body).aps;
+  assertEquals(aps("update", { phase: "queue" })["stale-date"], now + 1800);
+  assertEquals(aps("update", { phase: "accepted" })["stale-date"], now + 60);
+  assertEquals(aps("update", { phase: "found", deadline: now + 10 })["stale-date"], now + 40);
+  assertEquals(aps("start", { phase: "pick", deadline: now + 20 })["stale-date"], now + 50);
+  assert(!("stale-date" in aps("end", { phase: "locked" })));
 });
 
 Deno.test("activity: rejects unknown phases and out-of-range times", () => {
@@ -85,4 +117,10 @@ Deno.test("http: health, 404, bad json, bad request, unconfigured relay", async 
   const r = await handle(new Request("http://x/v1/notify", { method: "POST",
     body: JSON.stringify({ token, env: "sandbox", event: "push_test" }) }));
   assertEquals(r.status, 503); // no APNS_* env in tests
+});
+
+Deno.test("tokens: accepts 128-byte (simulator) tokens, rejects absurd lengths", () => {
+  const long = "cd".repeat(128);
+  buildNotify({ token: long, env: "sandbox", event: "ready_check" }, now);
+  assertThrows(() => buildNotify({ token: "cd".repeat(300), env: "sandbox", event: "ready_check" }, now));
 });

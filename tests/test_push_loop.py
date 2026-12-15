@@ -45,6 +45,12 @@ class FakePush:
         self.events.append(dict(ev))
         return 1
 
+    orphan_ends = 0
+
+    def end_orphan_activities(self):
+        self.orphan_ends += 1
+        return 0
+
 
 class LoopTest(unittest.TestCase):
     def setUp(self):
@@ -143,6 +149,78 @@ class ActivityLoopTest(LoopTest):
         server.lcu = FakeLCU({"/lol-gameflow/v1/gameflow-phase": "InProgress"})
         server.autopilot_tick()
         self.assertEqual(push.changes[-1][0], "end")
+
+
+class _PhonePush(FakePush):
+    """Telefondaki etkinliğin modeli: güncelleme açar, bitiş ya da yetim temizliği kapatır."""
+
+    def __init__(self, alive):
+        super().__init__(True, True)
+        self.alive = alive
+
+    def activity(self, change):
+        if change:
+            self.alive = change[0] == "update"
+        return super().activity(change)
+
+    def end_orphan_activities(self):
+        n = 1 if self.alive else 0
+        self.alive = False
+        super().end_orphan_activities()
+        return n
+
+
+class ActivityCombinationTest(LoopTest):
+    """Masaüstü yeniden başlamış olabilir (telefonda bilmediği bir etkinlik var) ya da olmayabilir; her aşama
+    dizisinden sonra telefondaki etkinlik yalnızca sıra / maç bulundu / şampiyon seçiminde açık kalmalı."""
+
+    SESSION = {"localPlayerCellId": 0, "myTeam": [{"cellId": 0, "championId": 0}], "actions": [],
+               "timer": {"phase": "BAN_PICK", "adjustedTimeLeftInPhase": 20000}}
+    PHASES = {
+        "Offline": None,
+        "None": {"/lol-gameflow/v1/gameflow-phase": "None"},
+        "Lobby": {"/lol-gameflow/v1/gameflow-phase": "Lobby"},
+        "Matchmaking": {"/lol-gameflow/v1/gameflow-phase": "Matchmaking",
+                        "/lol-matchmaking/v1/search": {"timeInQueue": 5}},
+        "Found": {"/lol-gameflow/v1/gameflow-phase": "ReadyCheck",
+                  "/lol-matchmaking/v1/ready-check": {"playerResponse": "None", "timer": 2}},
+        "Accepted": {"/lol-gameflow/v1/gameflow-phase": "ReadyCheck",
+                     "/lol-matchmaking/v1/ready-check": {"playerResponse": "Accepted", "timer": 4}},
+        "ChampSelect": {"/lol-gameflow/v1/gameflow-phase": "ChampSelect", "/lol-champ-select/v1/session": SESSION},
+        "InProgress": {"/lol-gameflow/v1/gameflow-phase": "InProgress"},
+        "EndOfGame": {"/lol-gameflow/v1/gameflow-phase": "EndOfGame"},
+    }
+    NEEDS = {"Matchmaking", "Found", "Accepted", "ChampSelect"}
+
+    def tick(self, name):
+        routes = self.PHASES[name]
+
+        class Offline(FakeLCU):
+            def get(self, path, timeout=5):
+                raise server.LCUOffline()
+
+        server.lcu = Offline({}) if routes is None else FakeLCU(dict(routes, **{"/lol-gameflow/v1/session": {}}))
+        try:
+            server.autopilot_tick()
+        except server.LCUOffline:
+            pass
+
+    def test_all_sequences(self):
+        import itertools
+        failures = []
+        for orphan in (False, True):
+            for seq in itertools.product(self.PHASES, repeat=3):
+                server._activity = server.live_activity.ActivityTracker()
+                server._activity_queue["name"] = None
+                server.PUSH = phone = _PhonePush(orphan)
+                server._auto.clear()
+                server._auto.update({**server.autopilot.defaults(), "enabled": False, "autoAccept": False})
+                for i, name in enumerate(seq):
+                    self.tick(name)
+                    if phone.alive != (name in self.NEEDS):
+                        failures.append(f"eski={orphan} {seq} adım {i} ({name}): etkinlik {phone.alive}")
+                        break
+        self.assertEqual(failures, [], "\n".join(failures[:20]))
 
 
 if __name__ == "__main__":

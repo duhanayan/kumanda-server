@@ -1462,11 +1462,13 @@ class AuthCombosTest(HttpBase):
         type(self).client_ip = "10.0.0.2"
         self.assertEqual(self.call("GET", "/api/state", headers={"X-Kumanda-Device": "iPhone 11"})[0], 200)
         type(self).client_ip = "10.0.0.3"
-        for method, path in (("GET", "/api/state"), ("POST", "/api/action"), ("GET", "/api/queues")):
+        # bildirim kaydı da: aynı anda tek telefon bildirim alır
+        for method, path in (("GET", "/api/state"), ("POST", "/api/action"), ("GET", "/api/queues"),
+                             ("POST", "/api/push/register")):
             with self.subTest(path=path):
                 status, body = self.req(method, path, headers={"X-Kumanda-Device": "Pixel 8"})
                 self.assertEqual((status, body["code"], body["params"]), (409, "PHONE_BUSY", {"device": "iPhone 11"}))
-        for method, path in (("GET", "/icon/1"), ("POST", "/api/push/register")):
+        for method, path in (("GET", "/icon/1"), ("POST", "/api/push/unregister")):
             with self.subTest(exempt=path):
                 self.assertNotEqual(self.req(method, path)[0], 409)
         with self.subTest("wrong key is 401 before the phone rule"):

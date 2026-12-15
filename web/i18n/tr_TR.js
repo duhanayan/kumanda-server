@@ -614,6 +614,7 @@ I18N.register("tr_TR", {
   "desktop.push.ev.ready_check": "Maç bulundu",
   "desktop.push.ev.ban_turn": "Yasaklama",
   "desktop.push.ev.pick_turn": "Seçim",
+  "desktop.push.ev.game_start": "Oyun başladı",
   "desktop.push.allOff": "Tüm bildirimler kapalı",
 
   "gamePhase.None": "Ana menü",

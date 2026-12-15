@@ -612,6 +612,7 @@ I18N.register("ko_KR", {
   "desktop.push.ev.ready_check": "매칭 완료",
   "desktop.push.ev.ban_turn": "밴",
   "desktop.push.ev.pick_turn": "픽",
+  "desktop.push.ev.game_start": "게임 시작",
   "desktop.push.allOff": "모든 알림 꺼짐",
 
   "gamePhase.None": "홈",

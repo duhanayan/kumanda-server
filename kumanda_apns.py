@@ -39,6 +39,7 @@ LOC = {
     "ban_turn": ("PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"),
     "pick_turn": ("PUSH_PICK_TURN_TITLE", "PUSH_PICK_TURN_BODY", "PUSH_PICK_TURN_BODY_AUTO"),
     "push_test": ("PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_TEST_BODY"),
+    "game_start": ("PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
 # Uygulamaya gömülü sesler (kumanda-app ios/Runner/Sounds). Sesi olmayan eski uygulamada iOS varsayılan sesi çalar.
@@ -139,7 +140,8 @@ def build_payload(event, host, auto=False, seconds=None):
     aps = {
         "alert": {"title-loc-key": title, "loc-key": loc_key, "loc-args": args},
         "sound": SOUNDS.get(event, "default"),
-        "interruption-level": "active" if event == TEST_EVENT else "time-sensitive",
+        # Oyun başladı bilgi amaçlı: Odak modunu delmez.
+        "interruption-level": "active" if event in (TEST_EVENT, "game_start") else "time-sensitive",
         "thread-id": "kumanda",
     }
     if event in CATEGORIES:
@@ -162,10 +164,22 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
 ACTIVITY_EVENTS = ("start", "update", "end")
 
 
-ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN"}
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
+STARTED_DISMISS = 60  # sn: "Oyun başladı" kilit ekranında bu kadar kalır
 
 
-def build_activity_payload(event, state, host="", now=None, alert=False):
+def activity_stale_date(state, now):
+    """İçerik ne zamana kadar geçerli (iOS sonra "güncellenmiyor" gösterir, sayaç durur): sayaçlı aşamada
+    sayacın bitişinden 30 sn sonra, kabul edildi'de 1 dk, diğerlerinde 30 dk. relay/main.ts ve uygulamadaki
+    LiveActivityBridge.staleDate ile aynı kural."""
+    t = int(now)
+    deadline = (state or {}).get("deadline")
+    if isinstance(deadline, (int, float)):
+        return max(int(deadline), t) + 30
+    return t + (60 if (state or {}).get("phase") == "accepted" else 30 * 60)
+
+
+def build_activity_payload(event, state, host="", now=None, alert=False, dismiss_now=False):
     """Live Activity yükü (relay/main.ts buildActivity ile aynı). `alert`: oyuncuyu bekleyen aşamaya
     geçildi; Dynamic Island açılır, kilit ekranı yanar (sessiz: ayrı uyarı bildirimi zaten çalıyor)."""
     t = int(time.time() if now is None else now)
@@ -174,10 +188,16 @@ def build_activity_payload(event, state, host="", now=None, alert=False):
     if alert and name:
         deadline = state.get("deadline")
         left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
-        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") else f"PUSH_{name}_BODY"
+        started = state.get("phase") == "started"
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not started else f"PUSH_{name}_BODY"
         aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
+        if started:
+            aps["alert"]["sound"] = "default"  # oyun başladı için ayrı bildirim yok: etkinlik kendisi çalar
     if event == "end":
-        aps["dismissal-date"] = t + 30
+        started = (state or {}).get("phase") == "started"
+        aps["dismissal-date"] = t if dismiss_now else t + (STARTED_DISMISS if started else 30)
+    else:
+        aps["stale-date"] = activity_stale_date(state, t)
     if event == "start":
         aps["attributes-type"] = "KumandaActivityAttributes"
         aps["attributes"] = {"host": host or ""}
@@ -405,9 +425,10 @@ class ActivityNote:
     push-to-start belirteci (start)."""
     kind = "activity"
 
-    def __init__(self, device, token, event, state, host="", done=None, alert=False):
+    def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False):
         self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
         self.alert = alert
+        self.dismiss_now = dismiss_now  # bitişte hemen kaldır (yetim etkinlik: gösterecek son durum yok)
 
 
 class ApnsSender:
@@ -496,6 +517,8 @@ class ApnsSender:
                     "state": note.state, "host": note.host or ""}
             if getattr(note, "alert", False):
                 body["alert"] = True
+            if getattr(note, "dismiss_now", False):
+                body["dismiss"] = int(self.clock())
             return "/v1/activity", body
         payload = {"token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
                    "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40],
@@ -510,7 +533,8 @@ class ApnsSender:
         base = HOSTS.get(dev.get("env"), HOSTS["production"])
         if note.kind == "activity":
             body = build_activity_payload(note.event, note.state, note.host, self.clock(),
-                                          alert=getattr(note, "alert", False))
+                                          alert=getattr(note, "alert", False),
+                                          dismiss_now=getattr(note, "dismiss_now", False))
             return (f"{base}/3/device/{note.token}",
                     lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock()), body)
         body = build_payload(note.event, note.host, note.auto, note.seconds)

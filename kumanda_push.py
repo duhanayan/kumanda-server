@@ -26,10 +26,10 @@ import threading
 import time
 
 import kumanda_apns as apns
-from kumanda_push_events import EVENTS
+from kumanda_push_events import EVENTS, OPT_IN_EVENTS, READY_CHECK_TTL
 
 DEVICES_NAME = "push_devices.json"
-TOKEN_RE = re.compile(r"^[0-9a-f]{64,200}$")
+TOKEN_RE = re.compile(r"^[0-9a-f]{64,512}$")  # Apple: length varies (simulator: 128 bytes)
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-]{1,155}$")
 MAX_DEVICES = 20
 APP_STATES = ("foreground", "background", "closed")
@@ -69,7 +69,7 @@ def normalize_registration(body):
         raw_events = {}
     if not isinstance(raw_events, dict):
         raise RegistrationError("events")
-    events = {e: bool(raw_events.get(e, True)) for e in EVENTS}
+    events = {e: bool(raw_events.get(e, e not in OPT_IN_EVENTS)) for e in EVENTS}
     name = body.get("name")
     name = str(name).strip()[:64] if name else ""
     reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
@@ -90,6 +90,10 @@ def normalize_registration(body):
             raise RegistrationError(field)
         reg[field] = val
     return reg
+
+
+# Live Activity aşaması → yerine geçecek uyarı bildirimi (etkinlik gönderilemezse)
+ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn", "started": "game_start"}
 
 
 class DeviceRegistry:
@@ -121,12 +125,19 @@ class DeviceRegistry:
         with self._lock:
             return len(self._devices)
 
-    def register(self, reg):
-        """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer."""
+    def register(self, reg, exclusive=False):
+        """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer.
+        `exclusive`: bilgisayara aynı anda tek telefon bağlıdır; diğer kayıtlar (eski telefonlar, aynı telefonun
+        yeniden kurulumdan kalan belirteçleri) silinir. Silinen kayıt sayısını döner."""
         now = int(self.clock())
         if "appState" in reg:
             reg = {**reg, "appStateAt": now}
         with self._lock:
+            dropped = 0
+            if exclusive:
+                keep = [d for d in self._devices if d["token"] == reg["token"]]
+                dropped = len(self._devices) - len(keep)
+                self._devices = keep
             old = next((d for d in self._devices if d["token"] == reg["token"]), None)
             if old:
                 old.update(reg, updatedAt=now)
@@ -135,6 +146,7 @@ class DeviceRegistry:
                 self._devices.sort(key=lambda d: d.get("updatedAt", 0))
                 del self._devices[:-MAX_DEVICES]
             self._save()
+            return dropped
 
     def set_presence(self, token, state, live_activity=None):
         """Uygulama ön plana / arka plana geçti ya da kapandı. Kayıt yoksa False."""
@@ -163,6 +175,15 @@ class DeviceRegistry:
                 self._save()
             return changed
 
+    def clear(self):
+        """Tüm kayıtları siler (telefonun bağlantısı kesildi / erişim kodu yenilendi). Silinen sayı."""
+        with self._lock:
+            n = len(self._devices)
+            if n:
+                self._devices = []
+                self._save()
+            return n
+
     def remove(self, token=None, dev_id=None):
         with self._lock:
             before = len(self._devices)
@@ -187,6 +208,7 @@ class PushService:
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
         self._started = set()  # bu döngüde push-to-start gönderilen cihazlar (belirteç)
         self._activity_phase = None  # son gönderilen Live Activity aşaması (uyarıyı bir kez vermek için)
+        self._activity_last = None  # son gönderilen içerik (eski uygulamaya "oyun başladı" yerine bu gider)
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
@@ -290,6 +312,42 @@ class PushService:
         """Live Activity alacak ya da bitirilmesi gereken etkinliği olan bir cihaz var mı?"""
         return any(d.get("activityToken") or self.delivery(d) in ("activity", "both") for d in self.devices.all())
 
+    def _fallback(self, dev, state, host):
+        """Uyarılı etkinlik gönderimi başarısız olursa (belirteç eskimiş, röle reddetti, ağ) aynı olayın
+        bildirimini gönderen geri çağrı: oyuncu maç bulunduğunu / sırasını yine öğrensin."""
+        event = ACTIVITY_FALLBACK.get((state or {}).get("phase"))
+        if not event or not dev["events"].get(event, True):
+            return None
+
+        def done(result):
+            if result.get("ok"):
+                return
+            deadline = state.get("deadline")
+            secs = max(0, int(deadline - self.devices.clock())) if isinstance(deadline, (int, float)) else None
+            self.log(f"  bildirim: Live Activity gönderilemedi, yerine {event} bildirimi")
+            self.sender.submit(apns.Notification(
+                dev, event, f"la-{state.get('since')}-{deadline}", host, auto=state.get("auto"),
+                seconds=None if event == "ready_check" else secs,
+                expires_in=READY_CHECK_TTL if event == "ready_check" else 30))
+        return done
+    def end_orphan_activities(self, now=None):
+        """Bu çalışmanın bilmediği etkinlikleri bitirir: etkinlik gerektirmeyen bir aşamadayken hâlâ güncelleme
+        belirteci kayıtlı cihaz (masaüstü yeniden başladı, bitiş gönderilemedi...). Yoksa telefondaki etkinlik
+        saatlerce sayıp durur. Belirteç silinir: her etkinlik için bir kez. Kuyruklanan sayı."""
+        if not self.configured():
+            return 0
+        t = int(self.devices.clock() if now is None else now)
+        state = {"phase": "queue", "since": t, "queue": "", "champion": "", "auto": False}
+        n = 0
+        for dev in self.devices.all():
+            tok = dev.get("activityToken")
+            if not tok:
+                continue
+            self.sender.submit(apns.ActivityNote(dev, tok, "end", state, self.host_fn() or "", dismiss_now=True))
+            self.devices.clear_activity_token(tok)
+            n += 1
+        return n
+
     def activity(self, change):
         """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.
         Güncelleme belirteci olan cihaza update/end; olmayana (iOS 17.2+) bir kez push-to-start."""
@@ -301,6 +359,9 @@ class PushService:
         phase = (state or {}).get("phase") if kind != "end" else None
         alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
         self._activity_phase = phase
+        started = kind == "end" and (state or {}).get("phase") == "started"
+        last = self._activity_last
+        self._activity_last = dict(state) if kind == "update" and state else None
         n = 0
         for dev in self.devices.all():
             # Bitiş her zaman gider (eski etkinlik ekranda kalmasın); başlatma / güncelleme yalnızca arka plandaki,
@@ -308,14 +369,28 @@ class PushService:
             if kind != "end" and self.delivery(dev) not in ("activity", "both"):
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
-            if tok:
-                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert))
+            done = self._fallback(dev, state, host) if alert and not started else None
+            if tok and started:
+                # Oyun başladı. Durumunu bildirmeyen eski uygulama (1.6.0) bu aşamayı bilmez: son içerikle biter.
+                # Arka plandaki cihaza önce uyarılı güncelleme (bitişte uyarı verilemez), sonra bitiş; öndeki
+                # uygulama bunu kendisi gösterir.
+                if "appState" not in dev:
+                    self.sender.submit(apns.ActivityNote(dev, tok, "end", last or state, host))
+                else:
+                    if self.delivery(dev) in ("activity", "both"):
+                        self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=True,
+                                                             done=self._fallback(dev, state, host)))
+                    self.sender.submit(apns.ActivityNote(dev, tok, "end", state, host))
+                self.devices.clear_activity_token(tok)
+                n += 1
+            elif tok:
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1
             elif kind == "update" and start_tok and dev["token"] not in self._started:
                 self._started.add(dev["token"])
-                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host, alert=alert))
+                self.sender.submit(apns.ActivityNote(dev, start_tok, "start", state, host, alert=alert, done=done))
                 n += 1
         if kind == "end":
             self._started.clear()

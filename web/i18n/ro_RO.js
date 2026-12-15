@@ -612,6 +612,7 @@ I18N.register("ro_RO", {
   "desktop.push.ev.ready_check": "Meci găsit",
   "desktop.push.ev.ban_turn": "Interzicere",
   "desktop.push.ev.pick_turn": "Alegere",
+  "desktop.push.ev.game_start": "Începutul jocului",
   "desktop.push.allOff": "Toate notificările sunt dezactivate",
 
   "gamePhase.None": "Meniu principal",

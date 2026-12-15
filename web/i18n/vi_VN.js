@@ -612,6 +612,7 @@ I18N.register("vi_VN", {
   "desktop.push.ev.ready_check": "Đã tìm thấy trận",
   "desktop.push.ev.ban_turn": "Cấm",
   "desktop.push.ev.pick_turn": "Chọn",
+  "desktop.push.ev.game_start": "Bắt đầu trận",
   "desktop.push.allOff": "Đã tắt mọi thông báo",
 
   "gamePhase.None": "Màn hình chính",

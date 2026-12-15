@@ -612,6 +612,7 @@ I18N.register("id_ID", {
   "desktop.push.ev.ready_check": "Pertandingan ditemukan",
   "desktop.push.ev.ban_turn": "Ban",
   "desktop.push.ev.pick_turn": "Pilih",
+  "desktop.push.ev.game_start": "Game dimulai",
   "desktop.push.allOff": "Semua notifikasi nonaktif",
 
   "gamePhase.None": "Beranda",

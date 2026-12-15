@@ -612,6 +612,7 @@ I18N.register("zh_CN", {
   "desktop.push.ev.ready_check": "已找到对局",
   "desktop.push.ev.ban_turn": "禁用",
   "desktop.push.ev.pick_turn": "选择",
+  "desktop.push.ev.game_start": "对局开始",
   "desktop.push.allOff": "所有通知已关闭",
 
   "gamePhase.None": "主界面",

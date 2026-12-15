@@ -633,6 +633,7 @@ I18N.register("ar_AE", {
   "desktop.push.ev.ready_check": "تم العثور على مباراة",
   "desktop.push.ev.ban_turn": "حظر",
   "desktop.push.ev.pick_turn": "اختيار",
+  "desktop.push.ev.game_start": "بدأت المباراة",
   "desktop.push.allOff": "كل الإشعارات متوقفة",
 
   "gamePhase.None": "القائمة الرئيسية",

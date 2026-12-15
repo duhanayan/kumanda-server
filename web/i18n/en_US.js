@@ -612,6 +612,7 @@ I18N.register("en_US", {
   "desktop.push.ev.ready_check": "Match found",
   "desktop.push.ev.ban_turn": "Ban",
   "desktop.push.ev.pick_turn": "Pick",
+  "desktop.push.ev.game_start": "Game start",
   "desktop.push.allOff": "All notifications off",
 
   "gamePhase.None": "Home",

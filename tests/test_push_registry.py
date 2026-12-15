@@ -32,13 +32,16 @@ class NormalizeTest(unittest.TestCase):
     def test_valid(self):
         r = push.normalize_registration(reg(token=TOKEN.upper()))
         self.assertEqual(r["token"], TOKEN)
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True})
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": False, "pick_turn": True, "game_start": False})
+        r = push.normalize_registration(reg(events={"game_start": True}))
+        self.assertTrue(r["events"]["game_start"])
 
     def test_defaults(self):
         r = push.normalize_registration({"platform": "ios", "token": TOKEN})
         self.assertEqual(r["env"], "production")
         self.assertEqual(r["bundleId"], "com.duhanayan.kumanda")
-        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True})
+        # game_start'ı bilmeyen eski uygulamada metni yok: istemedikçe kapalı.
+        self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True, "game_start": False})
 
     def test_invalid(self):
         for body, field in ((reg(platform="android"), "platform"), (reg(token="xyz"), "token"),
@@ -196,6 +199,61 @@ class ServiceTest(unittest.TestCase):
         reloaded = push.DeviceRegistry(svc.devices.data_dir)
         self.assertEqual(svc.delivery(reloaded.all()[0]), "alert")
 
+    def test_activity_only_device(self):
+        """Bildirim izni olmayan iPhone tüm olayları kapalı kaydolur (1.6.0 sonrası uygulama): Live Activity iOS'ta
+        bildirim izninden bağımsızdır. Bildirim hiç gitmez; etkinlik başlar, güncellenir, biter."""
+        svc = self.make()
+        off = {"ready_check": False, "ban_turn": False, "pick_turn": False}
+        state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
+        svc.devices.register(push.normalize_registration(
+            reg(events=off, appState="background", activityStartToken="ab" * 32)))
+        for ev in ("ready_check", "ban_turn", "pick_turn"):
+            self.assertEqual(svc.notify({"event": ev, "dedupe": "1", "expiresIn": 15}), 0, ev)
+        self.assertTrue(svc.activity_wanted())
+        self.assertEqual(svc.activity(("update", state)), 1)
+        self.assertEqual(svc.sender.notes[-1].event, "start")
+        svc.devices.register(push.normalize_registration(
+            reg(events=off, appState="background", activityToken="ef" * 32)))
+        self.assertEqual(svc.activity(("update", state)), 1)
+        self.assertEqual(svc.activity(("end", state)), 1)
+        self.assertEqual([n.event for n in svc.sender.notes], ["start", "update", "end"])
+        # Live Activity'si de kapalı (ya da belirteci yok): hiçbir şey gitmez
+        svc.devices.set_presence(TOKEN, "background", live_activity=False)
+        self.assertEqual(svc.notify({"event": "ready_check", "dedupe": "2", "expiresIn": 15}), 0)
+        self.assertEqual(svc.activity(("update", state)), 0)
+    def test_end_orphan_activities(self):
+        """Bu çalışmanın bilmediği etkinlik (masaüstü yeniden başladı): bir kez, hemen kaldırılarak biter."""
+        svc = self.make()
+        svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2)))
+        self.assertEqual(svc.end_orphan_activities(now=500), 1)
+        note = svc.sender.notes[-1]
+        self.assertEqual((note.event, note.token, note.dismiss_now), ("end", "ef" * 32, True))
+        self.assertEqual(note.state["phase"], "queue")
+        self.assertFalse(svc.devices.all()[0].get("activityToken"))
+        self.assertEqual(svc.end_orphan_activities(now=501), 0, "belirteç silindi: bir kez")
+        self.assertEqual(self.make(configured=False).end_orphan_activities(), 0)
+
+    def test_game_started(self):
+        """Oyun başlayınca arka plandaki telefona uyarılı "Oyun başladı" + bitiş; öndekine yalnız bitiş (uygulama
+        kendisi gösterir); durumunu bildirmeyen eski uygulamaya (aşamayı bilmez) son içerikle bitiş."""
+        svc = self.make()
+        pick = {"phase": "pick", "since": 1, "queue": "", "champion": "Ahri", "auto": False, "deadline": 50}
+        started = {"phase": "started", "since": 1, "queue": "", "champion": "Ahri", "auto": False}
+        bg, fg, old = "a1" * 32, "b2" * 32, "c3" * 32
+        svc.devices.register(push.normalize_registration(reg(activityToken=bg, appState="background")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2, activityToken=fg, appState="foreground")))
+        svc.devices.register(push.normalize_registration(reg(token="ee" * 32, activityToken=old)))
+        svc.activity(("update", pick))
+        svc.sender.notes.clear()
+        self.assertEqual(svc.activity(("end", started)), 3)
+        got = {(n.token, n.event, n.state["phase"], n.alert) for n in svc.sender.notes}
+        self.assertEqual(got, {(bg, "update", "started", True), (bg, "end", "started", False),
+                               (fg, "end", "started", False), (old, "end", "pick", False)})
+        bg_notes = [n.event for n in svc.sender.notes if n.token == bg]
+        self.assertEqual(bg_notes, ["update", "end"], "uyarı bitişten önce")
+        self.assertTrue(all(not d.get("activityToken") for d in svc.devices.all()))
+
     def test_activity_end_reaches_foreground_device(self):
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
@@ -224,7 +282,8 @@ class ServiceTest(unittest.TestCase):
         svc.devices.register(push.normalize_registration(reg()))
         pub = svc.public_status()
         self.assertEqual(pub["devices"], [{"name": "Duhan'ın iPhone'u", "platform": "ios",
-                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True}}])
+                                           "events": {"ready_check": True, "ban_turn": False, "pick_turn": True,
+                                                      "game_start": False}}])
         self.assertNotIn(TOKEN, json.dumps(svc.desktop_status()))
 
 
@@ -348,3 +407,16 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LongTokenTest(unittest.TestCase):
+    """Apple belirteç uzunluğunu sabit tutmaz: simülatörün Live Activity belirteçleri 128 bayt (256 hex)."""
+
+    def test_simulator_length_activity_tokens_accepted(self):
+        reg = push.normalize_registration({"platform": "ios", "token": "ab" * 80, "activityToken": "cd" * 128,
+                                           "activityStartToken": "ef" * 128})
+        self.assertEqual(len(reg["activityToken"]), 256)
+
+    def test_absurdly_long_token_rejected(self):
+        with self.assertRaises(push.RegistrationError):
+            push.normalize_registration({"platform": "ios", "token": "ab" * 300})

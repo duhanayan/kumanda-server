@@ -176,5 +176,31 @@ class TurnTest(unittest.TestCase):
         self.assertEqual(ev.timer_seconds(None), 0)
 
 
+class GameStartTest(unittest.TestCase):
+    def test_from_champ_select_once(self):
+        d = ev.EventDetector()
+        d.update("ChampSelect", session=None, now=NOW)
+        out = d.update("GameStart", now=NOW + 1)
+        self.assertEqual([(e.event, e["dedupe"], e["expiresIn"], e["auto"]) for e in out],
+                         [("game_start", str(int(NOW + 1)), 60, False)])
+        self.assertEqual(d.update("InProgress", now=NOW + 5), [])
+        self.assertEqual(d.update("InProgress", now=NOW + 6), [])
+
+    def test_from_ready_check_or_queue(self):
+        for before in ("ReadyCheck", "Matchmaking"):
+            d = ev.EventDetector()
+            d.update(before, ready_check={"playerResponse": "Accepted"}, now=NOW)
+            self.assertEqual([e.event for e in d.update("InProgress", now=NOW + 1)], ["game_start"], before)
+
+    def test_not_on_reconnect_or_when_opened_in_game(self):
+        d = ev.EventDetector()
+        self.assertEqual(d.update("InProgress", now=NOW), [])  # masaüstü oyun sırasında açıldı
+        self.assertEqual(d.update("Reconnect", now=NOW + 1), [])
+        self.assertEqual(d.update("InProgress", now=NOW + 2), [])
+        d = ev.EventDetector()
+        d.update("Lobby", now=NOW)
+        self.assertEqual(d.update("GameStart", now=NOW + 1), [])  # özel oyun lobiden (seçimsiz) sayılmaz
+
+
 if __name__ == "__main__":
     unittest.main()

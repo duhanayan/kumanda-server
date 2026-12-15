@@ -13,7 +13,7 @@ This file contains ready-made texts for registering Kumanda as a product on the
 3. The Register Product form has no upload field. Keep the images in the "Screenshots" list ready for the
    Production API Key application or in case Riot asks for them.
 4. Before applying: the legal notice in the README, the legal notice under Profile in the web interface, the
-   website (https://kumanda.site) and its privacy policy and terms pages must be live.
+   website (https://leagueremote.com) and its privacy policy and terms pages must be live.
 
 ---
 
@@ -26,16 +26,16 @@ Production API Key application.
 | --- | --- |
 | Product Name | `Kumanda` |
 | Product Group | `Default Group` |
-| Product URL | `https://kumanda.site` |
+| Product URL | `https://leagueremote.com` |
 | Product Game Focus | `League of Legends` |
 
 **Product Description** (paste as is):
 
 ```
 Kumanda is a free, open-source phone remote for the League of Legends client. A small desktop app (Windows and macOS) runs on the player's own PC, talks to the local League Client API (LCU) on 127.0.0.1, and lets the player handle lobby, queue, ready check, champion select (picks, bans, runes, summoner spells, skins), friends and chat from their phone (iOS/Android app or a browser) over their local network. The phone app is not in the stores yet; it has a demo mode with sample data so it can be tried without a PC.
-Website: https://kumanda.site
+Website: https://leagueremote.com
 Source code: https://github.com/duhanayan/kumanda-server
-Privacy policy: https://kumanda.site/privacy.html
+Privacy policy: https://leagueremote.com/privacy.html
 
 HOW WE WILL USE THE RIOT API
 Today every feature uses only the local League client, and there is no Kumanda backend. We are registering the product to build and test the following opt-in features with a personal key; we will apply for a production key (and Riot Sign-On) once a working prototype exists. The key will live only on a small Kumanda backend and will never be shipped in the desktop or phone apps.
@@ -66,7 +66,7 @@ Kumanda
 ## Product URL
 
 ```
-https://kumanda.site
+https://leagueremote.com
 ```
 
 Source code (if asked):
@@ -78,13 +78,13 @@ https://github.com/duhanayan/kumanda-server
 Privacy policy URL (if asked):
 
 ```
-https://kumanda.site/privacy.html
+https://leagueremote.com/privacy.html
 ```
 
 Terms of use URL (if asked):
 
 ```
-https://kumanda.site/terms.html
+https://leagueremote.com/terms.html
 ```
 
 ## Product type / category
@@ -105,7 +105,7 @@ Kumanda is a free, open-source phone remote for the League of Legends client. A 
 Kumanda lets a player control their own League of Legends client from their phone, so they can step away from the desk while queueing or during champion select without missing a match.
 
 It has three parts:
-- Desktop app (Python + pywebview, macOS and Windows, downloaded from https://kumanda.site / GitHub Releases, updates itself). It runs on the player's own PC, connects to the League client's local API (LCU) on 127.0.0.1 using the per-session credentials the client itself provides, and serves a small web UI and JSON API on the local network (port 8765).
+- Desktop app (Python + pywebview, macOS and Windows, downloaded from https://leagueremote.com / GitHub Releases, updates itself). It runs on the player's own PC, connects to the League client's local API (LCU) on 127.0.0.1 using the per-session credentials the client itself provides, and serves a small web UI and JSON API on the local network (port 8765).
 - Phone app (Flutter, iOS and Android; not yet in the stores) and a browser-based web UI. Both pair with the desktop app by scanning a QR code that contains a shared access key; the phone app can also find the desktop app on the local network and send a pairing request that the player approves on the PC after checking a matching code. After pairing they talk to it directly over Wi-Fi. The phone app also has a demo mode with sample data (no PC or League client needed), so store reviewers and curious players can try it.
 - No backend: there are currently no Kumanda servers, accounts or analytics.
 
@@ -127,7 +127,7 @@ What Kumanda does NOT do:
 - It does not provide enemy summoner spell timers, jungle timers or any other in-game timers or advantages.
 - It does not collect or transmit any personal or game data off the user's own network.
 
-Kumanda is free with no ads, no paid tiers and no in-app purchases. Website: https://kumanda.site — source code: https://github.com/duhanayan/kumanda-server
+Kumanda is free with no ads, no paid tiers and no in-app purchases. Website: https://leagueremote.com — source code: https://github.com/duhanayan/kumanda-server
 ```
 
 ## How does your product use the League Client API (LCU)?
@@ -165,7 +165,7 @@ Planned: a small relay so push notifications work without the user's own APNs ke
 
 If Riot API features are added (see below), Riot Sign-On will be used only to identify the user's own account; the small backend will cache only public game data needed to render the user's own profile and match history, will not sell or share data, and will delete cached data on request or after inactivity.
 
-Privacy policy: https://kumanda.site/privacy.html
+Privacy policy: https://leagueremote.com/privacy.html
 ```
 
 ## Planned Riot API usage
