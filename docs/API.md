@@ -377,7 +377,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `lock` | `actionId`, `championId` | Lock in/ban (`-1` = no ban). In ARAM, picking from a `subset` card is also this |
 | `spells` | `spell1`, `spell2` | |
 | `rune_page` | `pageId` | Active page |
-| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Recommended runes; if there is no free page, `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
+| `apply_runes` | `index`, `withSpells`, `overwritePageId?` | Recommended runes. Like the client, they go to the temporary (recommended) page (`isTemporary`, `recommendationChampionId`, `recommendationIndex`; reused if one exists), so the player's own pages are untouched and no free page is needed. Only if the client rejects that: the "Kumanda" page, a new page, or `overwritePageId`; with no free page `message: "need_overwrite"`, `code: "NEED_OVERWRITE"` (409) |
 | `save_page` | `pageId` (can be `"new"`), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rune editor |
 | `skin` | `skinId` | Skin/chroma |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Swap |

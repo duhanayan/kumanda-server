@@ -529,7 +529,7 @@ ACTIONS = {
     "spells": ({"spell1": 4, "spell2": 14}, ("PATCH", "/lol-champ-select/v1/session/my-selection"),
                ["spell1", "spell2"]),
     "rune_page": ({"pageId": 5}, ("PUT", "/lol-perks/v1/currentpage"), ["pageId"]),
-    "apply_runes": ({"index": 0, "withSpells": False}, ("PUT", "/lol-perks/v1/pages/5"), []),
+    "apply_runes": ({"index": 0, "withSpells": False}, ("POST", "/lol-perks/v1/pages"), []),
     "save_page": ({"pageId": 5, "name": "x", "primaryStyleId": 8000, "subStyleId": 8100,
                    "selectedPerkIds": list(range(9))}, ("PUT", "/lol-perks/v1/pages/5"),
                   ["primaryStyleId", "subStyleId", "selectedPerkIds"]),
@@ -711,9 +711,11 @@ class ActionCombosTest(HttpBase):
             ({"type": "autopilot_save", "settings": {"enabled": True, "roles": {"TOP": {
                 "picks": [{"id": 1, "spells": [4]}]}}}}, "AUTOPILOT_NEED_TWO_SPELLS", 400, None),
         ]
+        no_temp = {("POST", "/lol-perks/v1/pages"): (400, {"message": "temporary pages not supported"})}
         for a, code, http_status, routes in cases:
             with self.subTest(action=a):
-                lcu, body = self.expect(a, code, http_status, routes)
+                kw = {"writes": no_temp} if code in ("NEED_OVERWRITE", "PAGE_NOT_EDITABLE") else {}
+                lcu, body = self.expect(a, code, http_status, routes, **kw)
                 if a["type"] not in ("apply_runes",):
                     self.assertEqual([w for w in lcu.written() if w[0] != "GET"], [])
                 if code == "MESSAGE_TOO_LONG":
@@ -825,6 +827,44 @@ class ActionCombosTest(HttpBase):
                 if code:
                     self.assertIsInstance(body["spells"], str)
                     self.assertIsInstance(body["spellsParams"], dict)
+
+    def test_apply_runes_uses_a_temporary_page_like_the_client(self):
+        lcu = self.use(action_routes(), writes={("POST", "/lol-perks/v1/pages"): (200, {"id": 42})})
+        status, body = self.action({"type": "apply_runes", "index": 0})
+        self.assertEqual(body["ok"], True, body)
+        self.assertEqual(lcu.written(), [("POST", "/lol-perks/v1/pages"), ("PUT", "/lol-perks/v1/currentpage")])
+        sent = lcu.calls[0][2]
+        self.assertEqual(sent["isTemporary"], True)
+        self.assertEqual(sent["isRecommendationOverride"], False)
+        self.assertEqual((sent["recommendationChampionId"], sent["recommendationIndex"]), (1, 0))
+        self.assertEqual((sent["primaryStyleId"], sent["subStyleId"], sent["selectedPerkIds"]),
+                         (8000, 8100, list(range(9))))
+        self.assertTrue(sent["name"].startswith("Annie"), sent["name"])
+        self.assertEqual(lcu.calls[1][2], 42)
+        # The user's own pages (and an old "Kumanda" page) are left alone.
+        self.assertNotIn(("PUT", "/lol-perks/v1/pages/5"), lcu.written())
+
+    def test_apply_runes_reuses_the_temporary_page(self):
+        routes = action_routes()
+        routes["/lol-perks/v1/pages"].append({"id": 9, "name": "Ahri", "isTemporary": True, "isEditable": True,
+                                              "order": 0, "recommendationIndex": 1})
+        routes["/lol-perks/v1/inventory"] = {"canAddCustomPage": False}
+        lcu = self.use(routes)
+        status, body = self.action({"type": "apply_runes", "index": 0})
+        self.assertEqual(body["ok"], True, body)
+        self.assertEqual(lcu.written(), [("PUT", "/lol-perks/v1/pages/9"), ("PUT", "/lol-perks/v1/currentpage")])
+        sent = lcu.calls[0][2]
+        self.assertEqual((sent["id"], sent["order"], sent["isTemporary"], sent["recommendationIndex"]), (9, 0, True, 0))
+        self.assertTrue(sent["name"].startswith("Annie"), sent["name"])
+
+    def test_apply_runes_falls_back_when_the_client_rejects_temporary_pages(self):
+        lcu = self.use(action_routes(), writes={("POST", "/lol-perks/v1/pages"): (400, {"message": "nope"})})
+        status, body = self.action({"type": "apply_runes", "index": 0})
+        self.assertEqual(body["ok"], True, body)
+        self.assertEqual(lcu.written(), [("POST", "/lol-perks/v1/pages"), ("PUT", "/lol-perks/v1/pages/5"),
+                                         ("PUT", "/lol-perks/v1/currentpage")])
+        self.assertNotIn("isTemporary", lcu.calls[1][2])
+        self.assertEqual(lcu.calls[1][2]["name"], "Kumanda: Annie")
 
     def test_save_page_new_and_existing(self):
         for page_id, write in (("new", ("POST", "/lol-perks/v1/pages")), (5, ("PUT", "/lol-perks/v1/pages/5")),
