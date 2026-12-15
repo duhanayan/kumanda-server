@@ -208,6 +208,7 @@ class PushService:
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
         self._started = set()  # bu döngüde push-to-start gönderilen cihazlar (belirteç)
         self._activity_phase = None  # son gönderilen Live Activity aşaması (uyarıyı bir kez vermek için)
+        self._activity_last = None  # son gönderilen içerik (eski uygulamaya "oyun başladı" yerine bu gider)
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
@@ -358,6 +359,9 @@ class PushService:
         phase = (state or {}).get("phase") if kind != "end" else None
         alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
         self._activity_phase = phase
+        started = kind == "end" and (state or {}).get("phase") == "started"
+        last = self._activity_last
+        self._activity_last = dict(state) if kind == "update" and state else None
         n = 0
         for dev in self.devices.all():
             # Bitiş her zaman gider (eski etkinlik ekranda kalmasın); başlatma / güncelleme yalnızca arka plandaki,
@@ -365,8 +369,21 @@ class PushService:
             if kind != "end" and self.delivery(dev) not in ("activity", "both"):
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
-            done = self._fallback(dev, state, host) if alert else None
-            if tok:
+            if tok and started:
+                # Oyun başladı. Durumunu bildirmeyen eski uygulama (1.6.0) bu aşamayı bilmez: son içerikle biter.
+                # Arka plandaki cihaza önce uyarılı güncelleme (bitişte uyarı verilemez), sonra bitiş; öndeki
+                # uygulama bunu kendisi gösterir.
+                if "appState" not in dev:
+                    self.sender.submit(apns.ActivityNote(dev, tok, "end", last or state, host))
+                else:
+                    if self.delivery(dev) in ("activity", "both"):
+                        self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=True,
+                                                             done=self._fallback(dev, state, host)))
+                    self.sender.submit(apns.ActivityNote(dev, tok, "end", state, host))
+                self.devices.clear_activity_token(tok)
+                n += 1
+            elif tok:
+                done = self._fallback(dev, state, host) if alert else None
                 self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)

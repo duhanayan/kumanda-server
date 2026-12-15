@@ -151,13 +151,17 @@ While a device has an activity token, the autopilot loop (1 s) turns each client
 content state (`kumanda_live_activity.py`) and sends it only when something visible changes:
 
 ```jsonc
-{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing",
+{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing" | "started",
  "since": 1765000000,      // epoch s: when the queue started (stopwatch)
  "deadline": 1765000030,   // epoch s, optional: end of the accept timer / champ-select timer
  "queue": "Ranked Solo/Duo", "champion": "Ahri", "auto": false}
 ```
 
-Game start, lobby or the client closing ends the activity (`event: end`, dismissed after 30 s). Topic
+Game start ends the activity with `phase: "started"`: a phone in the background first gets an update with an alert
+(`PUSH_GAME_START_*`, default sound; an end event can't carry an alert), then `event: end` dismissed after 60 s. A phone
+in the foreground gets only the end (the app shows it itself); an app that never reported its state (1.6.0) doesn't
+know `started` and gets the end with the last content. Lobby or the client closing ends the activity with the last
+content (`event: end`, dismissed after 30 s). Topic
 `<bundleId>.push-type.liveactivity`, `apns-push-type: liveactivity`, priority 5 for updates and 10 for start/end.
 Only the player's own turn, own champion and timers the client already shows are included.
 

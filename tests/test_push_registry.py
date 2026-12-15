@@ -231,6 +231,26 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.end_orphan_activities(now=501), 0, "belirteç silindi: bir kez")
         self.assertEqual(self.make(configured=False).end_orphan_activities(), 0)
 
+    def test_game_started(self):
+        """Oyun başlayınca arka plandaki telefona uyarılı "Oyun başladı" + bitiş; öndekine yalnız bitiş (uygulama
+        kendisi gösterir); durumunu bildirmeyen eski uygulamaya (aşamayı bilmez) son içerikle bitiş."""
+        svc = self.make()
+        pick = {"phase": "pick", "since": 1, "queue": "", "champion": "Ahri", "auto": False, "deadline": 50}
+        started = {"phase": "started", "since": 1, "queue": "", "champion": "Ahri", "auto": False}
+        bg, fg, old = "a1" * 32, "b2" * 32, "c3" * 32
+        svc.devices.register(push.normalize_registration(reg(activityToken=bg, appState="background")))
+        svc.devices.register(push.normalize_registration(reg(token=TOKEN2, activityToken=fg, appState="foreground")))
+        svc.devices.register(push.normalize_registration(reg(token="ee" * 32, activityToken=old)))
+        svc.activity(("update", pick))
+        svc.sender.notes.clear()
+        self.assertEqual(svc.activity(("end", started)), 3)
+        got = {(n.token, n.event, n.state["phase"], n.alert) for n in svc.sender.notes}
+        self.assertEqual(got, {(bg, "update", "started", True), (bg, "end", "started", False),
+                               (fg, "end", "started", False), (old, "end", "pick", False)})
+        bg_notes = [n.event for n in svc.sender.notes if n.token == bg]
+        self.assertEqual(bg_notes, ["update", "end"], "uyarı bitişten önce")
+        self.assertTrue(all(not d.get("activityToken") for d in svc.devices.all()))
+
     def test_activity_end_reaches_foreground_device(self):
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
