@@ -3800,14 +3800,16 @@ _autopilot_started = False
 def make_server(port=None, host="0.0.0.0", background=True):
     """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır.
 
-    background=False: arka plan döngüleri (otomatik mod, analiz, uyku engeli) başlatılmaz. Testler için:
-    bu döngüler modül genelindeki lcu/_auto/PUSH'u her saniye okur; test süreci boyunca yaşayıp başka
+    background=False: süreç geneline dokunan hiçbir şey yapılmaz; ne arka plan döngüleri (otomatik mod,
+    analiz, uyku engeli) ne de tanı günlüğü (stdout/stderr bağlama, özet iş parçacığı). Testler için: bu
+    döngüler modül genelindeki lcu/_auto/PUSH'u her saniye okur; test süreci boyunca yaşayıp başka
     testlerin sahte istemcisine istek atarlar (ör. fazladan bir "kabul" POST'u)."""
     global PORT, _autopilot_started
     if port:
         PORT = int(port)
-    difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
-                    header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
+    if background:
+        difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
+                        header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
     if background and not _autopilot_started:

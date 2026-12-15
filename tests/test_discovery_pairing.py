@@ -103,7 +103,7 @@ class EndpointsTest(unittest.TestCase):
 
     def test_no_background_loops_leak_into_other_tests(self):
         names = {t.name for t in threading.enumerate()}
-        self.assertFalse(names & {"autopilot", "analysis", "keep-awake"}, names)
+        self.assertFalse(names & {"autopilot", "analysis", "keep-awake", "log-summary"}, names)
 
     def test_push_ui_hidden_for_regular_users(self):
         from unittest import mock
@@ -186,20 +186,22 @@ class BackgroundLoopsTest(unittest.TestCase):
         old_port = server.PORT
         try:
             with mock.patch.object(server, "_autopilot_started", False), \
+                    mock.patch.object(server.difflog, "install") as install, \
                     mock.patch.object(server.threading, "Thread") as thread:
                 server.make_server(port=free, host="127.0.0.1", **kwargs).server_close()
         finally:
             server.PORT = old_port
-        return [c.kwargs.get("target") for c in thread.call_args_list]
+        return [c.kwargs.get("target") for c in thread.call_args_list], install.called
 
-    def test_app_starts_loops(self):
-        targets = self.started_targets()
+    def test_app_starts_loops_and_log(self):
+        targets, log = self.started_targets()
         self.assertIn(server.autopilot_loop, targets)
         self.assertIn(server.analysis_loop, targets)
         self.assertIn(server.KEEP_AWAKE.run, targets)
+        self.assertTrue(log)
 
     def test_background_false_starts_nothing(self):
-        self.assertEqual(self.started_targets(background=False), [])
+        self.assertEqual(self.started_targets(background=False), ([], False))
 
 
 if __name__ == "__main__":
