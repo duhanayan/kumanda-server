@@ -15,6 +15,7 @@
 - **Custom notification sounds (iPhone):** match found, ban turn and pick turn notifications name their own sound (`kumanda_match.caf`, `kumanda_ban.caf`, `kumanda_pick.caf`), bundled in the app. Older apps play the default sound.
 - **Notification fallback for Live Activities:** if a match found / ban turn / pick turn Live Activity update can't be delivered (stale token, relay rejected it, network), the regular notification is sent instead, so the player still hears about it.
 - **Longer push tokens:** device and Live Activity tokens up to 256 bytes are accepted by the desktop app and the relay (Apple doesn't fix the length; Simulator tokens are 128 bytes and were rejected).
+- **Notifications go to the connected phone only:** registering for notifications keeps only that phone (older phones and leftover tokens from reinstalls are dropped), registration follows the single-phone rule (`409 PHONE_BUSY`), and disconnecting the phone, letting a new phone replace it or creating a new access code clears all registrations.
 
 ## 1.6.4 — 2026-12-11
 
