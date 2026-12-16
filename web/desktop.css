@@ -137,3 +137,13 @@ body.desk {
 .diag-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .diag-row input { margin-top: 3px; accent-color: var(--gold-hi); }
 .diag-row span { display: grid; gap: 2px; }
+
+/* Güncelleme şeridi: indirme yüzdesi biliniyorsa dolan çubuk, bilinmiyorsa akan çubuk. */
+.update-banner { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--gold-dim, #8a7444); background: rgba(212, 176, 106, 0.08); }
+.update-banner[hidden] { display: none; }
+.update-text { margin: 0 0 9px; font-size: 13px; color: var(--text, #f0e6d2); }
+.update-track { height: 3px; background: rgba(138, 116, 68, 0.3); overflow: hidden; }
+.update-track i { display: block; height: 100%; width: 0; background: var(--gold, #d4b06a); transition: width 0.4s ease; }
+.update-track.flow i { width: 35%; animation: update-flow 1.4s ease-in-out infinite; }
+@keyframes update-flow { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
+@media (prefers-reduced-motion: reduce) { .update-track.flow i { animation: none; width: 100%; opacity: 0.5; } }

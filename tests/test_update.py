@@ -148,8 +148,45 @@ class DownloadTest(unittest.TestCase):
     def test_verified_download_is_unpacked_and_ready(self):
         u = self.updater(windows_zip())
         self.assertEqual(u.check(), "ready")
-        self.assertEqual(u.status(), {"state": "ready", "version": "1.4.1"})
+        self.assertEqual(u.status(), {"state": "ready", "version": "1.4.1", "progress": None, "requested": False})
         self.assertTrue(os.path.isfile(os.path.join(u.staged, "Kumanda.exe")))
+
+    def test_download_reports_progress_when_the_size_is_known(self):
+        payload = windows_zip() + b"\0" * (3 * 1024 * 1024)  # several 1 MiB chunks
+        seen = []
+
+        class Sized(FakeResponse):
+            headers = {"Content-Length": str(len(payload))}
+
+            def read(self, n=-1):
+                seen.append((u.status()["state"], u.status()["progress"]))
+                return super().read(n)
+
+        rel = release()
+        rel["assets"][1]["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+        u = ku.Updater("1.4.0", os.path.join(self.tmp.name, "data"), platform="win32",
+                       executable=os.path.join(self.install, "Kumanda.exe"), log=lambda *_: None,
+                       opener=lambda url: FakeResponse(json.dumps(rel).encode()) if url == ku.LATEST_URL
+                       else Sized(payload))
+        u.check()
+        states = [p for st, p in seen if st == "downloading"]
+        self.assertEqual(states[0], 0)
+        self.assertEqual(states, sorted(states), "ilerleme geri gitmemeli")
+        self.assertEqual(states[-1], 100)
+        self.assertIsNone(u.status()["progress"], "indirme bitince yüzde gösterilmez")
+
+    def test_download_without_a_size_has_no_percentage(self):
+        u = self.updater(windows_zip())
+        u.check()
+        self.assertIsNone(u.progress)
+
+    def test_phone_request_shows_the_window_once_per_request(self):
+        shown = []
+        u = self.updater(windows_zip(), on_requested=lambda: shown.append(1))
+        u._requested_run = lambda: None  # no background download in this test
+        self.assertTrue(u.request_check(now=1000.0))
+        self.assertEqual(shown, [1])
+        self.assertTrue(u.status()["requested"])
 
     def test_digest_mismatch_is_rejected(self):
         u = self.updater(windows_zip(), digest="00" * 32)
@@ -183,7 +220,7 @@ class DownloadTest(unittest.TestCase):
         u = self.updater(windows_zip())
         u.target = lambda: None
         self.assertEqual(u.check(), "available")
-        self.assertEqual(u.status(), {"state": "available", "version": "1.4.1"})
+        self.assertEqual(u.status(), {"state": "available", "version": "1.4.1", "progress": None, "requested": False})
 
 
 if __name__ == "__main__":
