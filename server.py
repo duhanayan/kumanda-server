@@ -3394,7 +3394,7 @@ def start_discovery():
     """Bonjour duyurusunu (bir kez) başlatır. make_server'dan ayrı: testler ağda duyuru yapmasın."""
     global _advertiser
     if _advertiser is None and discovery.available():
-        _advertiser = discovery.Advertiser(SERVER_NAME, PORT, server_version(), lan_hosts).start()
+        _advertiser = discovery.make_advertiser(SERVER_NAME, PORT, server_version(), lan_hosts).start()
     return _advertiser
 
 
