@@ -2413,6 +2413,12 @@ def game_status():
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
+# Bu masaüstünün çalışabildiği en eski telefon uygulaması. Daha eskisi bağlanınca uygulama (bu alanı bilen
+# sürümlerde) "Güncelleme gerekli" ekranını gösterir. Eski uygulamaları bozan bir sürüm çıkarken ELLE yükseltilir
+# (ör. "1.7.0"); bozmayan sürümlerde dokunulmaz. 1.6.0 = App Store'daki ilk "League Remote" sürümü: kimse kilitlenmez.
+MIN_APP_VERSION = "1.6.0"
+
+
 def server_version():
     """Kumanda sürümü (masaüstü uygulamasıyla aynı numara); Profil > Uygulama > Sürüm'de gösterilir."""
     try:
@@ -3386,7 +3392,7 @@ def hello():
     """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu, bilgisayarın adını ve (istemci açıksa)
     oturumdaki oyuncuyu öğrenir. Erişim kodu içermez."""
     return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True,
-            "summoner": hello_summoner()}
+            "minAppVersion": MIN_APP_VERSION, "summoner": hello_summoner()}
 
 
 def hello_icon():
@@ -3397,6 +3403,26 @@ def hello_icon():
 
 # Masaüstü uygulaması bağlar (kumanda_update.Updater); kaynaktan çalışırken None.
 updater = None
+
+
+# Telefonun "hemen güncelle" isteği arasındaki en kısa süre kumanda_update.REQUEST_COOLDOWN'da (GitHub'ı yormasın).
+def desktop_update_status():
+    """Telefon için güncelleme durumu: idle | checking | downloading | ready | installing | available | error,
+    ya da kendini güncelleyemeyen kopyada (kaynaktan çalışıyor, KUMANDA_NO_UPDATE) "unsupported"."""
+    if updater is None:
+        return {"state": "unsupported", "version": None}
+    return updater.status()
+
+
+def desktop_update_request():
+    """POST /api/update/check: telefondaki uygulama daha yeni bir masaüstü istiyor. Olağan 2 saatlik GitHub
+    denetimini öne alır; telefondan hiçbir şey (adres, sürüm) almaz, yalnız yayımlanmış en son sürümü kurar."""
+    if updater is None:
+        return 200, {"ok": True, "started": False, **desktop_update_status()}
+    started = updater.request_check()
+    if started:
+        print("  güncelleme: telefon istedi, hemen denetleniyor")
+    return 200, {"ok": True, "started": started, **desktop_update_status()}
 
 
 def update_gate():
@@ -3664,6 +3690,8 @@ class Handler(BaseHTTPRequestHandler):
                     st = build_state()
                     st["serverName"] = SERVER_NAME
                     st["serverVersion"] = server_version()
+                    st["minAppVersion"] = MIN_APP_VERSION
+                    st["desktopUpdate"] = desktop_update_status()
                     return self._send(200, st)
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
@@ -3752,12 +3780,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
-                          "/api/client/launch"):
+                          "/api/client/launch", "/api/update/check"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
-        if u.path in ("/api/action", "/api/client/launch", "/api/push/register") and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
+                and not self._phone_ok():
             return
+        if u.path == "/api/update/check":
+            return self._send(*desktop_update_request())  # gövde okunmaz: telefondan adres/sürüm alınmaz
         if u.path == "/api/client/launch":
             return self._send(*client_launch())
         if u.path.startswith("/api/push/"):
