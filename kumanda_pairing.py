@@ -23,6 +23,8 @@ import sys
 from urllib.parse import quote
 
 PAIR_VERSION = 1
+# Eski alan adı bilerek kalıyor: 1.6.0 uygulaması (QR tarayıcısı ve Universal Link) yalnız kumanda.site'ı tanır.
+# kumanda.site leagueremote.com'a yönlenir. 1.6.0 kullanımdan kalkınca "https://leagueremote.com/pair#" yapılacak.
 PAIR_BASE = "https://kumanda.site/pair#"
 
 # Sanal / tünel bağdaştırıcıları: ad bu öneklerden biriyle başlarsa…

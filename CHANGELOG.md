@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Version handshake with the phone app:** `/api/hello` and `/api/state` carry `minAppVersion` (oldest phone app this desktop works with, `MIN_APP_VERSION` in `server.py`, currently 1.6.0 so nobody is locked out); a newer app shows a blocking "Update required" screen below it. `/api/state` also reports `desktopUpdate` (self-update state). New `POST /api/update/check` lets the connected phone ask for the regular GitHub update check right away when its app needs a newer desktop (no URL or version accepted from the phone, at most once per 5 minutes); an update requested this way installs and restarts even while the phone is connected. See "Version handshake" in `docs/API.md`.
 - **Diagnostic log:** everything the desktop prints (commands, push, Auto mode, errors, uncaught exceptions) also goes to `logs/kumanda.log` in the data folder with millisecond timestamps, plus a per-minute request summary (how often the phone polls, slowest request, which addresses) and game phase changes. Rotates at 2 MB (3 backups); the access key is never written
 - **Push relay address:** the default is now `https://push.leagueremote.com`. The relay answers on both addresses, so `push.kumanda.site` keeps working for desktop 1.6.x.
 

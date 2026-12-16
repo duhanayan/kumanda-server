@@ -1,4 +1,5 @@
 import os
+import socket
 import sys
 import tempfile
 import unittest
@@ -20,20 +21,37 @@ class BrowserFallbackTest(unittest.TestCase):
         data_patch = mock.patch.object(server, "DATA_DIR", data)  # depo klasörüne yazılmasın
         data_patch.start()
         self.addCleanup(data_patch.stop)
+        self.addCleanup(setattr, server, "PORT", server.PORT)  # make_server değiştirir
+        real_make_server = server.make_server
+
+        def make_server(port):
+            # Arka plan döngüleri olmadan (test süreci boyunca yaşayıp başka testlerin sahte istemcisine istek
+            # atarlardı); sunucu test sonunda kapanır.
+            httpd = real_make_server(port, background=False)
+            self.addCleanup(httpd.server_close)
+            self.addCleanup(httpd.shutdown)
+            return httpd
+
+        make_patch = mock.patch.object(server, "make_server", make_server)
+        make_patch.start()
+        self.addCleanup(make_patch.stop)
+        with socket.socket() as sock:  # sabit port yerine boş port: aynı anda çalışan test süreçleri çakışmasın
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
         with mock.patch.dict(sys.modules, {"webview": None}):
             import kumanda_desktop as kd
             seen = {}
 
             def message(text, error=False):
-                with urllib.request.urlopen("http://127.0.0.1:8794/desktop.html", timeout=5) as r:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/desktop.html", timeout=5) as r:
                     seen["status"] = r.status
                 seen["text"] = text
 
             with mock.patch.object(kd, "show_message", message), \
                     mock.patch("webbrowser.open", lambda url: seen.setdefault("url", url)):
-                self.assertEqual(kd.main(["--port", "8794"]), 0)
+                self.assertEqual(kd.main(["--port", str(port)]), 0)
         self.assertEqual(seen["status"], 200, "ileti açıkken sunucu çalışmalı")
-        self.assertEqual(seen["url"], "http://127.0.0.1:8794/desktop.html")
+        self.assertEqual(seen["url"], f"http://127.0.0.1:{port}/desktop.html")
         self.assertTrue(os.path.exists(os.path.join(data, "crash.log")))
 
 

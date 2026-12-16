@@ -442,7 +442,11 @@ def queues():
                         or "Clash" in name):
                     continue
                 group = queue_group(q)
-                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group})
+                # mapId/gameMode: "arena" grubu etkinlik modlarını da topluyor (ör. Sihirdar Vadisi'nde 18v18
+                # "Arena 3x6"); uygulama haritayı ve alt yazıyı bunlardan doğru seçer. Eski uygulamalar yok sayar.
+                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
+                              "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
+                              "gameMode": mode or None})
 
             def order(q):
                 return (
@@ -2435,6 +2439,12 @@ def game_status():
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
+# Bu masaüstünün çalışabildiği en eski telefon uygulaması. Daha eskisi bağlanınca uygulama (bu alanı bilen
+# sürümlerde) "Güncelleme gerekli" ekranını gösterir. Eski uygulamaları bozan bir sürüm çıkarken ELLE yükseltilir
+# (ör. "1.7.0"); bozmayan sürümlerde dokunulmaz. 1.6.0 = App Store'daki ilk "League Remote" sürümü: kimse kilitlenmez.
+MIN_APP_VERSION = "1.6.0"
+
+
 def server_version():
     """Kumanda sürümü (masaüstü uygulamasıyla aynı numara); Profil > Uygulama > Sürüm'de gösterilir."""
     try:
@@ -3255,16 +3265,16 @@ def push_register(body):
     except push_mod.RegistrationError as e:
         return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
     dropped = PUSH.devices.register(reg, exclusive=True)  # aynı anda tek telefon: yalnızca bu cihaz bildirim alır
-    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})"
+    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['platform']}, {reg['env']})"
           + (f"; önceki {dropped} kayıt silindi" if dropped else ""))
-    return 200, {"ok": True, "configured": PUSH.configured()}
+    return 200, {"ok": True, "configured": PUSH.configured_for(reg)}
 
 
 def push_presence(body):
     """Telefon: {token, appState: foreground|background|closed, liveActivity?}. Kayıt yoksa 404.
     `state` da `appState` yerine kabul edilir."""
     body = body if isinstance(body, dict) else {}
-    token = str(body.get("token") or "").strip().lower().replace(" ", "")
+    token = push_mod.normalize_token(body.get("token"))
     la = body.get("liveActivity")
     try:
         state = body.get("appState", body.get("state"))
@@ -3300,7 +3310,7 @@ def client_launch():
 
 
 def push_unregister(body):
-    token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
+    token = push_mod.normalize_token((body or {}).get("token"))
     if not token:
         return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field="token")
     PUSH.devices.remove(token=token)
@@ -3408,7 +3418,7 @@ def hello():
     """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu, bilgisayarın adını ve (istemci açıksa)
     oturumdaki oyuncuyu öğrenir. Erişim kodu içermez."""
     return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True,
-            "summoner": hello_summoner()}
+            "minAppVersion": MIN_APP_VERSION, "summoner": hello_summoner()}
 
 
 def hello_icon():
@@ -3419,6 +3429,26 @@ def hello_icon():
 
 # Masaüstü uygulaması bağlar (kumanda_update.Updater); kaynaktan çalışırken None.
 updater = None
+
+
+# Telefonun "hemen güncelle" isteği arasındaki en kısa süre kumanda_update.REQUEST_COOLDOWN'da (GitHub'ı yormasın).
+def desktop_update_status():
+    """Telefon için güncelleme durumu: idle | checking | downloading | ready | installing | available | error,
+    ya da kendini güncelleyemeyen kopyada (kaynaktan çalışıyor, KUMANDA_NO_UPDATE) "unsupported"."""
+    if updater is None:
+        return {"state": "unsupported", "version": None}
+    return updater.status()
+
+
+def desktop_update_request():
+    """POST /api/update/check: telefondaki uygulama daha yeni bir masaüstü istiyor. Olağan 2 saatlik GitHub
+    denetimini öne alır; telefondan hiçbir şey (adres, sürüm) almaz, yalnız yayımlanmış en son sürümü kurar."""
+    if updater is None:
+        return 200, {"ok": True, "started": False, **desktop_update_status()}
+    started = updater.request_check()
+    if started:
+        print("  güncelleme: telefon istedi, hemen denetleniyor")
+    return 200, {"ok": True, "started": started, **desktop_update_status()}
 
 
 def update_gate():
@@ -3699,6 +3729,8 @@ class Handler(BaseHTTPRequestHandler):
                     st = build_state()
                     st["serverName"] = SERVER_NAME
                     st["serverVersion"] = server_version()
+                    st["minAppVersion"] = MIN_APP_VERSION
+                    st["desktopUpdate"] = desktop_update_status()
                     return self._send(200, st)
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
@@ -3787,12 +3819,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
-                          "/api/client/launch"):
+                          "/api/client/launch", "/api/update/check"):
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
-        if u.path in ("/api/action", "/api/client/launch", "/api/push/register") and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
+                and not self._phone_ok():
             return
+        if u.path == "/api/update/check":
+            return self._send(*desktop_update_request())  # gövde okunmaz: telefondan adres/sürüm alınmaz
         if u.path == "/api/client/launch":
             return self._send(*client_launch())
         if u.path.startswith("/api/push/"):
@@ -3832,22 +3867,28 @@ class Handler(BaseHTTPRequestHandler):
 _autopilot_started = False
 
 
-def make_server(port=None, host="0.0.0.0"):
-    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır."""
+def make_server(port=None, host="0.0.0.0", background=True):
+    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır.
+
+    background=False: süreç geneline dokunan hiçbir şey yapılmaz; ne arka plan döngüleri (otomatik mod,
+    analiz, uyku engeli) ne de tanı günlüğü (stdout/stderr bağlama, özet iş parçacığı). Testler için: bu
+    döngüler modül genelindeki lcu/_auto/PUSH'u her saniye okur; test süreci boyunca yaşayıp başka
+    testlerin sahte istemcisine istek atarlar (ör. fazladan bir "kabul" POST'u)."""
     global PORT, _autopilot_started
     if port:
         PORT = int(port)
-    difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
-                    header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
-    # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
-    telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=lambda: [ACCESS_KEY, lcu_password()],
-                      log_lines=difflog.recent)
+    if background:
+        difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
+                        header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
+        # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
+        telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=lambda: [ACCESS_KEY, lcu_password()],
+                          log_lines=difflog.recent)
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
-    if not _autopilot_started:
+    if background and not _autopilot_started:
         _autopilot_started = True
-        threading.Thread(target=autopilot_loop, daemon=True).start()
-        threading.Thread(target=analysis_loop, daemon=True).start()
+        threading.Thread(target=autopilot_loop, name="autopilot", daemon=True).start()
+        threading.Thread(target=analysis_loop, name="analysis", daemon=True).start()
         threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
     return server
 

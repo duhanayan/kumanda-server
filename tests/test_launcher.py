@@ -294,6 +294,7 @@ class EndpointTest(unittest.TestCase):
     def tearDown(self):
         server.LAUNCHER = self.old
         server._phone.update(ip=None, seen=0.0, name=None, web=False)
+        server._kicked.clear()  # test_disconnected_phone_is_refused eklediği adres sonraki HTTP testlerini reddetmesin
 
     def call(self, key=True):
         headers = {"Content-Type": "application/json", "X-Kumanda-Device": "iPhone"}

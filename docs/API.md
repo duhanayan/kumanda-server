@@ -19,12 +19,15 @@ Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIE
 The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
-https://leagueremote.com/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
 
-The parameters are in the fragment (after `#`), so a browser never sends them to leagueremote.com. With the phone app
-installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the `leagueremote.com/pair` page
-sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
+The host is still `kumanda.site`: phone app 1.6.0 only recognises that host, in its in-app scanner as well as for
+Universal Links. `kumanda.site` redirects to `leagueremote.com` (the fragment survives the redirect) and still serves the
+Universal Link file. Apps after 1.6.0 also accept `https://leagueremote.com/pair#...`; the QR switches to that host once
+1.6.0 is no longer in use. The parameters are in the fragment (after `#`), so a browser never sends them to the website.
+With the phone app installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the
+`/pair` page sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
 before 1.5.1 only understand that older form.
 
 | Parameter | Meaning |
@@ -109,7 +112,26 @@ Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test
 - Without notification permission the iOS app (after 1.6.0) still registers, with every event `false`: Live Activities
   don't need notification permission, so such a phone gets only the Live Activity (start, updates, end), never an alert.
 - Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
-  `platform` is only `ios` for now; `token` is 64–200 hexadecimal characters.
+  `platform` is `ios` or `android`; an iOS `token` is 64–512 hexadecimal characters.
+
+#### Android (FCM)
+
+```jsonc
+// POST /api/push/register
+{"platform": "android", "token": "<FCM registration token>", "bundleId": "com.duhanayan.kumanda",
+ "name": "<device name>", "events": {...}, "appState": "foreground", "liveActivity": true}
+```
+
+- `token`: the Firebase Cloud Messaging registration token, 100–4096 characters of `A-Z a-z 0-9 _ : -`, case
+  sensitive (never lowercased; presence and unregister use it as sent). `env` is always `production`;
+  `activityToken` / `activityStartToken` are ignored.
+- Android phones are reached only through the push relay (FCM credentials live there); a local APNs key doesn't help.
+  `configured` in the reply is `true` only when the relay is on.
+- Delivery rules are the same as on iOS. `liveActivity: true` means the app's ongoing notification (the Android
+  counterpart of the Live Activity, an Android 16 "Live Update" where available): the desktop sends `update`s to the
+  device token itself (no push-to-start step) and an `end` only to a device that got an update in that queue.
+- `410` / `400 BadDeviceToken` from the relay (FCM `UNREGISTERED` / invalid token) remove the device, also for
+  activity updates (on Android the device token is the activity token).
 - `POST /api/push/presence` `{"token": "...", "appState": "foreground" | "background" | "closed", "liveActivity": bool?}`
   → `{"ok": true}`; `404 PUSH_NOT_REGISTERED` if the token isn't registered (register again), `400`
   (`field: appState`) for a missing or unknown state. `state` is accepted as an alias of `appState`. The phone sends it when it comes to the foreground, goes to the background or closes;
@@ -144,6 +166,10 @@ can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `ht
 
 - `POST /v1/notify` `{token, env, event, auto, seconds?, host, dedupe}` → APNs alert (same payload as below).
 - `POST /v1/activity` `{token, env, event: "start"|"update"|"end", state, host}` → Live Activity push.
+- Both with `"platform": "android"` (no `env`, no `sound`) → a data-only FCM HTTP v1 message instead
+  (`relay/fcm.ts`): `{k: "1", type: "notify"|"activity", event, ...}` with string values only; the app builds the
+  text from its own resources. Priority `HIGH` for alerts, ends and alerted updates, `NORMAL` for silent updates.
+  `503 {"error": "fcm-unconfigured"}` until the relay has `FCM_SERVICE_ACCOUNT`.
 - Reply: `200 {status: 200}` or `502 {status, reason}` with APNs' status (`410` → token dropped), `400` bad field,
   `429` rate limit (40/min per token, 300/min per IP).
 
@@ -258,6 +284,8 @@ batch request for recent players.
   "connected": true,                 // if false, only webVersion, serverName, serverVersion and launch (see Launching) are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
+  "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
+  "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
@@ -405,6 +433,26 @@ the one-phone rule. Check `lobby.memberActions` before offering them.
 
 Bot difficulties: `RSINTRO`, `RSBEGINNER`, `RSINTERMEDIATE`.
 Common error codes: `GATEKEEPER_RESTRICTED`, `INVALID_LOBBY`, `INVALID_PERMISSIONS`.
+
+## Version handshake
+
+The phone app (App Store) and the desktop app (updates itself from GitHub every 2 hours) can drift apart.
+
+- **App too old.** The desktop sends `minAppVersion` (server constant `MIN_APP_VERSION`) in `/api/hello` (no key) and
+  `/api/state`. An app older than that shows a blocking "Update required" screen whose only button opens the store page.
+  Bump `MIN_APP_VERSION` by hand only in a desktop release that really breaks older apps. Apps that predate this field
+  (1.6.0 and older) ignore it.
+- **Desktop too old.** The app has its own minimum desktop version. If `serverVersion` is lower it calls
+  `POST /api/update/check` (key and the one-phone rule required, body ignored) → `200 {"ok": true, "started": bool,
+  "state", "version"}`. This only moves the regular GitHub release check forward: the phone cannot pass a URL or a
+  version, the desktop still installs only the latest GitHub release whose SHA-256 digest matches. At most one check per
+  5 minutes (`kumanda_update.REQUEST_COOLDOWN`); a call inside that window just returns the current state. An update
+  requested this way installs even though the phone is connected (the normal checks wait while a phone is in
+  lobby/queue/champ select); the desktop then quits, swaps itself and starts again (macOS and Windows).
+- `desktopUpdate.state` (also in `/api/state`): `idle` (no newer release) | `checking` | `downloading` | `ready` |
+  `installing` | `available` (newer release exists but this copy can't replace itself, e.g. a read-only install) |
+  `error` (offline, bad download) | `unsupported` (running from source or with `KUMANDA_NO_UPDATE=1`).
+  `idle`, `available`, `error` and `unsupported` after a request mean the user has to update the desktop by hand.
 
 ## Launching the League client (POST `/api/client/launch`)
 
@@ -605,7 +653,7 @@ Invitation: `fromCode: "unknown_friend"` → name not found ("A friend").
 The server announces itself via Bonjour/mDNS as `_kumanda._tcp.local.` (TXT: `v=1`, `name`, `ver`; the access key is not announced).
 The endpoints below **don't require a key**:
 
-- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "summoner": {"name", "tag", "icon"} | null}`:
+- `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "minAppVersion", "summoner": {"name", "tag", "icon"} | null}`:
   tells whether the address is Kumanda and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
 - `GET /api/hello/icon` → the signed-in player's profile icon (JPEG); 404 if none. No other images are accessible without a key.
 - `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code": "", "name", "ttl", "approved"?}`. There is no comparison code
