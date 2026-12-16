@@ -189,6 +189,15 @@ def _ssl_context():
         return ssl.create_default_context()
 
 
+def _content_length(response):
+    """Size the server announced for a download, or None (unknown, chunked, or a test double without headers)."""
+    try:
+        value = int(response.headers.get("Content-Length") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 def _http_get(url, timeout=20):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())  # noqa: S310 - https only
@@ -202,7 +211,7 @@ class Updater:
     """
 
     def __init__(self, current, data_dir, *, platform=None, executable=None, phase_and_phone=None,
-                 quit_app=None, window_hidden=None, argv=None, opener=_http_get, log=print):
+                 quit_app=None, window_hidden=None, argv=None, opener=_http_get, log=print, on_requested=None):
         self.current = current
         self.dir = os.path.join(data_dir, "update")
         self.platform = platform or sys.platform
@@ -220,12 +229,18 @@ class Updater:
         # The phone asked for this update (its app needs a newer desktop): install even while it is
         # connected, since the phone can't be used with this desktop until the update is in.
         self.requested = False
+        self.progress = None   # download progress 0..100, None if unknown / not downloading
+        self.on_requested = on_requested  # called once when a phone-requested update starts (show the window)
         self._last_request = None  # monotonic time of the last phone request (rate limit)
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
     def status(self):
-        return {"state": self.state, "version": self.version}
+        """For the desktop window and the phone. `progress` (0..100) only while downloading and only if the
+        server told the size; `requested`: the connected phone asked for this update."""
+        return {"state": self.state, "version": self.version,
+                "progress": self.progress if self.state == "downloading" else None,
+                "requested": bool(self.requested)}
 
     # --- where we install ---
     def target(self):
@@ -278,7 +293,11 @@ class Updater:
         part = zpath + ".part"
         digest = hashlib.sha256()
         total = 0
+        self.progress = None
         with self.opener(info["url"]) as r, open(part, "wb") as f:
+            size = _content_length(r)
+            if size:
+                self.progress = 0
             while True:
                 chunk = r.read(1024 * 1024)
                 if not chunk:
@@ -288,6 +307,8 @@ class Updater:
                     raise ValueError("download too large")
                 digest.update(chunk)
                 f.write(chunk)
+                if size:
+                    self.progress = min(100, total * 100 // size)
         if digest.hexdigest() != info["sha256"]:
             os.remove(part)
             raise ValueError("SHA-256 mismatch")
@@ -341,6 +362,11 @@ class Updater:
                 self._last_request = now
                 self.state, self.error = "checking", None  # the phone sees "checking" from its next poll on
             self.requested = True
+        if self.on_requested is not None:
+            try:
+                self.on_requested()
+            except Exception:  # noqa: BLE001 - showing the window is a courtesy, never blocks the update
+                pass
         threading.Thread(target=self._requested_run, name="kumanda-update-now", daemon=True).start()
         return True
 

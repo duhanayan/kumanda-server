@@ -26,6 +26,11 @@
   </header>
 
   <main class="desk-main">
+    <!-- Güncelleme indirilirken / kurulurken: ne olduğu ve ilerleme (telefon istediyse pencere öne gelir). -->
+    <section id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
+      <p id="update-text" class="update-text" dir="auto"></p>
+      <div id="update-track" class="update-track" aria-hidden="true"><i id="update-bar"></i></div>
+    </section>
     <section class="qr-card">
       <div class="qr-frame">
         <div id="qr" class="qr" role="img" data-i18n-attr="aria-label:desktop.qrLabel"></div>

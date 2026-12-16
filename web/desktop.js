@@ -103,6 +103,25 @@
           : u.state === "available" ? t("desktop.updateAvailable", { version: u.version })
             : "";
     $("#app-version").textContent = d.version ? `v${d.version}` + (note ? ` · ${note}` : "") : "";
+    renderUpdateBanner(u);
+  }
+
+  // İndirme ve kurulum sırasında üstte görünen şerit. "available" (kendini güncelleyemiyor) ve "idle" şerit açmaz.
+  function renderUpdateBanner(u) {
+    const banner = $("#update-banner");
+    const state = u && u.state;
+    const busy = state === "downloading" || state === "ready" || state === "installing"
+      || (state === "checking" && u.requested);
+    banner.hidden = !busy;
+    if (!busy) return;
+    const known = state === "downloading" && typeof u.progress === "number";
+    const text = state === "checking" ? t("desktop.updateChecking")
+      : state === "downloading" ? t("desktop.updateDownloading", { version: u.version || "" })
+        : state === "ready" ? t("desktop.updateReady", { version: u.version || "" })
+          : t("desktop.updateInstalling", { version: u.version || "" });
+    $("#update-text").textContent = text + (known ? ` ${u.progress}%` : "");
+    $("#update-track").className = "update-track" + (known || state === "ready" ? "" : " flow");
+    $("#update-bar").style.width = known ? `${u.progress}%` : state === "ready" ? "100%" : "";
   }
 
   // "Etiket: <b>ad</b> ek" (ad yoksa yalnız etiket); metinler textContent ile, HTML olarak değil.
