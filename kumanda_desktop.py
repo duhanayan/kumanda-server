@@ -341,6 +341,7 @@ def main(argv=None):
 # Set by setup_tray: how to quit for real (the tray turns the window's X into "hide").
 _quit_app = None
 _window_hidden = None
+_show_window = None
 
 
 def start_updater(server, window):
@@ -356,6 +357,8 @@ def start_updater(server, window):
             phase_and_phone=server.update_gate,
             quit_app=_quit_app or window.destroy,
             window_hidden=_window_hidden or (lambda: False),
+            # The phone asked for the update: bring the window up so the progress banner is seen.
+            on_requested=_show_window or window.show,
         )
         server.updater = updater
         updater.start()
@@ -391,9 +394,10 @@ def setup_tray(window, data_dir, background):
             else:
                 backend.install(controller)
             on_show = controller.show
-            global _quit_app, _window_hidden
+            global _quit_app, _window_hidden, _show_window
             _quit_app = controller.quit
             _window_hidden = lambda: not controller.visible
+            _show_window = controller.show
         # Telefondan eşleşme isteği gelince onay penceresi görünsün (tepsideyse aç, öne getir).
         sys.modules["server"].on_pair_request = on_show
         instance = kumanda_tray.InstanceServer(data_dir, on_show)
