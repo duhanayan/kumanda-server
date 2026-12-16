@@ -9,7 +9,8 @@
 // Runs on Cloudflare Workers (relay/worker.ts, free plan) or any Deno host:
 // `deno run --allow-net --allow-env relay/main.ts`.
 // Environment: APNS_KEY_P8 (contents of the .p8 file), APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID
-// (default com.duhanayan.kumanda), PORT (Deno only, default 8000).
+// (default com.duhanayan.kumanda), PORT (Deno only, default 8000). Android (FCM, relay/fcm.ts): FCM_SERVICE_ACCOUNT.
+import { buildFcmActivity, buildFcmNotify, FcmBadRequest, sendFcm } from "./fcm.ts";
 
 const HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" } as const;
 type Env = keyof typeof HOSTS;
@@ -235,11 +236,17 @@ export async function handle(request: Request, ip = "?"): Promise<Response> {
     return Response.json({ error: "json" }, { status: 400 });
   }
   try {
+    // Android phones: same requests with platform "android", sent through Firebase Cloud Messaging.
+    if (body.platform === "android") {
+      const msg = url.pathname === "/v1/notify" ? buildFcmNotify(body) : buildFcmActivity(body);
+      if (!allow(`tok:${msg.token}`, 40)) return Response.json({ error: "rate" }, { status: 429 });
+      return await sendFcm(msg, readEnv("FCM_SERVICE_ACCOUNT"));
+    }
     const req = url.pathname === "/v1/notify" ? buildNotify(body) : buildActivity(body);
     if (!allow(`tok:${req.token}`, 40)) return Response.json({ error: "rate" }, { status: 429 });
     return await send(req);
   } catch (e) {
-    if (e instanceof BadRequest) return Response.json({ error: "bad request", field: e.message }, { status: 400 });
+    if (e instanceof BadRequest || e instanceof FcmBadRequest) return Response.json({ error: "bad request", field: e.message }, { status: 400 });
     return Response.json({ error: "relay" }, { status: 503 });
   }
 }

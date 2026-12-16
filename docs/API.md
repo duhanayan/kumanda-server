@@ -110,7 +110,26 @@ Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test
 - Without notification permission the iOS app (after 1.6.0) still registers, with every event `false`: Live Activities
   don't need notification permission, so such a phone gets only the Live Activity (start, updates, end), never an alert.
 - Invalid body: `400 {"code": "PUSH_INVALID_REGISTRATION", "params": {"field": "platform"|"token"|"env"|"bundleId"|"events"|"body"}}`.
-  `platform` is only `ios` for now; `token` is 64–200 hexadecimal characters.
+  `platform` is `ios` or `android`; an iOS `token` is 64–512 hexadecimal characters.
+
+#### Android (FCM)
+
+```jsonc
+// POST /api/push/register
+{"platform": "android", "token": "<FCM registration token>", "bundleId": "com.duhanayan.kumanda",
+ "name": "<device name>", "events": {...}, "appState": "foreground", "liveActivity": true}
+```
+
+- `token`: the Firebase Cloud Messaging registration token, 100–4096 characters of `A-Z a-z 0-9 _ : -`, case
+  sensitive (never lowercased; presence and unregister use it as sent). `env` is always `production`;
+  `activityToken` / `activityStartToken` are ignored.
+- Android phones are reached only through the push relay (FCM credentials live there); a local APNs key doesn't help.
+  `configured` in the reply is `true` only when the relay is on.
+- Delivery rules are the same as on iOS. `liveActivity: true` means the app's ongoing notification (the Android
+  counterpart of the Live Activity, an Android 16 "Live Update" where available): the desktop sends `update`s to the
+  device token itself (no push-to-start step) and an `end` only to a device that got an update in that queue.
+- `410` / `400 BadDeviceToken` from the relay (FCM `UNREGISTERED` / invalid token) remove the device, also for
+  activity updates (on Android the device token is the activity token).
 - `POST /api/push/presence` `{"token": "...", "appState": "foreground" | "background" | "closed", "liveActivity": bool?}`
   → `{"ok": true}`; `404 PUSH_NOT_REGISTERED` if the token isn't registered (register again), `400`
   (`field: appState`) for a missing or unknown state. `state` is accepted as an alias of `appState`. The phone sends it when it comes to the foreground, goes to the background or closes;
@@ -145,6 +164,10 @@ can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `ht
 
 - `POST /v1/notify` `{token, env, event, auto, seconds?, host, dedupe}` → APNs alert (same payload as below).
 - `POST /v1/activity` `{token, env, event: "start"|"update"|"end", state, host}` → Live Activity push.
+- Both with `"platform": "android"` (no `env`, no `sound`) → a data-only FCM HTTP v1 message instead
+  (`relay/fcm.ts`): `{k: "1", type: "notify"|"activity", event, ...}` with string values only; the app builds the
+  text from its own resources. Priority `HIGH` for alerts, ends and alerted updates, `NORMAL` for silent updates.
+  `503 {"error": "fcm-unconfigured"}` until the relay has `FCM_SERVICE_ACCOUNT`.
 - Reply: `200 {status: 200}` or `502 {status, reason}` with APNs' status (`410` → token dropped), `400` bad field,
   `429` rate limit (40/min per token, 300/min per IP).
 

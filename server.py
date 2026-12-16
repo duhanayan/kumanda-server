@@ -3239,16 +3239,16 @@ def push_register(body):
     except push_mod.RegistrationError as e:
         return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
     dropped = PUSH.devices.register(reg, exclusive=True)  # aynı anda tek telefon: yalnızca bu cihaz bildirim alır
-    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['env']})"
+    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['platform']}, {reg['env']})"
           + (f"; önceki {dropped} kayıt silindi" if dropped else ""))
-    return 200, {"ok": True, "configured": PUSH.configured()}
+    return 200, {"ok": True, "configured": PUSH.configured_for(reg)}
 
 
 def push_presence(body):
     """Telefon: {token, appState: foreground|background|closed, liveActivity?}. Kayıt yoksa 404.
     `state` da `appState` yerine kabul edilir."""
     body = body if isinstance(body, dict) else {}
-    token = str(body.get("token") or "").strip().lower().replace(" ", "")
+    token = push_mod.normalize_token(body.get("token"))
     la = body.get("liveActivity")
     try:
         state = body.get("appState", body.get("state"))
@@ -3284,7 +3284,7 @@ def client_launch():
 
 
 def push_unregister(body):
-    token = str((body or {}).get("token") or "").strip().lower().replace(" ", "")
+    token = push_mod.normalize_token((body or {}).get("token"))
     if not token:
         return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field="token")
     PUSH.devices.remove(token=token)
