@@ -20,13 +20,16 @@ relay that stores nothing (see "Push notifications" below).
   interface on your local network.
 - The **phone app** and the **web interface** connect directly to that desktop app over your local
   network (Wi-Fi). Nothing is routed through servers operated by the developer, except optional
-  iPhone notifications (see "Push notifications" below).
+  iPhone notifications (see "Push notifications" below) and diagnostic reports (see "Data we collect").
 
 ## Data we collect
 
-**None.** The developer does not collect or store any data from League Remote: no names, no Riot IDs, no
-match history, no device identifiers, no usage statistics and no crash reports. The notification
-relay described below only passes messages on to Apple and keeps nothing.
+**Only diagnostic reports, and only while they are switched on.** The developer does not collect names,
+Riot IDs, match history, friends or chat. Both apps can send error reports and performance summaries to
+`reports.leagueremote.com`; both are on by default and each has its own switch (phone: Profile →
+Diagnostics; desktop: Diagnostics section of the window). Personal data is removed before sending. The
+full, current text is the policy on [leagueremote.com/privacy.html](https://leagueremote.com/privacy.html).
+The notification relay described below only passes messages on to Apple and keeps nothing.
 
 ## Data processed on your own devices
 

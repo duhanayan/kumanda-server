@@ -5,12 +5,12 @@ Sunucu: telemetry/ (Cloudflare Worker, reports.leagueremote.com). Sözleşme: do
 * Hata raporları (varsayılan açık): yakalanmayan Python hataları, uç hataları (error.log'a düşenler), bir önceki
   çalışmadan kalan crash.log, League istemcisi (LCU) 5xx/zaman aşımı, güncelleyici ve bildirim rölesi hataları.
   Aynı hata tekrarlanırsa tek rapor + sayaç gider.
-* Performans özetleri (varsayılan kapalı, kullanıcı açar): uç başına istek süreleri (histogram), LCU istek süreleri,
+* Performans özetleri (varsayılan açık, kapatılabilir): uç başına istek süreleri (histogram), LCU istek süreleri,
   sürecin CPU ve bellek kullanımı, açılış süresi. Ham satır değil, 6 saatlik özet.
 * Gönderilmeden önce temizlenir: erişim anahtarı, LCU şifresi, kullanıcı adı içeren dosya yolları, IP, e-posta,
   Riot kimliği (ad#etiket), PUUID. Sunucu aynı temizliği bir daha yapar.
 * Kimlik: rastgele kurulum kimliği (kişiye bağlı değil); raporlar kapatılınca silinir, açılınca yenisi üretilir.
-* Adres yoksa (DEFAULT_URL boş, KUMANDA_TELEMETRY=off) hiçbir şey gönderilmez, hiçbir şey bozulmaz. Ağ yoksa kuyrukta
+* Kaynaktan çalışırken ya da KUMANDA_TELEMETRY=off iken hiçbir şey gönderilmez, hiçbir şey bozulmaz. Ağ yoksa kuyrukta
   bekler (en çok QUEUE_MAX gönderi), sonra yeniden dener. Hiçbir hata uygulamaya taşmaz.
 
 Yalnız standart kütüphane (+ varsa certifi) kullanır.
@@ -28,9 +28,15 @@ import traceback
 import urllib.error
 import urllib.request
 
-# Sunucu yayına alınınca "https://reports.leagueremote.com" yapılacak (telemetry/README.md → Deploy).
-# Boşken istemci hiçbir şey göndermez.
-DEFAULT_URL = ""
+# Telemetri sunucusu (telemetry/README.md → Deploy). Boşken istemci hiçbir şey göndermez.
+DEFAULT_URL = "https://reports.leagueremote.com"
+
+
+def builtin_url(frozen=None):
+    """Yerleşik adres yalnız paketlenmiş uygulamada geçerli: kaynaktan çalışan kopya (geliştirme, testler) rapor
+    göndermez; denemek için KUMANDA_TELEMETRY=<adres> verilir."""
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    return DEFAULT_URL if frozen else ""
 SCHEMA = 1
 SETTINGS_NAME = "telemetry.json"
 QUEUE_NAME = "telemetry-queue.json"
@@ -44,7 +50,7 @@ LOG_LINES = 30
 # Histogram sınırları (ms): telemetry/src/hist.ts LATENCY_BOUNDS ile aynı olmalı.
 LATENCY_BOUNDS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, float("inf")]
 
-DEFAULTS = {"errors": True, "perf": False}
+DEFAULTS = {"errors": True, "perf": True}
 
 _lock = threading.RLock()
 _state = None  # Telemetry örneği (install çağrılınca)
@@ -186,7 +192,7 @@ class Telemetry:
         self.dir = data_dir
         self.version = re.sub(r"[^0-9A-Za-z.+-]", "", version or "0.0.0") or "0.0.0"
         override = (env.get("KUMANDA_TELEMETRY") or "").strip()
-        self.url = None if override.lower() == "off" else (override or url or DEFAULT_URL or None)
+        self.url = None if override.lower() == "off" else (override or url or builtin_url() or None)
         if self.url:
             self.url = self.url.rstrip("/")
         self._secrets = secrets  # liste ya da (anahtar değişebildiği için) liste döndüren işlev

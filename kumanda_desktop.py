@@ -262,6 +262,7 @@ def run_in_browser(port, reason):
 def main(argv=None):
     args = parse_args(argv)
     if args.self_test:
+        os.environ["KUMANDA_TELEMETRY"] = "off"  # paket denetimi rapor göndermesin
         return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
 

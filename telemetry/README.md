@@ -12,8 +12,9 @@ A Cloudflare Worker at `reports.leagueremote.com` that receives:
 stores them in **D1** as grouped counters, and shows them to the owner at `/admin`.
 
 Clients: `kumanda_telemetry.py` (desktop), `lib/core/telemetry/` (kumanda-app). Contract: `docs/API.md` →
-"Telemetry". The clients send nothing until their built-in URL is set (desktop `DEFAULT_URL`, app
-`TelemetryConfig.defaultUrl`), so merging the client code is safe before this Worker is deployed.
+"Telemetry". The clients have `https://reports.leagueremote.com` built in (desktop `DEFAULT_URL`, packaged builds only; app
+`TelemetryConfig.defaultUrl`). **Deploy this Worker before releasing them**: until then reports queue up (at most
+10 per device) and are retried.
 
 ## Why this shape
 
@@ -81,8 +82,8 @@ npx wrangler deploy                                  # creates reports.leaguerem
 curl https://reports.leagueremote.com/               # → league remote reports
 ```
 
-Then set the URL in the clients and release them: desktop `kumanda_telemetry.DEFAULT_URL`, app
-`TelemetryConfig.defaultUrl` (`lib/core/telemetry/telemetry_config.dart`), both `https://reports.leagueremote.com`.
+The clients already point at `https://reports.leagueremote.com` (desktop `kumanda_telemetry.DEFAULT_URL`, app
+`TelemetryConfig.defaultUrl` in `lib/core/telemetry/telemetry_config.dart`); release them after this deploy.
 
 ### Dashboard access (pick one or both)
 
