@@ -159,7 +159,7 @@ class MacTray:
             button.setImage_(image)
         else:
             button.setTitle_("K")
-        button.setToolTip_("Kumanda")
+        button.setToolTip_("League Remote")
         button.setTarget_(self.target)
         button.setAction_("clicked:")
         button.sendActionOn_(AppKit.NSEventMaskLeftMouseUp | AppKit.NSEventMaskRightMouseUp)

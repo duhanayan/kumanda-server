@@ -92,7 +92,7 @@ class WinTray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t["quit"], lambda icon, item: c.quit()),
         )
-        self.icon = pystray.Icon("Kumanda", load_icon(), "Kumanda", menu)
+        self.icon = pystray.Icon("Kumanda", load_icon(), "League Remote", menu)
         threading.Thread(target=self.icon.run, name="kumanda-tray", daemon=True).start()
 
 

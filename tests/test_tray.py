@@ -200,8 +200,8 @@ class ControllerTest(unittest.TestCase):
         c.hide()
         notes = [x for x in b.calls if isinstance(x, tuple)]
         self.assertEqual(len(notes), 1)
-        self.assertEqual(notes[0][1], "Kumanda")
-        expected = "Kumanda menü çubuğunda." if kt.sys.platform == "darwin" else "Kumanda sistem tepsisinde."
+        self.assertEqual(notes[0][1], "League Remote")
+        expected = "League Remote menü çubuğunda." if kt.sys.platform == "darwin" else "League Remote sistem tepsisinde."
         self.assertEqual(notes[0][2], expected)
         self.assertEqual([x for x in b.calls if isinstance(x, str)], ["hide", "show", "hide"])
 

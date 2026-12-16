@@ -21,7 +21,7 @@ import time
 
 __version__ = "1.6.4"
 _T0 = time.monotonic()  # açılış süresi (telemetri performans özeti)
-APP_NAME = "Kumanda"
+APP_NAME = "League Remote"
 
 
 def parse_args(argv=None):
@@ -41,9 +41,9 @@ def port_in_use_html(port):
     return f"""<!doctype html><meta charset="utf-8">
 <body style="margin:0;background:#0B1220;color:#EDE3CC;font:15px/1.5 -apple-system,'Segoe UI',sans-serif;
 display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;padding:24px;box-sizing:border-box">
-<div><h2 style="font-weight:400;color:#F2D98C;font-family:Georgia,serif">Kumanda</h2>
-<p>Port {port} kullanımda: Kumanda zaten çalışıyor olabilir.<br>
-Port {port} is already in use: Kumanda may already be running.</p></div></body>"""
+<div><h2 style="font-weight:400;color:#F2D98C;font-family:Georgia,serif">League Remote</h2>
+<p>Port {port} kullanımda: League Remote zaten çalışıyor olabilir.<br>
+Port {port} is already in use: League Remote may already be running.</p></div></body>"""
 
 
 
@@ -252,10 +252,10 @@ def run_in_browser(port, reason):
     __import__("kumanda_telemetry").event("webview", "WindowUnavailable", lines[-1] if lines else "", reason or "")
     webbrowser.open(f"http://127.0.0.1:{port}/desktop.html")
     show_message(
-        "Kumanda penceresi açılamadı; ekran tarayıcıda açıldı. Kumanda çalışırken bu iletiyi açık bırakın, "
-        "kapatınca Kumanda da kapanır.\n\n"
-        "The Kumanda window couldn't open, so it opened in your browser. Keep this message open while using "
-        "Kumanda; closing it quits Kumanda."
+        "League Remote penceresi açılamadı; ekran tarayıcıda açıldı. League Remote çalışırken bu iletiyi açık bırakın, "
+        "kapatınca League Remote da kapanır.\n\n"
+        "The League Remote window couldn't open, so it opened in your browser. Keep this message open while using "
+        "League Remote; closing it quits League Remote."
         + (f"\n\n{log}" if log else "")
     )
 
@@ -288,7 +288,7 @@ def main(argv=None):
             if kumanda_tray.signal_running(server.DATA_DIR):
                 return 0
         if webview is None:
-            show_message(f"Port {args.port}: Kumanda zaten çalışıyor olabilir.\nKumanda may already be running.")
+            show_message(f"Port {args.port}: League Remote zaten çalışıyor olabilir.\nLeague Remote may already be running.")
             return 1
         webview.create_window(APP_NAME, html=port_in_use_html(args.port), width=520, height=260)
         webview.start()
@@ -421,6 +421,6 @@ if __name__ == "__main__":
         raise
     except Exception:
         log = write_crash_log()
-        show_message("Kumanda başlatılamadı. / Kumanda couldn't start.\n\n"
+        show_message("League Remote başlatılamadı. / League Remote couldn't start.\n\n"
                      + (f"{log}" if log else "") , error=True)
         sys.exit(1)
