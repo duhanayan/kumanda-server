@@ -679,9 +679,9 @@ Disconnecting and takeover:
 
 Both apps can send reports to the League Remote report server (`telemetry/`, a Cloudflare Worker at
 `https://reports.leagueremote.com`). The phone never sends them to the desktop app or vice versa. Defaults:
-**error reports on, performance summaries off**; both have a switch (phone: Profile → Diagnostics; desktop:
-Diagnostics section of the window). Until a client has the server URL built in (or `KUMANDA_TELEMETRY` is set on the
-desktop), it collects and sends nothing. `KUMANDA_TELEMETRY=off` disables it, any other value is the server URL.
+**error reports on, performance summaries on**; both have a switch (phone: Profile → Diagnostics; desktop:
+Diagnostics section of the window). Only packaged desktop builds use the built-in URL; a copy run from source sends nothing unless
+`KUMANDA_TELEMETRY` is set. `KUMANDA_TELEMETRY=off` disables it, any other value is the server URL.
 
 Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
 

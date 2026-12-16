@@ -182,18 +182,28 @@ class SendTest(unittest.TestCase):
 
 
 class ConsentTest(unittest.TestCase):
-    def test_defaults_errors_on_perf_off(self):
+    def test_defaults_both_on(self):
         t = make()
-        self.assertEqual((t.enabled("errors"), t.enabled("perf")), (True, False))
+        self.assertEqual((t.enabled("errors"), t.enabled("perf")), (True, True))
+        t.note_request("api", "GET", "/api/state", 12)
+        self.assertTrue(t.requests)
+
+    def test_perf_switch_off_collects_nothing(self):
+        t = make()
+        t.configure(perf=False)
         t.note_request("api", "GET", "/api/state", 12)
         self.assertEqual(t.requests, {})
+
+    def test_builtin_address_only_in_packaged_builds(self):
+        self.assertEqual(tm.builtin_url(frozen=False), "")
+        self.assertEqual(tm.builtin_url(frozen=True), "https://reports.leagueremote.com")
 
     def test_turning_off_drops_pending_data_and_install_id(self):
         t = make()
         first = t.install_id()
         t.event("python", "A", "x")
         t.collect()
-        t.configure(errors=False)
+        t.configure(errors=False, perf=False)
         self.assertEqual((t.queue, t.pending), ([], {}))
         t.event("python", "B", "y")
         self.assertEqual(t.pending, {})
@@ -276,9 +286,9 @@ class EndpointTest(unittest.TestCase):
         with mock.patch.object(tm, "_state", state):
             self.assertEqual(self.call("GET", desktop=False)[0], 403)
             status, body = self.call("GET")
-            self.assertEqual((status, body["errors"], body["perf"], body["active"]), (200, True, False, True))
-            status, body = self.call("POST", {"perf": True, "errors": "yes"})
-            self.assertEqual((body["errors"], body["perf"]), (True, True))
+            self.assertEqual((status, body["errors"], body["perf"], body["active"]), (200, True, True, True))
+            status, body = self.call("POST", {"perf": False, "errors": "yes"})
+            self.assertEqual((body["errors"], body["perf"]), (True, False))
             self.assertEqual(self.call("POST", {"errors": False})[1]["errors"], False)
 
 
