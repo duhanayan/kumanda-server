@@ -19,12 +19,15 @@ Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIE
 The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
-https://leagueremote.com/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
 
-The parameters are in the fragment (after `#`), so a browser never sends them to leagueremote.com. With the phone app
-installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the `leagueremote.com/pair` page
-sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
+The host is still `kumanda.site`: phone app 1.6.0 only recognises that host, in its in-app scanner as well as for
+Universal Links. `kumanda.site` redirects to `leagueremote.com` (the fragment survives the redirect) and still serves the
+Universal Link file. Apps after 1.6.0 also accept `https://leagueremote.com/pair#...`; the QR switches to that host once
+1.6.0 is no longer in use. The parameters are in the fragment (after `#`), so a browser never sends them to the website.
+With the phone app installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the
+`/pair` page sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
 before 1.5.1 only understand that older form.
 
 | Parameter | Meaning |
