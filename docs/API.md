@@ -60,6 +60,8 @@ all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when reques
 | `POST /api/desktop/push/clear` | Deletes the key and `apns.json` → new status. |
 | `POST /api/desktop/push/test` | Sends `PUSH_TEST` to all devices and waits ≤ 15 s for the results: `{results: [{id, name, ok, status, reason, removed?}], status}`. Errors: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
 | `POST /api/desktop/push/remove-device` | `{id}` → deletes the device → new status. |
+| `GET /api/desktop/telemetry` | `{errors, perf, active, queued, sent}`: the Diagnostics switches (see "Telemetry"). `active`: a report server is configured (the section is hidden otherwise). |
+| `POST /api/desktop/telemetry` | `{errors?: bool, perf?: bool}` → new status. Turning both off deletes the install id and the queue. |
 
 ## Notifications (iPhone, APNs)
 
@@ -672,3 +674,52 @@ Disconnecting and takeover:
 - `POST /api/desktop/phone-disconnect` (this computer only): the connected phone drops; that IP gets `409 {code: "PHONE_KICKED"}` until it is allowed on the computer or Kumanda is restarted (or a new code is generated).
 - The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
 - Once allowed (`GET /api/pair-request` → `approved`), the requester becomes the connected phone and the old phone gets `PHONE_KICKED`.
+
+## Telemetry (error reports and performance summaries)
+
+Both apps can send reports to the League Remote report server (`telemetry/`, a Cloudflare Worker at
+`https://reports.leagueremote.com`). The phone never sends them to the desktop app or vice versa. Defaults:
+**error reports on, performance summaries off**; both have a switch (phone: Profile → Diagnostics; desktop:
+Diagnostics section of the window). Until a client has the server URL built in (or `KUMANDA_TELEMETRY` is set on the
+desktop), it collects and sends nothing. `KUMANDA_TELEMETRY=off` disables it, any other value is the server URL.
+
+Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
+
+| Field | |
+|---|---|
+| `v` | schema version, `1` |
+| `install` | random id `[A-Za-z0-9_-]{16,64}`, made by the app, deleted when both switches are off. Phone and desktop use separate ids. |
+| `app` | `mobile` \| `desktop` |
+| `version`, `build?` | app version `1.7.0`, build number `"10"` |
+| `platform`, `os`, `device` | `ios`/`android`/`macos`/`windows`/`linux`, OS version `18.2`, model `iPhone14,6` / `MacBookPro18,3` / `AMD64` |
+| `runtime?` | desktop: `python 3.12.4` |
+
+### `POST /v1/errors`
+
+`{...envelope, reports: [1..10]}`, each report:
+
+| Field | |
+|---|---|
+| `kind` | `dart`, `flutter`, `native_crash`, `native_hang`, `connection`, `python`, `handler`, `crash_log`, `lcu`, `updater`, `relay`, `webview` |
+| `fatal` | the app died (crash, uncaught main-thread exception, `crash.log`) |
+| `at` | unix seconds (≤ 30 days old) |
+| `type` | exception type / signal / code, ≤ 120 chars |
+| `message`, `stack` | ≤ 2,000 / 16,000 chars, scrubbed |
+| `context` | ≤ 16 keys `[a-z][a-z0-9_]*` → string ≤ 200 / number / bool (`screen`, `phase`, `route`, `step`, …) |
+| `log` | ≤ 40 recent diagnostic log lines, ≤ 300 chars each, scrubbed |
+| `count` | same error N times since the last send (client-side dedup), 1..10,000 |
+
+### `POST /v1/perf`
+
+`{...envelope, period: {start, end}, sessions: {count, seconds, start_ms?: {n, sum, max}}, screens: [≤40],
+requests: [≤80], process?}`:
+
+- `screens[]` (phone): `{name, seconds, frames, jank, worst_ms, build: [11], raster: [11], thermal: {fair, serious,
+  critical} (seconds), battery: {seconds (on battery), drop (permille)}, requests}`. `build`/`raster` count frames per
+  bucket with upper bounds 4, 8, 12, 16.7, 20, 25, 33.4, 50, 100, 250, ∞ ms.
+- `requests[]`: `{kind: phone|api|lcu|remote, name: "GET /api/state", count, errors, max_ms, lat: [11]}`; latency
+  bucket bounds 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, ∞ ms. Names have ids and query strings removed.
+- `process` (desktop): `{samples, cpu_avg, cpu_max (% of one core), rss_avg_mb, rss_max_mb}`.
+
+Responses: `202 {ok: true}`. `400 SCHEMA/BAD_JSON`, `413 TOO_LARGE`, `415 JSON_ONLY` are permanent (drop the batch);
+`429 RATE_LIMIT/DAILY_QUOTA` and `503 PAUSED` carry `Retry-After`; clients keep the batch and retry later.

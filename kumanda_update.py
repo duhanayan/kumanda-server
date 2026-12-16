@@ -267,6 +267,7 @@ class Updater:
         except Exception as e:  # noqa: BLE001 - network, disk, bad zip: try again next time
             self.state, self.error = "error", f"{type(e).__name__}: {e}"
             self.log(f"  güncelleme denetlenemedi: {self.error}")
+            _report(e, "check")
         if self.state != "ready":
             self.requested = False  # nothing to install: later regular updates wait for the gate again
         return self.state
@@ -414,7 +415,17 @@ class Updater:
                         return
                 except Exception as e:  # noqa: BLE001
                     self.state, self.error = "error", f"{type(e).__name__}: {e}"
+                    _report(e, "install")
             self._stop.wait(GATE_INTERVAL)
+
+
+def _report(exc, step):
+    """Telemetry: updater failures become error reports (no-op when telemetry is off)."""
+    try:
+        import kumanda_telemetry
+        kumanda_telemetry.exception("updater", exc, context={"step": step})
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def enabled(frozen, env=None):

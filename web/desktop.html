@@ -106,6 +106,23 @@
           <p id="push-msg" class="small push-msg" aria-live="polite"></p>
         </div>
       </details>
+      <!-- Tanılama: hata raporları (varsayılan açık) ve performans özetleri (varsayılan kapalı); kumanda_telemetry.py -->
+      <details id="diag" class="manual diag" hidden>
+        <summary data-i18n="desktop.diag.title">Tanılama</summary>
+        <div class="diag-body">
+          <label class="diag-row">
+            <input type="checkbox" id="diag-errors">
+            <span><strong data-i18n="desktop.diag.errors">Hata raporları gönder</strong>
+              <span class="muted small" data-i18n="desktop.diag.errorsHelp"></span></span>
+          </label>
+          <label class="diag-row">
+            <input type="checkbox" id="diag-perf">
+            <span><strong data-i18n="desktop.diag.perf">Performans istatistikleri gönder</strong>
+              <span class="muted small" data-i18n="desktop.diag.perfHelp"></span></span>
+          </label>
+          <p class="muted small" data-i18n="desktop.diag.privacy"></p>
+        </div>
+      </details>
       <p id="desk-error" class="error"></p>
       <p id="app-version" class="app-version" dir="auto"></p>
     </section>

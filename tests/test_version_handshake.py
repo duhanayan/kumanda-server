@@ -50,7 +50,7 @@ class EndpointTest(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             free = sock.getsockname()[1]
         cls.old_port = server.PORT
-        cls.httpd = server.make_server(port=free, host="127.0.0.1")
+        cls.httpd = server.make_server(port=free, host="127.0.0.1", background=False)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
