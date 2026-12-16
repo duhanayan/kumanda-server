@@ -20,6 +20,7 @@ import threading
 import time
 
 __version__ = "1.6.4"
+_T0 = time.monotonic()  # açılış süresi (telemetri performans özeti)
 APP_NAME = "League Remote"
 
 
@@ -247,6 +248,8 @@ def run_in_browser(port, reason):
     İleti kutusu kapatılınca Kumanda da kapanır."""
     import webbrowser
     log = write_crash_log(reason)
+    lines = (reason or "").strip().splitlines()
+    __import__("kumanda_telemetry").event("webview", "WindowUnavailable", lines[-1] if lines else "", reason or "")
     webbrowser.open(f"http://127.0.0.1:{port}/desktop.html")
     show_message(
         "League Remote penceresi açılamadı; ekran tarayıcıda açıldı. League Remote çalışırken bu iletiyi açık bırakın, "
@@ -292,6 +295,7 @@ def main(argv=None):
         return 1
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
+    __import__("kumanda_telemetry").note_startup((time.monotonic() - _T0) * 1000)  # açılıştan hizmete hazıra
     server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
     # macOS: gizli pencereyle menü çubuğunda dururken App Nap sunucuyu uyutmasın.
     __import__("kumanda_awake").prevent_app_nap()

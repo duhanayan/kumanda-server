@@ -398,6 +398,11 @@ class RelayTransport:
                 return int(d.get("status") or 0), d.get("reason") or None
             return e.code, d.get("error") or "Relay"
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            try:  # telemetri: röleye ulaşılamıyor (aynıları sayaçla tek rapor)
+                import kumanda_telemetry
+                kumanda_telemetry.event("relay", "RelayUnreachable", type(e).__name__)
+            except Exception:  # noqa: BLE001
+                pass
             raise OSError("RelayUnreachable") from e
         try:
             d = json.loads(body or b"{}")
@@ -512,17 +517,20 @@ class ApnsSender:
 
     def _relay_request(self, note):
         dev = note.device
+        # Android (FCM): röle aynı istekleri `platform: android` ile Firebase'e gönderir; ses uygulamanın kanalında.
+        android = {"platform": "android"} if dev.get("platform") == "android" else {}
         if note.kind == "activity":
-            body = {"token": note.token, "env": dev.get("env") or "production", "event": note.event,
+            body = {**android, "token": note.token, "env": dev.get("env") or "production", "event": note.event,
                     "state": note.state, "host": note.host or ""}
             if getattr(note, "alert", False):
                 body["alert"] = True
             if getattr(note, "dismiss_now", False):
                 body["dismiss"] = int(self.clock())
             return "/v1/activity", body
-        payload = {"token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
-                   "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40],
-                   "sound": SOUNDS.get(note.event, "default")}
+        payload = {**android, "token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
+                   "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}
+        if not android:
+            payload["sound"] = SOUNDS.get(note.event, "default")
         if note.seconds is not None:
             payload["seconds"] = max(0, min(600, int(note.seconds)))
         return "/v1/notify", payload
@@ -543,7 +551,8 @@ class ApnsSender:
                                           self.clock()), body)
 
     def deliver(self, note):
-        creds = self.config.credentials()
+        # Android cihazlar yalnızca röle üzerinden (FCM anahtarı rölede); yerel APNs anahtarı onlar için kullanılmaz.
+        creds = None if note.device.get("platform") == "android" else self.config.credentials()
         base = None if creds else self.relay()
         if creds is None and base is None:
             return {"ok": False, "status": None, "reason": "NotConfigured"}
@@ -584,7 +593,8 @@ class ApnsSender:
                 self.log(f"  bildirim: {label} → {name}")
                 return {"ok": True, "status": 200, "reason": None}
             if is_dead_token(status, reason):
-                if note.kind == "activity":  # etkinlik bitti/belirteç eskidi: cihaz kaydı kalsın
+                if note.kind == "activity" and dev.get("platform") != "android":
+                    # etkinlik bitti/belirteç eskidi: cihaz kaydı kalsın (Android'de belirteç cihazın kendisi)
                     self.on_dead_activity_token(note.token)
                     return {"ok": False, "status": status, "reason": reason or "Unregistered", "removed": True}
                 self.log(f"  bildirim: {name} cihazı artık geçersiz ({status} {reason}), kaldırıldı")

@@ -17,6 +17,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
@@ -25,6 +26,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("KUMANDA_DATA_DIR", tempfile.mkdtemp())
 
 import server  # noqa: E402
+
+
+class ServerTime:
+    """The `time` server.py sees: only sleep is replaced, the rest is the real time module. server.time is the
+    global time module, so mock.patch.object(server.time, "sleep") would affect every thread in the process."""
+
+    def __init__(self, sleep):
+        self.sleep = sleep
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
 
 CHAMPS = [{"id": 1, "name": "Annie", "positions": []}, {"id": 22, "name": "Ashe", "positions": []},
           {"id": 103, "name": "Ahri", "positions": []}]
@@ -130,9 +143,8 @@ class Base(unittest.TestCase):
             mock.patch.object(server, "_live_json", side_effect=OSError("no game")),
             mock.patch.object(server, "AUTO_FILE", os.path.join(self.tmp.name, "autopilot.json")),
             mock.patch.object(server, "DATA_DIR", self.tmp.name),
-            # server.time is the global time module: a no-op sleep would make other tests' background
-            # threads spin and starve this suite, so only shorten it.
-            mock.patch.object(server.time, "sleep", lambda s, _sleep=server.time.sleep: _sleep(min(s, 0.01))),
+            # Only server.py's sleep is shortened (not the global time.sleep); short waits are kept
+            mock.patch.object(server, "time", ServerTime(lambda s: time.sleep(min(s, 0.01)))),
         ]
         for p in self.patches:
             p.start()
@@ -1514,7 +1526,8 @@ class AuthCombosTest(HttpBase):
         self.use(offline=True)
         status, body = self.call("GET", "/api/state")
         self.assertEqual((status, body["connected"]), (200, False))
-        self.assertEqual(set(body), {"connected", "webVersion", "serverName", "serverVersion"})
+        self.assertEqual(set(body), {"connected", "webVersion", "serverName", "serverVersion", "minAppVersion",
+                                     "desktopUpdate"})
         status, body = self.call("GET", "/api/runes")
         self.assertEqual((status, body["code"]), (503, "CLIENT_NOT_FOUND"))
 

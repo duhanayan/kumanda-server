@@ -30,6 +30,7 @@ USER_AGENT = "Kumanda-Updater"  # generic; never personal data
 FIRST_CHECK_DELAY = 30          # s after start
 CHECK_INTERVAL = 2 * 3600       # s between checks
 GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
+REQUEST_COOLDOWN = 5 * 60       # s: a phone may ask for an immediate check at most this often
 MAX_DOWNLOAD = 300 * 1024 * 1024
 
 # Phases where the phone is actively used: no restart while a phone is connected.
@@ -216,6 +217,10 @@ class Updater:
         self.version = None    # version being downloaded / ready / installing
         self.error = None
         self.staged = None     # unpacked app (Kumanda.app or the Kumanda folder)
+        # The phone asked for this update (its app needs a newer desktop): install even while it is
+        # connected, since the phone can't be used with this desktop until the update is in.
+        self.requested = False
+        self._last_request = None  # monotonic time of the last phone request (rate limit)
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -262,6 +267,9 @@ class Updater:
         except Exception as e:  # noqa: BLE001 - network, disk, bad zip: try again next time
             self.state, self.error = "error", f"{type(e).__name__}: {e}"
             self.log(f"  güncelleme denetlenemedi: {self.error}")
+            _report(e, "check")
+        if self.state != "ready":
+            self.requested = False  # nothing to install: later regular updates wait for the gate again
         return self.state
 
     def _download_and_unpack(self, info):
@@ -314,18 +322,53 @@ class Updater:
                 path = os.path.join(self.dir, name)
                 shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else _remove(path)
 
+    # --- phone request ---
+    def request_check(self, now=None):
+        """The connected phone needs a newer desktop: check (and install) right away instead of waiting for
+        the next 2-hourly check. Takes nothing from the phone (no URL, no version): it only moves the
+        regular GitHub check forward. Rate-limited to one GitHub check per REQUEST_COOLDOWN.
+
+        Returns True if a check / install was started, False if one is already running or it was too soon.
+        """
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if self.state in ("checking", "downloading", "installing"):
+                self.requested = True
+                return False
+            if self.state != "ready":
+                if self._last_request is not None and now - self._last_request < REQUEST_COOLDOWN:
+                    return False
+                self._last_request = now
+                self.state, self.error = "checking", None  # the phone sees "checking" from its next poll on
+            self.requested = True
+        threading.Thread(target=self._requested_run, name="kumanda-update-now", daemon=True).start()
+        return True
+
+    def _requested_run(self):
+        if self.state != "ready":
+            self.check()
+        if self.state == "ready":
+            try:
+                self.try_install()
+            except Exception as e:  # noqa: BLE001
+                self.state, self.error = "error", f"{type(e).__name__}: {e}"
+
     # --- install ---
     def try_install(self):
         """Ready and allowed now -> start the swap script and quit Kumanda. Returns True if started."""
         if self.state != "ready" or self.staged is None:
             return False
         phase, phone = self.phase_and_phone()
-        if not can_install(phase, phone):
+        # Requested by the phone: its being connected doesn't hold the install back.
+        if not can_install(phase, phone and not self.requested):
             return False
         target = self.target()
         if target is None:
             return False
-        self.state = "installing"
+        with self._lock:  # the background loop and a phone request may both get here
+            if self.state != "ready":
+                return False
+            self.state = "installing"
         args = relaunch_args(self.argv, bool(self.window_hidden()))
         os.makedirs(self.dir, exist_ok=True)
         if self.platform == "darwin":
@@ -372,7 +415,17 @@ class Updater:
                         return
                 except Exception as e:  # noqa: BLE001
                     self.state, self.error = "error", f"{type(e).__name__}: {e}"
+                    _report(e, "install")
             self._stop.wait(GATE_INTERVAL)
+
+
+def _report(exc, step):
+    """Telemetry: updater failures become error reports (no-op when telemetry is off)."""
+    try:
+        import kumanda_telemetry
+        kumanda_telemetry.exception("updater", exc, context={"step": step})
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def enabled(frozen, env=None):

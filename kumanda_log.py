@@ -14,6 +14,7 @@ import re
 import sys
 import threading
 import time
+from collections import deque
 
 LOG_NAME = "kumanda.log"
 MAX_BYTES = 2 * 1024 * 1024
@@ -29,6 +30,7 @@ _stats = {}
 _clients = set()
 _UNSET = object()
 _phase = _UNSET
+_recent = deque(maxlen=200)  # son satırlar (telemetri hata raporuna bağlam olarak ekler)
 
 
 def _stamp(t=None):
@@ -73,7 +75,9 @@ def write(line, tag="   "):
         if not _file:
             return
         try:
-            _file.write(f"{_stamp()} {tag} {redact(line.rstrip())}\n")
+            text = f"{_stamp()} {tag} {redact(line.rstrip())}"
+            _recent.append(text)
+            _file.write(text + "\n")
             _file.flush()
         except (OSError, ValueError):
             pass
@@ -158,6 +162,12 @@ def path():
     return _path
 
 
+def recent(n=30):
+    """Günlüğe yazılan son n satır (gizli değerler zaten çıkarılmış)."""
+    with _lock:
+        return list(_recent)[-n:]
+
+
 def note_request(method, route, status, ms, client):
     """Biten bir HTTP isteğini dakikalık özete ekler. Hatalı (5xx) ve çok yavaş istekler hemen yazılır."""
     if not _path:
@@ -209,3 +219,8 @@ def note_phase(phase):
         write(f"aşama: {'-' if _phase is _UNSET else _phase} → {phase}", "PHS")
         _phase = phase
     return phase
+
+
+def current_phase():
+    """Son bilinen oyun aşaması (henüz yoksa None)."""
+    return None if _phase is _UNSET else _phase

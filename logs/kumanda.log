@@ -1,0 +1,568 @@
+2026-12-16 19:10:11.284 --- ==================== başladı 1.6.4 darwin python 3.14.3 port 61153
+2026-12-16 19:10:11.287 ERR /opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 403: 'Forbidden'>
+2026-12-16 19:10:11.287 ERR _warnings.warn(self.warn_message, ResourceWarning)
+2026-12-16 19:10:11.289 PHS aşama: ChampSelect → Lobby
+2026-12-16 19:10:11.839 ERR /opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 409: 'Conflict'>
+2026-12-16 19:10:11.839 ERR _warnings.warn(self.warn_message, ResourceWarning)
+2026-12-16 19:10:11.840 ERR /opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 401: 'Unauthorized'>
+2026-12-16 19:10:11.840 ERR _warnings.warn(self.warn_message, ResourceWarning)
+2026-12-16 19:10:11.840     güncelleme: telefon istedi, hemen denetleniyor
+2026-12-16 19:10:13.548 --- ==================== başladı 1.6.4 darwin python 3.14.3 port 62273
+2026-12-16 19:10:13.591 PHS aşama: - → Lobby
+2026-12-16 19:10:14.069     eşleşme: Pixel 8 bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.069     eşleşme: Pixel 8 bağlandı (bağlı başka telefon yoktu)
+2026-12-16 19:10:14.069     eşleşme: Pixel 8 bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.098 REQ istek: GET /api/runes → 503 (0 ms, 127.0.0.1)
+2026-12-16 19:10:14.115     komut: accept         → 204
+2026-12-16 19:10:14.116     komut: accept         → 204
+2026-12-16 19:10:14.134     eşleşme: iPhone bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.134     eşleşme: iPhone bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.135     eşleşme: iPhone bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.135     eşleşme: iPhone bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:14.639     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:14.639     otomatik: 122 yasaklandı
+2026-12-16 19:10:14.639     otomatik: 103 kilitlendi
+2026-12-16 19:10:14.671     bildirim: cihaz kaydedildi (Duhan'ın iPhone'u, ios, sandbox)
+2026-12-16 19:10:15.181     otomatik: Maç kabul edildi
+2026-12-16 19:10:15.181     otomatik: Maç kabul edildi
+2026-12-16 19:10:15.181     otomatik: Maç kabul edildi
+2026-12-16 19:10:15.186 ERR hata: GET /api/state
+2026-12-16 19:10:15.186 ERR Traceback (most recent call last):
+2026-12-16 19:10:15.186 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:15.186 ERR handler()
+2026-12-16 19:10:15.186 ERR ~~~~~~~^^
+2026-12-16 19:10:15.186 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3729, in _do_get
+2026-12-16 19:10:15.186 ERR st = build_state()
+2026-12-16 19:10:15.186 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:15.186 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:15.186 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:15.186 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:15.186 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:15.186 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:15.186 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:15.186 ERR raise effect
+2026-12-16 19:10:15.186 ERR RuntimeError: boom
+2026-12-16 19:10:15.186 REQ istek: GET /api/state → 500 (3 ms, 127.0.0.1)
+2026-12-16 19:10:16.195     komut: accept         → 200
+2026-12-16 19:10:16.700 ERR hata: POST /api/action
+2026-12-16 19:10:16.700 ERR Traceback (most recent call last):
+2026-12-16 19:10:16.700 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:16.700 ERR handler()
+2026-12-16 19:10:16.700 ERR ~~~~~~~^^
+2026-12-16 19:10:16.700 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3844, in _do_post
+2026-12-16 19:10:16.700 ERR status, data = do_action(body)
+2026-12-16 19:10:16.700 ERR ~~~~~~~~~^^^^^^
+2026-12-16 19:10:16.700 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:16.700 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:16.700 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:16.700 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:16.700 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:16.700 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:16.700 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:16.700 ERR raise effect
+2026-12-16 19:10:16.700 ERR RuntimeError: boom
+2026-12-16 19:10:16.701 REQ istek: POST /api/action → 500 (2 ms, 127.0.0.1)
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C102 gösterildi
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C102 gösterildi
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C102 gösterildi
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C102 gösterildi
+2026-12-16 19:10:17.731     otomatik: C101 gösterildi
+2026-12-16 19:10:17.731     otomatik: C102 gösterildi
+2026-12-16 19:10:17.734     güncelleme: telefon istedi, hemen denetleniyor
+2026-12-16 19:10:18.243 ERR hata: POST /api/action
+2026-12-16 19:10:18.243 ERR Traceback (most recent call last):
+2026-12-16 19:10:18.243 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:18.243 ERR handler()
+2026-12-16 19:10:18.243 ERR ~~~~~~~^^
+2026-12-16 19:10:18.243 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3844, in _do_post
+2026-12-16 19:10:18.243 ERR status, data = do_action(body)
+2026-12-16 19:10:18.243 ERR ~~~~~~~~~^^^^^^
+2026-12-16 19:10:18.244 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:18.244 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:18.244 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:18.244 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:18.244 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:18.244 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:18.244 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:18.244 ERR raise effect
+2026-12-16 19:10:18.244 ERR RuntimeError: boom
+2026-12-16 19:10:18.244 REQ istek: POST /api/action → 500 (3 ms, 127.0.0.1)
+2026-12-16 19:10:18.748     komut: accept         → 200
+2026-12-16 19:10:19.251 ERR hata: GET /api/state
+2026-12-16 19:10:19.251 ERR Traceback (most recent call last):
+2026-12-16 19:10:19.251 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:19.251 ERR handler()
+2026-12-16 19:10:19.251 ERR ~~~~~~~^^
+2026-12-16 19:10:19.251 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3729, in _do_get
+2026-12-16 19:10:19.251 ERR st = build_state()
+2026-12-16 19:10:19.251 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:19.251 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:19.251 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:19.251 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:19.251 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:19.251 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:19.251 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:19.251 ERR raise effect
+2026-12-16 19:10:19.251 ERR RuntimeError: boom
+2026-12-16 19:10:19.251 REQ istek: GET /api/state → 500 (1 ms, 127.0.0.1)
+2026-12-16 19:10:20.633     eşleşme: Pixel 8 bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:20.634     eşleşme: Pixel 8 bağlandı (bağlı başka telefon yoktu)
+2026-12-16 19:10:20.634     eşleşme: Pixel 8 bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:20.644     LoL Kumanda çalışıyor
+2026-12-16 19:10:20.644     ─────────────────────
+2026-12-16 19:10:20.644     Bilgisayar:    Duhan Mac mini
+2026-12-16 19:10:20.644     Telefonda aç:  http://192.168.1.4:62493/?k=***
+2026-12-16 19:10:20.644     Bu bilgisayarda aç:  http://localhost:62493/?k=***
+2026-12-16 19:10:20.644     Eşleştirme:    https://kumanda.site/pair#v=1&hosts=192.168.1.4,192.168.1.5&port=62493&key=***&name=Duhan%20Mac%20mini
+2026-12-16 19:10:20.644     Bildirimler:   kapalı (eksik paket: httpx, h2, cryptography)
+2026-12-16 19:10:20.644     Telefon ve bilgisayar aynı Wi-Fi'da olmalı. Durdurmak için Ctrl+C.
+2026-12-16 19:10:21.154     otomatik: Maç kabul edildi
+2026-12-16 19:10:21.163     otomatik: Maç kabul edildi
+2026-12-16 19:10:21.163     otomatik: Maç kabul edildi
+2026-12-16 19:10:21.163     otomatik: Maç kabul edildi
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.172     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.172     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Rün sayfası seçildi
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlanamadı: x
+2026-12-16 19:10:21.173     otomatik: Önerilen rünler için boş sayfa yok; telefondan bir kez sayfa seçmelisin
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Rünler uygulanamadı (500)
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Önerilen rünler uygulandı
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Büyüler ayarlandı
+2026-12-16 19:10:21.173     otomatik: Rün sayfası seçilemedi (404)
+2026-12-16 19:10:21.184     otomatik: Ayarlar kaydedildi
+2026-12-16 19:10:21.184     otomatik: Ayarlar kaydedildi
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C102 kilitlendi
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.189     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.190     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.191     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.192     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.193     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C101 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.194     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C103 yasaklandı
+2026-12-16 19:10:21.195     otomatik: C102 yasaklandı
+2026-12-16 19:10:21.201     otomatik: C101 kilitlendi
+2026-12-16 19:10:21.201     otomatik: C101 kilitlendi
+2026-12-16 19:10:21.201     otomatik: C101 kilitlenemedi (500)
+2026-12-16 19:10:21.201     otomatik: C101 kilitlenemedi (500)
+2026-12-16 19:10:21.201     otomatik: C101 kilitlenemedi (500)
+2026-12-16 19:10:21.201     otomatik: C101 kilitlenemedi (500)
+2026-12-16 19:10:21.201     otomatik: C101 kilitlendi
+2026-12-16 19:10:21.207     League istemcisi başlatılamadı: denied
+2026-12-16 19:10:21.207 REQ istek: POST /api/client/launch → 500 (0 ms, 127.0.0.1)
+2026-12-16 19:10:23.690     bildirim: cihaz kaydedildi (adsız, ios, production)
+2026-12-16 19:10:23.690     bildirim: cihaz kaydedildi (adsız, ios, production); önceki 1 kayıt silindi
+2026-12-16 19:10:23.691     bildirim: cihaz kaydedildi (adsız, ios, production)
+2026-12-16 19:10:23.691     bildirim: cihaz kaydedildi (adsız, ios, production)
+2026-12-16 19:10:23.691     Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.
+2026-12-16 19:10:23.691     bildirim: cihaz kaydedildi (adsız, ios, production)
+2026-12-16 19:10:23.692     bildirim: cihaz kaydedildi (adsız, ios, production)
+2026-12-16 19:10:23.695 ERR hata: GET /api/state
+2026-12-16 19:10:23.695 ERR Traceback (most recent call last):
+2026-12-16 19:10:23.695 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:23.695 ERR handler()
+2026-12-16 19:10:23.695 ERR ~~~~~~~^^
+2026-12-16 19:10:23.695 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3729, in _do_get
+2026-12-16 19:10:23.695 ERR st = build_state()
+2026-12-16 19:10:23.695 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:23.695 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:23.695 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:23.695 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:23.695 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:23.695 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:23.695 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:23.695 ERR raise effect
+2026-12-16 19:10:23.695 ERR RuntimeError: boom
+2026-12-16 19:10:23.695 REQ istek: GET /api/state → 500 (1 ms, 127.0.0.1)
+2026-12-16 19:10:24.200     komut: accept         → 200
+2026-12-16 19:10:24.707 ERR hata: POST /api/action
+2026-12-16 19:10:24.707 ERR Traceback (most recent call last):
+2026-12-16 19:10:24.707 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3691, in _guarded
+2026-12-16 19:10:24.707 ERR handler()
+2026-12-16 19:10:24.707 ERR ~~~~~~~^^
+2026-12-16 19:10:24.707 ERR File "/Volumes/Samsung_990_PRO_1TB/Repositories/kumanda-server-integration/server.py", line 3844, in _do_post
+2026-12-16 19:10:24.707 ERR status, data = do_action(body)
+2026-12-16 19:10:24.707 ERR ~~~~~~~~~^^^^^^
+2026-12-16 19:10:24.707 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1175, in __call__
+2026-12-16 19:10:24.707 ERR return self._mock_call(*args, **kwargs)
+2026-12-16 19:10:24.707 ERR ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:24.707 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1179, in _mock_call
+2026-12-16 19:10:24.707 ERR return self._execute_mock_call(*args, **kwargs)
+2026-12-16 19:10:24.708 ERR ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+2026-12-16 19:10:24.708 ERR File "/opt/homebrew/Cellar/python@3.14/3.14.3/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/mock.py", line 1234, in _execute_mock_call
+2026-12-16 19:10:24.708 ERR raise effect
+2026-12-16 19:10:24.708 ERR RuntimeError: boom
+2026-12-16 19:10:24.708 REQ istek: POST /api/action → 500 (2 ms, 127.0.0.1)
+2026-12-16 19:10:25.211     komut: change_pick_type → 200
+2026-12-16 19:10:26.230     eşleşme: Test iPhone bağlanmak istiyor (bağlı telefonun yerine)
+2026-12-16 19:10:26.232     eşleşme: izin verildi
+2026-12-16 19:10:26.239     eşleşme: Test iPhone bağlandı (bağlı başka telefon yoktu)
+2026-12-16 19:10:26.910     komut: member_kick    → 204
+2026-12-16 19:10:26.911     komut: member_promote → 403  Yalnızca lobi lideri yapabilir
+2026-12-16 19:10:27.417     otomatik: Maç kabul edildi
+2026-12-16 19:10:27.417     otomatik: Maç kabul edildi
+2026-12-16 19:10:27.457     otomatik: Maç kabul edildi
+2026-12-16 19:10:27.458     sızan arka plan iş parçacıkları / leaked background threads: ['analysis', 'autopilot', 'keep-awake', 'log-summary']
+2026-12-16 19:10:27.459     tohum / seed: 506647

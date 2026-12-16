@@ -38,6 +38,11 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s tests -v
 
+      # Once more in random order: catches tests that depend on order or leak background threads.
+      # The seed is printed; reproduce with `python scripts/test_shuffled.py <seed>`.
+      - name: Tests (random order)
+        run: python scripts/test_shuffled.py
+
       - name: PyInstaller
         run: pyinstaller --noconfirm kumanda.spec
 

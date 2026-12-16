@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -11,6 +12,17 @@ os.environ.setdefault("KUMANDA_DATA_DIR", tempfile.mkdtemp())
 import kumanda_autopilot as ap  # noqa: E402
 import kumanda_push_events as push_events  # noqa: E402
 import server  # noqa: E402
+
+
+class ServerTime:
+    """server.py'nin gördüğü `time`: yalnız sleep değişir, gerisi gerçek time modülü. server.time global time
+    modülü olduğundan mock.patch.object(server.time, "sleep") süreçteki bütün iş parçacıklarını etkilerdi."""
+
+    def __init__(self, sleep):
+        self.sleep = sleep
+
+    def __getattr__(self, name):
+        return getattr(time, name)
 
 
 def roles(**kw):
@@ -145,7 +157,7 @@ class ChampSelectTest(unittest.TestCase):
             "roles": {"MIDDLE": {"picks": [{"id": 103, "spells": [], "runes": "77"}, {"id": 7}], "bans": [238]},
                       "TOP": {"picks": [86], "bans": [122]}}}))
         server._auto_done.update(session=None)
-        self.sleep = mock.patch.object(server.time, "sleep", lambda s: None)
+        self.sleep = mock.patch.object(server, "time", ServerTime(lambda s: None))
         self.sleep.start()
 
     def tearDown(self):

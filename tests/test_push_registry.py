@@ -44,7 +44,7 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True, "game_start": False})
 
     def test_invalid(self):
-        for body, field in ((reg(platform="android"), "platform"), (reg(token="xyz"), "token"),
+        for body, field in ((reg(platform="windows"), "platform"), (reg(token="xyz"), "token"),
                             (reg(env="dev"), "env"), (reg(bundleId="a b"), "bundleId"),
                             (reg(events=[1]), "events"), ([], "body")):
             with self.assertRaises(push.RegistrationError) as cm:

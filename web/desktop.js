@@ -311,6 +311,24 @@
     }
   }
 
+  // Tanılama: sunucu telemetri adresi biliyorsa (yayına alındıysa) bölüm görünür.
+  async function diagRefresh() {
+    try {
+      const d = await api("GET", "/api/desktop/telemetry");
+      $("#diag").hidden = !d.active;
+      $("#diag-errors").checked = !!d.errors;
+      $("#diag-perf").checked = !!d.perf;
+    } catch { /* eski sunucu: bölüm gizli kalır */ }
+  }
+
+  async function diagSet(key, value) {
+    try {
+      const d = await api("POST", "/api/desktop/telemetry", { [key]: value });
+      $("#diag-errors").checked = !!d.errors;
+      $("#diag-perf").checked = !!d.perf;
+    } catch { diagRefresh(); }
+  }
+
   async function pushRefresh() {
     try {
       if (!pushBusy) renderPush(await api("GET", "/api/desktop/push"));
@@ -399,6 +417,9 @@
     $("#push-test").onclick = pushTest;
     $("#push").addEventListener("toggle", () => { if ($("#push").open) pushRefresh(); });
     pushLoop();
+    $("#diag-errors").onchange = (e) => diagSet("errors", e.target.checked);
+    $("#diag-perf").onchange = (e) => diagSet("perf", e.target.checked);
+    diagRefresh();
   }
 
   // Masaüstü penceresi içeriğe göre boyutlanır (pywebview); tarayıcıda hiçbir şey yapmaz.

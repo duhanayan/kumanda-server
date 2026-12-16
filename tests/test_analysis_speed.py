@@ -9,6 +9,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import server  # noqa: E402
 
+
+class ServerTime:
+    """server.py'nin gördüğü `time`: yalnız sleep değişir, gerisi gerçek time modülü. server.time global time
+    modülü olduğundan mock.patch.object(server.time, "sleep") süreçteki bütün iş parçacıklarını etkilerdi."""
+
+    def __init__(self, sleep):
+        self.sleep = sleep
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
 GAME = {"gameType": "MATCHED_GAME", "gameMode": "CLASSIC", "gameDuration": 1800, "gameCreation": 1, "queueId": 420,
         "participants": [{"championId": 1, "stats": {"win": True, "kills": 5, "deaths": 2, "assists": 7}}]}
 
@@ -67,7 +79,7 @@ class AnalysisSpeedTest(unittest.TestCase):
         server._player_inflight.clear()
         server._analysis.update(key=None, status="idle", data=None, done=0, total=0, teams=None, slots=None)
         server._summoner_cache.clear() if hasattr(server, "_summoner_cache") else None
-        p = mock.patch.object(server.time, "sleep", lambda s: None)
+        p = mock.patch.object(server, "time", ServerTime(lambda s: None))
         p.start()
         self.addCleanup(p.stop)
 
