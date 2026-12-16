@@ -57,8 +57,8 @@ if sys.platform == "darwin":
         bundle_identifier="com.duhanayan.kumanda.desktop",
         version=VERSION,
         info_plist={
-            "CFBundleName": "Kumanda",
-            "CFBundleDisplayName": "Kumanda",
+            "CFBundleName": "League Remote",
+            "CFBundleDisplayName": "League Remote",
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "LSMinimumSystemVersion": "11.0",

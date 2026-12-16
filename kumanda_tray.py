@@ -36,16 +36,16 @@ MAC_AGENT_LABEL = "com.kumanda.server"
 # ---------------------------------------------------------------------------
 TEXTS = {
     "tr": {
-        "open": "Kumanda'yı aç",
+        "open": "League Remote'u aç",
         "quit": "Çıkış",
-        "hidden_win": "Kumanda sistem tepsisinde.",
-        "hidden_mac": "Kumanda menü çubuğunda.",
+        "hidden_win": "League Remote sistem tepsisinde.",
+        "hidden_mac": "League Remote menü çubuğunda.",
     },
     "en": {
-        "open": "Open Kumanda",
+        "open": "Open League Remote",
         "quit": "Quit",
-        "hidden_win": "Kumanda is in the system tray.",
-        "hidden_mac": "Kumanda is in the menu bar.",
+        "hidden_win": "League Remote is in the system tray.",
+        "hidden_mac": "League Remote is in the menu bar.",
     },
 }
 
@@ -375,7 +375,7 @@ class TrayController:
 
     def _notify_hidden(self):
         key = "hidden_mac" if sys.platform == "darwin" else "hidden_win"
-        self.backend.notify("Kumanda", self.text[key])
+        self.backend.notify("League Remote", self.text[key])
 
     def show(self):
         self.visible = True
