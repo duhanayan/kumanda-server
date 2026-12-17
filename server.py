@@ -2644,8 +2644,9 @@ def lobby_members(lb, gc, is_custom):
 
 def build_state():
     try:
-        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+        phase = difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase"))
     except LCUOffline:
+        difflog.note_phase(None)
         st = {"connected": False, "webVersion": web_version()}
         # Telefondan League başlatıldıysa: Riot Client açılıyor / oturum bekleniyor / League açılıyor.
         stage = LAUNCHER.stage()
@@ -2923,7 +2924,7 @@ def create_custom_lobby(p, pick="blind"):
         "isCustom": True,
         "queueId": PICK_QUEUES.get(p["key"], {}).get(pick, p["queueId"]),
         "customGameLobby": {
-            "lobbyName": f"Kumanda {secrets.randbelow(9000) + 1000}",
+            "lobbyName": f"League Remote {secrets.randbelow(9000) + 1000}",
             "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
             "configuration": {
                 "gameMode": p["gameMode"],
@@ -3864,6 +3865,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, res)
 
 
+def telemetry_secrets():
+    """Values that must never reach an error report: the access key and the client's password, and the names
+    that show up in log lines and can identify a person: the computer's name and the phone's device name
+    ("Alex's iPhone"). Very short names are left alone (they would blank out ordinary words)."""
+    names = [SERVER_NAME, _phone.get("name")] + [d.get("name") for d in PUSH.devices.all()]
+    return [ACCESS_KEY, lcu_password()] + sorted({n for n in names if isinstance(n, str) and len(n.strip()) >= 4},
+                                                 key=len, reverse=True)
+
+
 _autopilot_started = False
 
 
@@ -3881,7 +3891,7 @@ def make_server(port=None, host="0.0.0.0", background=True):
         difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
                         header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
         # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
-        telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=lambda: [ACCESS_KEY, lcu_password()],
+        telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=telemetry_secrets,
                           log_lines=difflog.recent)
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True

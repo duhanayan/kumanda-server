@@ -34,6 +34,15 @@ class LiveActivityTest(unittest.TestCase):
         self.assertEqual(st["phase"], "accepted")
         self.assertNotIn("deadline", st)
 
+    def test_declining_the_match_ends_the_activity(self):
+        self.up("Matchmaking", search={"timeInQueue": 5})
+        kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "None", "timer": 1})
+        self.assertEqual(st["phase"], "found")
+        kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "Declined", "timer": 3})
+        self.assertEqual((kind, st["phase"]), ("end", "found"))
+        self.assertIsNone(self.up("ReadyCheck", ready_check={"playerResponse": "Declined", "timer": 4}))
+        self.assertIsNone(self.up("Lobby"))
+
     def test_champ_select_turns_and_lock(self):
         self.up("Matchmaking", search={"timeInQueue": 0})
         kind, st = self.up("ChampSelect", session=session([{"id": 1, "type": "ban", "isInProgress": True}]))
