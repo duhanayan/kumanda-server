@@ -11,6 +11,8 @@
 
   async function api(method, path, body) {
     const opts = { method, headers: { ...HEADERS }, cache: "no-store" };
+    // Pencere görünürken sunucu, League istemcisini daha sık arar (gizliyken seyrek).
+    if (!document.hidden) opts.headers["X-Kumanda-Visible"] = "1";
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);

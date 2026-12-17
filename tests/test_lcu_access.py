@@ -1,0 +1,316 @@
+"""İstemciye erişim katmanı: bağlantıların yeniden kullanımı, kısa ömürlü GET belleği, tek uçuşlu tarama."""
+
+import http.client
+import os
+import sys
+import threading
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import server  # noqa: E402
+
+PHASE = "/lol-gameflow/v1/gameflow-phase"
+OTHER = "/lol-chat/v1/friends"  # bellek tablosunda olmayan bir yol
+
+
+class FakeResponse:
+    def __init__(self, status, body, will_close=False):
+        self.status, self._body, self.will_close = status, body, will_close
+
+    def read(self):
+        return self._body
+
+
+class FakeConn:
+    """http.client.HTTPSConnection yerine: senaryodaki sıradaki sonucu döner."""
+    made = []
+    script = []  # her istek için: yanıt | istisna | ("stale", yanıt): ilk kullanımda sağlam, sonrakinde kopuk
+
+    def __init__(self, host, port, context=None, timeout=None):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.sock, self.closed, self.requests, self.dead = None, False, [], False
+        FakeConn.made.append(self)
+
+    def connect(self):
+        self.sock = mock.Mock()
+
+    def request(self, method, path, body=None, headers=None):
+        if self.dead:
+            raise ConnectionResetError("stale")
+        self.requests.append((method, path, body, dict(headers or {})))
+
+    def getresponse(self):
+        item = FakeConn.script.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    def close(self):
+        self.closed = True
+
+
+def ok(body=b'"Lobby"', status=200, **kw):
+    return FakeResponse(status, body, **kw)
+
+
+class LcuAccessTest(unittest.TestCase):
+    def setUp(self):
+        FakeConn.made, FakeConn.script = [], []
+        p = mock.patch.object(server.http.client, "HTTPSConnection", FakeConn)
+        p.start()
+        self.addCleanup(p.stop)
+        p = mock.patch.object(server, "_note_lcu")
+        p.start()
+        self.addCleanup(p.stop)
+        self.lcu = server.LCU()
+        self.found = (50000, "tok")
+        p = mock.patch.object(self.lcu, "discover", side_effect=lambda: self.found)
+        self.discover = p.start()
+        self.addCleanup(p.stop)
+
+    def test_get_reuses_connection(self):
+        FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
+        self.assertEqual(self.lcu.request("GET", OTHER), (200, [1]))
+        self.assertEqual(self.lcu.request("GET", OTHER), (200, [2]))
+        self.assertEqual(len(FakeConn.made), 1, "ikinci GET aynı bağlantıyı kullanmalı")
+        self.assertEqual(FakeConn.made[0].requests[0][3]["Authorization"], self.lcu.auth)
+        self.assertEqual(self.discover.call_count, 1)
+
+    def test_connection_closed_by_client_is_not_reused(self):
+        FakeConn.script = [ok(b"[1]", will_close=True), ok(b"[2]")]
+        self.lcu.request("GET", OTHER)
+        self.lcu.request("GET", OTHER)
+        self.assertEqual(len(FakeConn.made), 2)
+        self.assertTrue(FakeConn.made[0].closed)
+
+    def test_commands_never_reuse_and_never_repeat(self):
+        FakeConn.script = [ok(b"[1]"), ok(b"null", 204), ok(b"[2]")]
+        self.lcu.request("GET", OTHER)
+        self.assertEqual(self.lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": 440})[0], 204)
+        self.assertEqual(len(FakeConn.made), 2, "komut yeni bağlantıyla gitmeli")
+        self.assertTrue(FakeConn.made[1].closed)
+        self.assertEqual(FakeConn.made[1].requests[0][2], b'{"queueId": 440}')
+        self.assertEqual(FakeConn.made[1].requests[0][3]["Content-Type"], "application/json")
+        # komut sırasında bağlantı koparsa komut ikinci kez GÖNDERİLMEZ; istemci yeniden aranır ve bir kez denenir
+        self.found = None
+        FakeConn.script = [ConnectionResetError("gone")]
+        with self.assertRaises(server.LCUOffline):
+            self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
+        self.assertEqual(len(FakeConn.made[-1].requests), 1)
+
+    def test_stale_pooled_connection_retried_once_on_fresh(self):
+        FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
+        self.lcu.request("GET", OTHER)
+        FakeConn.made[0].dead = True  # boşta beklerken istemci kapattı
+        self.assertEqual(self.lcu.request("GET", OTHER), (200, [2]))
+        self.assertEqual(len(FakeConn.made), 2)
+        self.assertTrue(FakeConn.made[0].closed)
+        self.assertEqual(self.lcu.port, 50000, "bayat bağlantı istemcinin kapandığı anlamına gelmez")
+
+    def test_stale_reply_on_pooled_connection(self):
+        FakeConn.script = [ok(b"[1]"), http.client.RemoteDisconnected("eof"), ok(b"[2]")]
+        self.lcu.request("GET", OTHER)
+        self.assertEqual(self.lcu.request("GET", OTHER), (200, [2]))
+
+    def test_idle_too_long_is_dropped(self):
+        FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
+        self.lcu.request("GET", OTHER)
+        with mock.patch.object(server, "LCU_POOL_IDLE", 0):
+            self.lcu.request("GET", OTHER)
+        self.assertEqual(len(FakeConn.made), 2)
+        self.assertTrue(FakeConn.made[0].closed)
+
+    def test_pool_is_bounded(self):
+        conns = [FakeConn("127.0.0.1", 50000) for _ in range(server.LCU_POOL_MAX + 2)]
+        self.lcu.port = 50000
+        for c in conns:
+            self.lcu._give(50000, c)
+        self.assertEqual(len(self.lcu._pool), server.LCU_POOL_MAX)
+        self.assertEqual(sum(c.closed for c in conns), 2)
+
+    def test_timeout_is_504_and_keeps_port(self):
+        FakeConn.script = [TimeoutError()]
+        self.assertEqual(self.lcu.request("GET", OTHER), (504, None))
+        self.assertEqual(self.lcu.port, 50000)
+        self.assertTrue(FakeConn.made[0].closed)
+
+    def test_refused_twice_is_offline_and_rediscovers(self):
+        FakeConn.script = [ConnectionRefusedError(), ConnectionRefusedError()]
+        with self.assertRaises(server.LCUOffline):
+            self.lcu.request("GET", OTHER)
+        self.assertEqual(self.discover.call_count, 2)
+        self.assertIsNone(self.lcu.port)
+
+    def test_401_rediscovers_once(self):
+        FakeConn.script = [ok(b"{}", 401), ok(b"[3]")]
+        self.assertEqual(self.lcu.request("GET", OTHER), (200, [3]))
+        self.assertEqual(self.discover.call_count, 2)
+        FakeConn.script = [ok(b'{"m":1}', 401), ok(b'{"m":2}', 401)]
+        self.assertEqual(self.lcu.request("GET", OTHER), (401, {"m": 2}))
+
+    def test_error_status_and_raw(self):
+        FakeConn.script = [ok(b'{"errorCode":"X"}', 404), ok(b"\x89PNG")]
+        self.assertEqual(self.lcu.request("GET", OTHER), (404, {"errorCode": "X"}))
+        self.assertEqual(self.lcu.request("GET", "/x.png", raw=True), (200, b"\x89PNG"))
+        FakeConn.script = [ok(b'{"errorCode":"X"}', 404)]
+        self.assertIsNone(self.lcu.get(OTHER))
+
+    # ----- kısa ömürlü GET belleği -----
+    def test_listed_path_cached_briefly(self):
+        FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.assertEqual(len(FakeConn.script), 1, "ikinci okuma istemciye gitmemeli")
+        with mock.patch.dict(server.LCU_CACHE_TTL, {PHASE: 0.01}):
+            time.sleep(0.03)
+            self.assertEqual(self.lcu.get(PHASE), "Matchmaking")
+
+    def test_cached_value_is_a_fresh_object_each_time(self):
+        FakeConn.script = [ok(b'{"members": [1]}')]
+        a = self.lcu.get("/lol-lobby/v2/lobby")
+        a["members"].append(2)
+        self.assertEqual(self.lcu.get("/lol-lobby/v2/lobby"), {"members": [1]})
+
+    def test_command_clears_cache(self):
+        FakeConn.script = [ok(b'"Lobby"'), ok(b"null", 204), ok(b'"Matchmaking"')]
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
+        self.assertEqual(self.lcu.get(PHASE), "Matchmaking")
+
+    def test_errors_and_unlisted_paths_not_cached(self):
+        FakeConn.script = [ok(b"{}", 404), ok(b'"Lobby"'), ok(b"[1]"), ok(b"[2]")]
+        self.assertIsNone(self.lcu.get(PHASE))
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.assertEqual(self.lcu.get(OTHER), [1])
+        self.assertEqual(self.lcu.get(OTHER), [2])
+
+    def test_client_restart_drops_cache_and_pool(self):
+        FakeConn.script = [ok(b'"Lobby"'), ConnectionRefusedError(), ok(b"[9]"), ok(b'"None"')]
+        self.lcu.get(PHASE)
+        self.found = (50001, "tok2")
+        self.assertEqual(self.lcu.request("POST", OTHER, {}), (200, [9]))
+        self.assertEqual(self.lcu.port, 50001)
+        self.assertEqual(self.lcu.get(PHASE), "None")
+        self.assertEqual(FakeConn.made[-1].port, 50001)
+
+
+class DiscoverLockTest(unittest.TestCase):
+    def test_single_scan_for_concurrent_callers(self):
+        lcu = server.LCU()
+        started = threading.Event()
+
+        def slow_scan():
+            started.set()
+            time.sleep(0.15)
+            return 'LeagueClientUx --app-port=61234 --remoting-auth-token=Tok_en-9'
+
+        results = []
+        with mock.patch.object(server, "client_command_lines", side_effect=slow_scan) as cmd:
+            threads = [threading.Thread(target=lambda: results.append(lcu.discover())) for _ in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(cmd.call_count, 1, "tarama sürerken gelenler ikinci bir süreç başlatmamalı")
+        self.assertEqual(results, [(61234, "Tok_en-9")] * 4)
+
+    def test_retry_interval_follows_demand(self):
+        lcu = server.LCU()
+        with mock.patch.object(server, "client_command_lines", return_value=""), \
+                mock.patch.object(server, "lockfile_candidates", return_value=[]), \
+                mock.patch.object(server.time, "time", return_value=1000.0):
+            with mock.patch.object(server, "_demand_at", 0.0):
+                lcu.discover()
+                self.assertEqual(lcu._discover_retry_at, 1000.0 + server.DISCOVER_IDLE_RETRY_SECONDS)
+            lcu._discover_retry_at = 0
+            with mock.patch.object(server, "_demand_at", 999.0):
+                lcu.discover()
+                self.assertEqual(lcu._discover_retry_at, 1000.0 + server.DISCOVER_RETRY_SECONDS)
+
+    def test_phone_request_marks_demand(self):
+        with mock.patch.object(server, "_demand_at", 0.0):
+            server.note_api_use()
+            self.assertAlmostEqual(server._demand_at, time.time(), delta=2)
+
+
+class GameLoadedMemoryTest(unittest.TestCase):
+    def setUp(self):
+        server.reset_loading_timer()
+        self.addCleanup(server.reset_loading_timer)
+
+    def test_event_list_not_requested_again_once_started(self):
+        asked = []
+
+        def live(path):
+            asked.append(path)
+            return {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}
+
+        with mock.patch.object(server, "_live_json", side_effect=live):
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
+        self.assertEqual(asked, ["gamestats", "eventdata", "gamestats"])
+
+    def test_next_game_asks_again(self):
+        live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
+        with mock.patch.object(server, "_live_json", side_effect=live):
+            server.game_status()
+        server.reset_loading_timer()
+        with mock.patch.object(server, "_live_json", side_effect=lambda p: {"gameTime": 0.0} if p == "gamestats" else {"Events": []}):
+            self.assertFalse(server.game_status()["loaded"])
+
+    def test_service_gone_mid_game_reports_as_before(self):
+        live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
+        with mock.patch.object(server, "_live_json", side_effect=live):
+            server.game_status()
+        with mock.patch.object(server, "_live_json", side_effect=OSError("gone")):
+            self.assertFalse(server.game_status()["loaded"])
+
+
+class ByteLruTest(unittest.TestCase):
+    def test_evicts_least_recently_used_over_limit(self):
+        c = server.ByteLRU(10)
+        c.put("a", b"1234")
+        c.put("b", b"1234")
+        self.assertEqual(c.get("a"), b"1234")  # a en yeni oldu
+        c.put("c", b"1234")                    # sınır aşıldı: b gider
+        self.assertIsNone(c.get("b"))
+        self.assertEqual(c.get("a"), b"1234")
+        self.assertEqual(c.get("c"), b"1234")
+        self.assertEqual(len(c), 2)
+
+    def test_replacing_and_oversized(self):
+        c = server.ByteLRU(10)
+        c.put("a", b"12345678")
+        c.put("a", b"12")
+        c.put("b", b"12345678")
+        self.assertEqual(len(c), 2)
+        c.put("huge", b"x" * 11)
+        self.assertNotIn("huge", c)
+        c.clear()
+        self.assertEqual(len(c), 0)
+
+    def test_asset_and_icon_use_the_cache(self):
+        class Fake:
+            calls = 0
+
+            def request(self, method, path, raw=False):
+                Fake.calls += 1
+                return (200, b"PNG") if "404" not in path else (404, b"")
+
+        with mock.patch.object(server, "lcu", Fake()), \
+                mock.patch.dict(server._cache, {"icons": server.ByteLRU(100)}):
+            self.assertEqual(server.asset("/lol-game-data/assets/x.png"), b"PNG")
+            self.assertEqual(server.asset("/lol-game-data/assets/x.png"), b"PNG")
+            self.assertEqual(server.champion_icon(266), b"PNG")
+            self.assertEqual(server.champion_icon(266), b"PNG")
+            self.assertEqual(Fake.calls, 2)
+            self.assertIsNone(server.asset("/404.png"))
+            self.assertIsNone(server.asset("/404.png"))
+            self.assertEqual(Fake.calls, 4, "bulunamayan görsel saklanmaz")
+
+
+if __name__ == "__main__":
+    unittest.main()
