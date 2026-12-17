@@ -69,7 +69,11 @@ Workers free plan: 100k requests/day, 10 ms CPU per request (validation + hashin
 Client rules: 2xx → drop the batch; 400/404/405/413/415 → drop (bad data, never retried); 429/503/5xx/network →
 keep and retry later (honour `Retry-After`, otherwise exponential backoff up to 6 h).
 
-## Deploy (owner, from this folder; nothing here has been deployed)
+## Deploy (owner, from this folder)
+
+Deployed 2026-12-17: D1 `league-remote-telemetry` (region EEUR, id in `wrangler.toml`), secrets `INSTALL_SALT` and
+`ADMIN_TOKEN` set, Worker `league-remote-reports` live at `https://reports.leagueremote.com`. To ship a change:
+`npx wrangler deploy` from this folder. The steps below are for a fresh account.
 
 ```bash
 cd telemetry
