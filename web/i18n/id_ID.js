@@ -39,6 +39,8 @@ I18N.register("id_ID", {
   "desktop.languageAuto": "Otomatis ({lang})",
   "desktop.qrUnavailable": "Kode QR tidak dapat dibuat. Masukkan alamat dan kode secara manual.",
   "desktop.serverError": "Server tidak dapat dijangkau",
+  "desktop.settings.title": "Pengaturan",
+  "desktop.settings.back": "Kembali",
   "desktop.diag.title": "Diagnostik",
   "desktop.diag.errors": "Kirim laporan error",
   "desktop.diag.errorsHelp": "Crash dan error, tanpa data pribadi. Membantu kami memperbaiki masalah lebih cepat.",

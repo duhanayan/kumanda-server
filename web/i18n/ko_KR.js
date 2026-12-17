@@ -39,6 +39,8 @@ I18N.register("ko_KR", {
   "desktop.languageAuto": "자동 ({lang})",
   "desktop.qrUnavailable": "QR 코드를 만들 수 없습니다. 주소와 코드를 직접 입력하세요.",
   "desktop.serverError": "서버에 연결할 수 없음",
+  "desktop.settings.title": "설정",
+  "desktop.settings.back": "뒤로",
   "desktop.diag.title": "진단",
   "desktop.diag.errors": "오류 보고서 보내기",
   "desktop.diag.errorsHelp": "개인 데이터를 제거한 충돌 및 오류 정보입니다. 문제를 더 빨리 고치는 데 도움이 됩니다.",

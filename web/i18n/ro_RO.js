@@ -39,6 +39,8 @@ I18N.register("ro_RO", {
   "desktop.languageAuto": "Automat ({lang})",
   "desktop.qrUnavailable": "Codul QR nu a putut fi creat. Introdu manual adresa și codul.",
   "desktop.serverError": "Serverul nu poate fi accesat",
+  "desktop.settings.title": "Setări",
+  "desktop.settings.back": "Înapoi",
   "desktop.diag.title": "Diagnosticare",
   "desktop.diag.errors": "Trimite rapoarte de erori",
   "desktop.diag.errorsHelp": "Blocări și erori, fără date personale. Ne ajută să rezolvăm problemele mai repede.",

@@ -39,6 +39,8 @@ I18N.register("en_US", {
   "desktop.languageAuto": "Automatic ({lang})",
   "desktop.qrUnavailable": "Couldn't create the QR code. Enter the address and code manually.",
   "desktop.serverError": "Can't reach the server",
+  "desktop.settings.title": "Settings",
+  "desktop.settings.back": "Back",
   "desktop.diag.title": "Diagnostics",
   "desktop.diag.errors": "Send error reports",
   "desktop.diag.errorsHelp": "Crashes and errors, with personal data removed. Helps us fix problems faster.",

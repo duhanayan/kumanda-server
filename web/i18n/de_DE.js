@@ -39,6 +39,8 @@ I18N.register("de_DE", {
   "desktop.languageAuto": "Automatisch ({lang})",
   "desktop.qrUnavailable": "QR-Code konnte nicht erstellt werden. Gib Adresse und Code manuell ein.",
   "desktop.serverError": "Server nicht erreichbar",
+  "desktop.settings.title": "Einstellungen",
+  "desktop.settings.back": "Zurück",
   "desktop.diag.title": "Diagnose",
   "desktop.diag.errors": "Fehlerberichte senden",
   "desktop.diag.errorsHelp": "Abstürze und Fehler, ohne persönliche Daten. Hilft uns, Probleme schneller zu beheben.",

@@ -2,7 +2,7 @@
 // a group row per fingerprint, per-day counters per version/platform/OS/device, a handful of samples per group.
 
 import { fingerprint } from "./fingerprint.ts";
-import type { Envelope, ErrorsBody, PerfBody } from "./schema.ts";
+import type { Envelope, ErrorsBody, PerfBody, SystemInfo } from "./schema.ts";
 import { scrub, scrubContext } from "./scrub.ts";
 
 // Minimal D1 surface (Cloudflare D1 and the test shim both implement it).
@@ -55,6 +55,42 @@ export async function countPost(db: D1Database, env: Envelope, install: string, 
     .bind(day(now), install, env.app, env.version, env.platform, osMajor(env.os), env.device)
     .first<{ posts: number }>();
   return row?.posts ?? 1;
+}
+
+const SYSTEM_COLS: (keyof SystemInfo)[] = [
+  "os_build",
+  "edition",
+  "arch",
+  "cpu",
+  "cores",
+  "ram_gb",
+  "gpu",
+  "gpu_driver",
+  "board",
+  "webview",
+  "league",
+  "locale",
+  "refresh_hz",
+  "text_scale",
+  "low_power",
+  "screen",
+];
+
+/** Remembers the install's latest setup (only when the report carries one). Missing keys become NULL. */
+export function systemStatement(db: D1Database, env: Envelope, install: string, now: number) {
+  const sys = env.system;
+  if (!sys) return null;
+  const vals = SYSTEM_COLS.map((k) => {
+    const v = sys[k];
+    return v === undefined ? null : typeof v === "boolean" ? (v ? 1 : 0) : v;
+  });
+  return db.prepare(
+    `INSERT INTO install_systems (install, app, last_day, version, platform, os, device, ${SYSTEM_COLS.join(", ")})
+     VALUES (${Array(7 + SYSTEM_COLS.length).fill("?").join(", ")})
+     ON CONFLICT (install, app) DO UPDATE SET last_day = excluded.last_day, version = excluded.version,
+       platform = excluded.platform, os = excluded.os, device = excluded.device,
+       ${SYSTEM_COLS.map((c) => `${c} = excluded.${c}`).join(", ")}`,
+  ).bind(install, env.app, day(now), env.version, env.platform, env.os, env.device, ...vals);
 }
 
 export interface NewGroup {
@@ -113,8 +149,8 @@ export async function storeErrors(db: D1Database, body: ErrorsBody, install: str
       db.prepare(`INSERT OR IGNORE INTO error_installs (day, fp, install) VALUES (?, ?, ?)`).bind(d, fp, install),
       // Keep a few samples per group, plus the first one of every new version.
       db.prepare(
-        `INSERT INTO error_samples (fp, received, version, platform, os, device, message, stack, context, log)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO error_samples (fp, received, version, platform, os, device, message, stack, context, log, system, trail)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT count(*) FROM error_samples WHERE fp = ?) < ?
             OR NOT EXISTS (SELECT 1 FROM error_samples WHERE fp = ? AND version = ?)`,
       ).bind(
@@ -128,6 +164,8 @@ export async function storeErrors(db: D1Database, body: ErrorsBody, install: str
         clean.stack,
         JSON.stringify(scrubContext(r.context)),
         JSON.stringify(r.log.map(scrub)),
+        JSON.stringify(body.system ?? {}),
+        JSON.stringify(r.trail.map((x) => ({ ...x, m: scrub(x.m) }))),
         fp,
         SAMPLES_PER_GROUP,
         fp,
@@ -151,6 +189,8 @@ export async function storeErrors(db: D1Database, body: ErrorsBody, install: str
         .bind(fatal, d, install, body.app),
     );
   }
+  const sys = systemStatement(db, body, install, now);
+  if (sys) stmts.push(sys);
   const res = await db.batch(stmts);
   return meta.map((m, i) => {
     const row = (res[i * 4]?.results?.[0] ?? {}) as { total?: number; issue_url?: string | null; fresh?: number };
@@ -214,6 +254,18 @@ export async function storePerf(db: D1Database, body: PerfBody, install: string,
       ).bind(...dims, r.kind, r.name, r.max_ms, r.count, r.errors, ...r.lat),
     );
   }
+  for (const c of body.counters) {
+    stmts.push(
+      db.prepare(
+        `INSERT INTO perf_counters (day, app, version, platform, os_major, name, reports, n, sum, max)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET reports = reports + 1, n = n + excluded.n, sum = sum + excluded.sum,
+           max = max(max, excluded.max)`,
+      ).bind(...dims, c.name, c.n, c.sum, c.max),
+    );
+  }
+  const sys = systemStatement(db, body, install, now);
+  if (sys) stmts.push(sys);
   const p = body.process;
   const st = body.sessions.start_ms;
   stmts.push(
@@ -261,6 +313,8 @@ export async function prune(db: D1Database, now: number) {
     db.prepare(`DELETE FROM error_samples WHERE received < ?`).bind(now - RETENTION_DAYS.samples * 86400),
     db.prepare(`DELETE FROM error_installs WHERE day < ?`).bind(before(RETENTION_DAYS.installs)),
     db.prepare(`DELETE FROM installs_daily WHERE day < ?`).bind(before(RETENTION_DAYS.installs)),
+    db.prepare(`DELETE FROM install_systems WHERE last_day < ?`).bind(before(RETENTION_DAYS.installs)),
+    db.prepare(`DELETE FROM perf_counters WHERE day < ?`).bind(before(RETENTION_DAYS.aggregates)),
     db.prepare(`DELETE FROM error_daily WHERE day < ?`).bind(before(RETENTION_DAYS.aggregates)),
     db.prepare(`DELETE FROM perf_screens WHERE day < ?`).bind(before(RETENTION_DAYS.aggregates)),
     db.prepare(`DELETE FROM perf_requests WHERE day < ?`).bind(before(RETENTION_DAYS.aggregates)),

@@ -39,6 +39,8 @@ I18N.register("ja_JP", {
   "desktop.languageAuto": "自動({lang})",
   "desktop.qrUnavailable": "QRコードを作成できませんでした。アドレスとコードを手動で入力してください。",
   "desktop.serverError": "サーバーに接続できません",
+  "desktop.settings.title": "設定",
+  "desktop.settings.back": "戻る",
   "desktop.diag.title": "診断",
   "desktop.diag.errors": "エラーレポートを送信",
   "desktop.diag.errorsHelp": "クラッシュとエラーを個人データを除いて送信します。問題の修正に役立ちます。",

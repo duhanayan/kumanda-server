@@ -469,3 +469,109 @@ Deno.test("github: off by default; when on, one issue per group at the threshold
     "https://github.com/o/r/issues/1",
   );
 });
+
+// ---------------------------------------------------------------- setup, trail, counters
+
+const winSystem = {
+  os_build: "19045.5247",
+  edition: "Professional",
+  arch: "amd64",
+  cpu: "AMD Ryzen 7 5800X 8-Core Processor",
+  cores: 16,
+  ram_gb: 32,
+  gpu: "NVIDIA GeForce RTX 3070",
+  gpu_driver: "32.0.15.6094",
+  board: "ASUSTeK COMPUTER INC. ROG STRIX B550-F GAMING",
+  webview: "WebView2 131.0.2903.112",
+  league: "15.24.6987501",
+  locale: "tr",
+};
+const desktopEnv = (o: Record<string, unknown> = {}) =>
+  envelope({ app: "desktop", platform: "windows", os: "10.0.19045", device: "AMD64", build: undefined, ...o });
+
+Deno.test("schema: system and trail are optional, strict, and names/regions are refused", () => {
+  const ok = parseErrors(
+    desktopEnv({
+      system: winSystem,
+      reports: [errorReport({
+        kind: "action",
+        trail: [{ t: 12, c: "screen", m: "champ_select" }, {
+          t: 3,
+          c: "result",
+          m: "pick_champion 409 NOT_YOUR_TURN 120ms",
+        }],
+      })],
+    }),
+    NOW,
+  );
+  assertEquals(ok.system?.gpu, "NVIDIA GeForce RTX 3070");
+  assertEquals(ok.reports[0].trail.length, 2);
+  assertEquals(parseErrors(envelope({ reports: [errorReport()] }), NOW).reports[0].trail, []);
+  const bad: Record<string, unknown>[] = [
+    { system: { hostname: "DESKTOP-8HMJ50E" } }, // unknown key
+    { system: { locale: "tr-TR" } }, // language only
+    { system: { cpu: "x".repeat(65) } },
+    { system: { ram_gb: -1 } },
+    { system: { low_power: "yes" } },
+    { reports: [errorReport({ trail: [{ t: 1, c: "chat", m: "hello" }] })] },
+    { reports: [errorReport({ trail: [{ t: 1, c: "tap", m: "line\nbreak" }] })] },
+    { reports: [errorReport({ trail: Array(41).fill({ t: 1, c: "tap", m: "x" }) })] },
+  ];
+  for (const b of bad) {
+    let threw = false;
+    try {
+      parseErrors(desktopEnv({ reports: [errorReport()], ...b }), NOW);
+    } catch (e) {
+      threw = e instanceof SchemaError;
+    }
+    assert(threw, JSON.stringify(b));
+  }
+});
+
+Deno.test("setup: stored per install, kept on samples, error detail lists affected setups", async () => {
+  const { db, env, ctx } = setup();
+  const body = desktopEnv({
+    system: winSystem,
+    reports: [errorReport({ trail: [{ t: 2, c: "tap", m: "lobby.invite" }] })],
+  });
+  assertEquals((await handle(post("/v1/errors", body), env, ctx, "1.1.1.1", NOW)).status, 202);
+  // Same install, newer setup: the row is replaced, not duplicated.
+  const newer = desktopEnv({ system: { ...winSystem, gpu_driver: "32.0.15.7000" }, reports: [errorReport()] });
+  await handle(post("/v1/errors", newer), env, ctx, "1.1.1.1", NOW);
+  const rows = db.raw.prepare("SELECT install, gpu, gpu_driver, locale FROM install_systems").all();
+  assertEquals(rows.length, 1);
+  assertEquals(rows[0].gpu_driver, "32.0.15.7000");
+  assertNotEquals(rows[0].install, "AbCdEfGhIjKlMnOpQrStUv"); // salted hash, not the device's id
+  const fp = String(db.raw.prepare("SELECT fp FROM error_groups").get()?.fp);
+  const d = await (await handle(get(`/admin/api/error?fp=${fp}`), env, ctx, "1.1.1.1", NOW)).json();
+  assertEquals(d.setups[0].gpu, "NVIDIA GeForce RTX 3070");
+  assertEquals(d.setups[0].installs, 1);
+  assertEquals(d.samples.at(-1).trail[0].m, "lobby.invite");
+  assertEquals(d.samples.at(-1).system.board, winSystem.board);
+  const s = await (await handle(get("/admin/api/setups?by=gpu"), env, ctx, "1.1.1.1", NOW)).json();
+  assertEquals(s[0].installs, 1);
+});
+
+Deno.test("counters: summed per day, duplicates refused, listed with averages", async () => {
+  const { db, env, ctx } = setup();
+  const counters = [{ name: "conn.lost", n: 3 }, { name: "conn.restored", n: 3, sum: 9000, max: 6000 }];
+  for (let i = 0; i < 2; i++) {
+    const r = await handle(post("/v1/perf", perfBody({ counters })), env, ctx, "1.1.1.1", NOW);
+    assertEquals(r.status, 202);
+  }
+  const dup = await handle(
+    post("/v1/perf", perfBody({ counters: [{ name: "a", n: 1 }, { name: "a", n: 1 }] })),
+    env,
+    ctx,
+    "1.1.1.1",
+    NOW,
+  );
+  assertEquals(dup.status, 400);
+  const row = db.raw.prepare("SELECT reports, n, sum, max FROM perf_counters WHERE name = 'conn.restored'").get();
+  assertEquals([row?.reports, row?.n, row?.sum, row?.max], [2, 6, 18000, 6000]);
+  const list = await (await handle(get("/admin/api/counters"), env, ctx, "1.1.1.1", NOW)).json();
+  const restored = list.find((x: { name: string }) => x.name === "conn.restored");
+  assertEquals([restored.n, restored.per_report, restored.avg_ms, restored.max_ms], [6, 3, 3000, 6000]);
+  await scheduled(env, NOW + 400 * 86400);
+  assertEquals(db.raw.prepare("SELECT count(*) AS n FROM perf_counters").get()?.n, 0);
+});

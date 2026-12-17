@@ -39,6 +39,8 @@ I18N.register("es_MX", {
   "desktop.languageAuto": "Automático ({lang})",
   "desktop.qrUnavailable": "No se pudo crear el código QR. Ingresa la dirección y el código manualmente.",
   "desktop.serverError": "No se puede conectar con el servidor",
+  "desktop.settings.title": "Configuración",
+  "desktop.settings.back": "Regresar",
   "desktop.diag.title": "Diagnóstico",
   "desktop.diag.errors": "Enviar reportes de errores",
   "desktop.diag.errorsHelp": "Cierres y errores, sin datos personales. Nos ayudan a corregir problemas más rápido.",

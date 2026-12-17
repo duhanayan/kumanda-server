@@ -40,6 +40,8 @@ I18N.register("tr_TR", {
   "desktop.languageAuto": "Otomatik ({lang})",
   "desktop.qrUnavailable": "QR kodu oluşturulamadı. Adres ve kodu elle girin.",
   "desktop.serverError": "Sunucuya ulaşılamıyor",
+  "desktop.settings.title": "Ayarlar",
+  "desktop.settings.back": "Geri",
   "desktop.diag.title": "Tanılama",
   "desktop.diag.errors": "Hata raporları gönder",
   "desktop.diag.errorsHelp": "Çökmeler ve hatalar, kişisel veriler çıkarılarak. Sorunları daha hızlı düzeltmemize yardım eder.",
