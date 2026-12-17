@@ -396,7 +396,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `quit_champselect` | - | Cancels champion select in a custom game; everyone returns to the lobby (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `409 QUIT_NOT_ALLOWED` if `canQuit` is false |
 | `create_custom` | `preset`: `sr`/`aram`/`practice`, optional `pickType` (one of the mode's `pickTypes`, default `blind`) | Custom game / practice tool. Bad pick type → `400 UNKNOWN_PICK_TYPE` |
 | `change_pick_type` | `pickType` | Custom lobby leader: the client can't change the pick type of a created lobby, so the lobby is closed and reopened with the same mode and the bots added back (other players leave). Response adds `botsMissing` (bots that couldn't be re-added). Errors: `NOT_CUSTOM_LOBBY`, `NOT_LEADER`, `UNKNOWN_PICK_TYPE` |
-| `start_custom` | - | Start the custom game |
+| `start_custom` | - | Start the custom game If the client accepts the request but the lobby does not leave the `Lobby` phase within 3 s (for example tournament draft with an empty enemy team), the answer is `409 CUSTOM_START_FAILED` |
 | `leave_lobby` | - | |
 | `positions` | `first`, `second` | Role preference |
 | `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED`. Optional `runes`: `"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`; optional `spells`: `[spell1, spell2]` (two different ids). These are applied after the role/champion change; changing only spells keeps the runes. → `400 INVALID_RUNES`, `INVALID_SPELLS`, `404 RUNE_PAGE_NOT_FOUND` |
@@ -518,6 +518,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `UNKNOWN_CUSTOM_MODE` | Unknown custom mode | |
 | `UNKNOWN_PICK_TYPE` | The custom mode doesn't have this pick type | |
 | `NOT_CUSTOM_LOBBY` | Not in a custom game lobby | |
+| `CUSTOM_START_FAILED` | The client accepted `start_custom` but did not start the game | |
 | `NOT_LEADER` | Only the lobby leader can do this | |
 | `NOT_IN_LOBBY` | You aren't in a lobby (`409`, `member_*`) | |
 | `TEAM_FULL` | The other team is full (`409`, `custom_switch_team`) | `team` |
