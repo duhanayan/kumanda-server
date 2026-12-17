@@ -1,4 +1,4 @@
-# Kumanda Server
+# League Remote (desktop app)
 
 A bridge server that runs on your computer so you can control the League of Legends client from your phone.
 It connects to the local API of the League client on the computer (LCU) and offers the phone a simple
@@ -6,7 +6,7 @@ JSON API. Mobile app: [`kumanda-app`](https://github.com/duhanayan/kumanda-app).
 Website: **[leagueremote.com](https://leagueremote.com)**.
 
 ```
-📱 kumanda-app  ── Wi-Fi ──▶  💻 kumanda-server  ──▶  🎮 League client (LCU)
+📱 League Remote app  ── Wi-Fi ──▶  💻 League Remote on your computer  ──▶  🎮 League client (LCU)
 ```
 
 ## Download and install
@@ -16,16 +16,16 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
 2. **Windows:** extract the zip to a folder and run `Kumanda.exe` inside it.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
    - If the firewall asks, choose **Allow access** for **Private networks** (needed so the phone can connect).
-   - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; Kumanda still works.
+   - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; League Remote still works.
      To use the windowed app, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
-   - If Kumanda doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.
+   - If League Remote doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.
    **Mac:** unzip, move `Kumanda.app` to Applications; on first launch right-click → **Open**.
 3. Open the League of Legends client and sign in. The phone and the computer must be on the **same Wi-Fi**.
 4. Connect from your phone:
-   - **Without installing an app (iPhone and Android):** in the Kumanda window, open the **Connect from the browser**
-     section and scan the QR code with your phone's camera; Kumanda opens in the browser. On iPhone you can use
+   - **Without installing an app (iPhone and Android):** in the League Remote window, open the **Connect from the browser**
+     section and scan the QR code with your phone's camera; League Remote opens in the browser. On iPhone you can use
      Share → **Add to Home Screen** to use it like an app.
-   - **With the Kumanda app:** tap **Scan QR code** in the app and scan the large QR code in the window.
+   - **With the League Remote app:** tap **Scan QR code** in the app and scan the large QR code in the window.
 
 ## Desktop app
 
@@ -36,13 +36,13 @@ Prebuilt binaries: GitHub Releases (built by
 
 ### Tray and launch at startup
 
-- Closing the window (and minimizing it on Windows) doesn't quit Kumanda: the server keeps running and
+- Closing the window (and minimizing it on Windows) doesn't quit League Remote: the server keeps running and
   its icon stays in the tray on Windows and in the menu bar on macOS (a notification says so the first time).
   Clicking the icon brings the window back; on macOS, clicking the Dock icon does too.
-- The icon's menu (right-click on Windows, right-click / ⌃-click on macOS): **Open Kumanda** and
+- The icon's menu (right-click on Windows, right-click / ⌃-click on macOS): **Open League Remote** and
   **Quit**. To close it completely, use **Quit** (⌘Q also works on macOS).
-- Kumanda doesn't open twice; trying to open it again brings the running window to the front.
-- Automatic startup is enabled by default. Kumanda starts without a window
+- League Remote doesn't open twice; trying to open it again brings the running window to the front.
+- Automatic startup is enabled by default. League Remote starts without a window
   (`--background`) when you log in. On Windows it uses a "Kumanda" value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS `~/Library/LaunchAgents/com.kumanda.server.plist`.
   The choice is saved in `desktop.json` in the data folder. This option is disabled when running from source.
@@ -53,19 +53,19 @@ Prebuilt binaries: GitHub Releases (built by
   30 seconds after it starts and then every 2 hours. A newer version is downloaded in the background and
   verified against the SHA-256 digest GitHub publishes for the release asset; anything without a digest
   or with a mismatch is discarded.
-- It installs on its own and Kumanda restarts (same flags; hidden again if it was in the tray), **except**
+- It installs on its own and League Remote restarts (same flags; hidden again if it was in the tray), **except**
   while a phone is connected and the League client is in the lobby, queue, ready check or champ select -
   then it waits. In game, at the end screen or with the client closed is fine.
 - The version is shown at the bottom of the window, with a short note when an update is downloaded or installing.
-- If the install folder isn't writable (e.g. `Program Files`), Kumanda only shows that a new version exists.
+- If the install folder isn't writable (e.g. `Program Files`), League Remote only shows that a new version exists.
 - Trust model: HTTPS from GitHub plus the asset digest from the GitHub API. There is no separate signature,
   so a compromised release on GitHub would still be trusted.
 - Not when running from source. `KUMANDA_NO_UPDATE=1` turns it off.
 
 ### Pairing with a phone
 
-1. Open Kumanda on the computer (the phone and computer must be on the same Wi-Fi).
-2. Scan the QR code with the Kumanda app on the phone (or with the phone's camera:
+1. Open League Remote on the computer (the phone and computer must be on the same Wi-Fi).
+2. Scan the QR code with the League Remote app on the phone (or with the phone's camera:
    the `https://kumanda.site/pair#...` link opens the app, or the store page if the app isn't installed).
 3. Done. If the address changes (Wi-Fi ↔ cable), the app tries the other addresses from the QR code on its own.
 
@@ -74,23 +74,24 @@ If the QR code can't be scanned, the phone app also finds the computer on the lo
 "Pair" next to it and click "Allow" on the computer.
 Contract: [`docs/API.md` → Pairing via QR code](docs/API.md#pairing-via-qr-code).
 
-### iPhone notifications
+### Phone notifications
 
-To notify you when a match is found and when it's your turn to ban or pick, even while the phone is locked,
-the server uses Apple Push (APNs); this requires an **APNs key** from a paid Apple Developer account
-(App Store Connect → Users and Access → Integrations → Keys → "+" → Apple Push Notifications service; the
-`AuthKey_<KEYID>.p8` file can be downloaded only once). This section is for developers and is hidden in the
-window by default: launch the app with the `KUMANDA_DEV=1` environment variable (it shows up on its own once a
-key is saved). Open the **Notifications** section in the window, choose the .p8 file, enter the Key ID and
-Team ID and press **Save**; on iPhone the app registers itself once it gets notification permission, then
-try it with **Send test notification**. On the windowless server:
+League Remote tells the phone when a match is found and when it's your turn to ban or pick, even while
+the phone is locked. Nothing needs to be set up: the desktop app hands each notification to a small
+relay (`push.leagueremote.com`) that passes it on to Apple and stores nothing. `KUMANDA_PUSH_RELAY=off`
+turns the relay off.
+
+Developers building their own copy of the phone app need their own **APNs key** from a paid Apple
+Developer account, because Apple ties the key to the app. Launch the desktop app with `KUMANDA_DEV=1`,
+open **Notifications** in the window, choose the `.p8` file, enter the Key ID and Team ID and press
+**Save**; notifications then go straight from the computer to Apple. On the windowless server:
 
 ```bash
 python3 server.py --apns-key ~/Downloads/AuthKey_ABC123DEFG.p8 --apns-key-id ABC123DEFG --apns-team-id DEF123GHIJ
 ```
 
-The key is copied to the data folder (0600); its contents are never logged or shown in the window. Android
-doesn't need a key (the app watches on its own). Details: [`docs/API.md` → Notifications](docs/API.md#notifications-iphone-apns).
+The key is copied to the data folder (0600); its contents are never logged or shown in the window.
+Details: [`docs/API.md` → Notifications](docs/API.md#notifications-iphone-apns).
 
 ## Running from source
 
@@ -115,7 +116,7 @@ python kumanda_desktop.py    # or: python kumanda_desktop.py --port 8799
 
 ### Where is the data stored?
 
-`.kumanda_key` (access key), `autopilot.json`, notification files (`apns.json`, `apns_key.p8`,
+`.kumanda_key` (access key), `autopilot.json`, `desktop.json`, notification files (`apns.json`, `apns_key.p8`,
 `push_devices.json`) and `debug/`:
 
 - When running from source, in the repository folder as before. If the repository has a key, it is also
@@ -168,7 +169,7 @@ API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
 - `debug/champselect.jsonl` stores raw champion select data locally
   (it contains player names; don't share it; it isn't committed to the repository).
 
-## What Kumanda does and doesn't do
+## What League Remote does and doesn't do
 
 **Does:** controls the League client on your own computer from your phone - lobby and queue, accepting/declining
 matches, champion select (pick, ban, runes, spells, ARAM bench), friends and chat, invitations; in pre-game
@@ -177,20 +178,19 @@ match; it reads game status from Riot's official Live Client Data API, only as f
 The optional autopilot works only in **client menus** (accept, preset pick/ban/runes).
 
 **Doesn't:** show hidden information (hidden names stay hidden), dodge, automate anything inside the game, or
-offer enemy spell/jungle timers. It doesn't collect any data or send it outside your network: no accounts,
-analytics, ads or cloud; everything stays on the local network between your phone and computer
-(iPhone notifications go through Apple only, with your own APNs key). It's free and ad-free.
+offer enemy spell/jungle timers. There are no accounts and no ads, and your game stays on the local
+network between your phone and computer. It's free.
 
 Privacy policy: [leagueremote.com/privacy.html](https://leagueremote.com/privacy.html) (source: [`docs/PRIVACY.md`](docs/PRIVACY.md)).
 
 ## License
 
 The source code in this repository is released under the [MIT License](LICENSE).
-The license covers the code only: the Kumanda name and logo aren't licensed for reuse, so forks
+The license covers the code only: the League Remote name and logo aren't licensed for reuse, so forks
 should use their own name and icon.
 
 ## Legal
 
-Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+League Remote isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
 officially involved in producing or managing Riot Games properties. Riot Games, and all associated
 properties are trademarks or registered trademarks of Riot Games, Inc.
