@@ -39,6 +39,8 @@ I18N.register("vi_VN", {
   "desktop.languageAuto": "Tự động ({lang})",
   "desktop.qrUnavailable": "Không thể tạo mã QR. Hãy nhập địa chỉ và mã thủ công.",
   "desktop.serverError": "Không thể kết nối máy chủ",
+  "desktop.settings.title": "Cài đặt",
+  "desktop.settings.back": "Quay lại",
   "desktop.diag.title": "Chẩn đoán",
   "desktop.diag.errors": "Gửi báo cáo lỗi",
   "desktop.diag.errorsHelp": "Sự cố và lỗi, đã loại bỏ dữ liệu cá nhân. Giúp chúng tôi sửa lỗi nhanh hơn.",

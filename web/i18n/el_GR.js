@@ -39,6 +39,8 @@ I18N.register("el_GR", {
   "desktop.languageAuto": "Αυτόματα ({lang})",
   "desktop.qrUnavailable": "Δεν ήταν δυνατή η δημιουργία του κωδικού QR. Πληκτρολόγησε τη διεύθυνση και τον κωδικό.",
   "desktop.serverError": "Ο διακομιστής δεν είναι προσβάσιμος",
+  "desktop.settings.title": "Ρυθμίσεις",
+  "desktop.settings.back": "Πίσω",
   "desktop.diag.title": "Διαγνωστικά",
   "desktop.diag.errors": "Αποστολή αναφορών σφαλμάτων",
   "desktop.diag.errorsHelp": "Κρασαρίσματα και σφάλματα, χωρίς προσωπικά δεδομένα. Μας βοηθούν να διορθώνουμε προβλήματα πιο γρήγορα.",

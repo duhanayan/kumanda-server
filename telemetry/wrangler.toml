@@ -25,7 +25,7 @@ simple = { limit = 30, period = 60 }
 
 [vars]
 INGEST = "on"            # "off" = kill switch: every client gets 503 + Retry-After: 1 day
-DAILY_POSTS = "60"       # accepted requests per install per day (errors + perf)
+DAILY_POSTS = "200"      # accepted requests per install per day (errors + hourly perf)
 GITHUB_ISSUES = "off"    # "on" + GITHUB_TOKEN secret = one issue per error group (README → GitHub issues)
 GITHUB_REPO = "duhanayan/kumanda-server"
 GITHUB_MIN_COUNT = "3"

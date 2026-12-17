@@ -19,13 +19,24 @@
         <p class="eyebrow" data-i18n="desktop.subtitle">Telefonla eşleştir</p>
       </div>
     </div>
-    <label class="lang">
-      <span class="sr" data-i18n="profile.language">Dil</span>
-      <select id="lang-select" data-i18n-attr="aria-label:profile.language"></select>
-    </label>
+    <div class="head-tools">
+      <label class="lang">
+        <span class="sr" data-i18n="profile.language">Dil</span>
+        <select id="lang-select" data-i18n-attr="aria-label:profile.language"></select>
+      </label>
+      <!-- Ayarlar sayfası (tanılama seçenekleri) -->
+      <button type="button" id="btn-settings" class="icon-btn" aria-pressed="false"
+              data-i18n-attr="aria-label:desktop.settings.title;title:desktop.settings.title">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.96 4.6H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.04a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.96Z"/>
+        </svg>
+      </button>
+    </div>
   </header>
 
-  <main class="desk-main">
+  <main id="home-page" class="desk-main">
     <!-- Güncelleme indirilirken / kurulurken: ne olduğu ve ilerleme (telefon istediyse pencere öne gelir). -->
     <section id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
       <p id="update-text" class="update-text" dir="auto"></p>
@@ -94,25 +105,33 @@
           <p id="push-msg" class="small push-msg" aria-live="polite"></p>
         </div>
       </details>
-      <!-- Tanılama: hata raporları (varsayılan açık) ve performans özetleri (varsayılan açık); kumanda_telemetry.py -->
-      <details id="diag" class="manual diag" hidden>
-        <summary data-i18n="desktop.diag.title">Tanılama</summary>
-        <div class="diag-body">
-          <label class="diag-row">
-            <input type="checkbox" id="diag-errors">
-            <span><strong data-i18n="desktop.diag.errors">Hata raporları gönder</strong>
-              <span class="muted small" data-i18n="desktop.diag.errorsHelp"></span></span>
-          </label>
-          <label class="diag-row">
-            <input type="checkbox" id="diag-perf">
-            <span><strong data-i18n="desktop.diag.perf">Performans istatistikleri gönder</strong>
-              <span class="muted small" data-i18n="desktop.diag.perfHelp"></span></span>
-          </label>
-          <p class="muted small" data-i18n="desktop.diag.privacy"></p>
-        </div>
-      </details>
       <p id="desk-error" class="error"></p>
       <p id="app-version" class="app-version" dir="auto"></p>
+    </section>
+  </main>
+
+  <!-- Ayarlar: başlıktaki dişli simgesiyle açılır. Tanılama: hata raporları ve performans özetleri
+       (ikisi de varsayılan açık); kumanda_telemetry.py -->
+  <main id="settings-page" class="desk-main settings-page" hidden>
+    <div class="settings-head">
+      <button type="button" id="btn-settings-back" class="outline-btn small-btn" data-i18n="desktop.settings.back">Geri</button>
+      <h2 data-i18n="desktop.settings.title">Ayarlar</h2>
+    </div>
+    <section id="diag" class="manual diag">
+      <h3 data-i18n="desktop.diag.title">Tanılama</h3>
+      <div class="diag-body">
+        <label class="diag-row">
+          <input type="checkbox" id="diag-errors">
+          <span><strong data-i18n="desktop.diag.errors">Hata raporları gönder</strong>
+            <span class="muted small" data-i18n="desktop.diag.errorsHelp"></span></span>
+        </label>
+        <label class="diag-row">
+          <input type="checkbox" id="diag-perf">
+          <span><strong data-i18n="desktop.diag.perf">Performans istatistikleri gönder</strong>
+            <span class="muted small" data-i18n="desktop.diag.perfHelp"></span></span>
+        </label>
+        <p class="muted small" data-i18n="desktop.diag.privacy"></p>
+      </div>
     </section>
   </main>
 

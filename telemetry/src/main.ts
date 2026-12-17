@@ -8,7 +8,17 @@
 import { adminConfigured, type AuthEnv, isOwner } from "./auth.ts";
 import { dashboardHtml } from "./dashboard.ts";
 import { githubEnabled, type GithubEnv, needsIssue, openIssue } from "./github.ts";
-import { errorDetail, overview, parseFilter, perfProcess, perfRequests, perfScreens, topErrors } from "./queries.ts";
+import {
+  errorDetail,
+  overview,
+  parseFilter,
+  perfCounters,
+  perfProcess,
+  perfRequests,
+  perfScreens,
+  setups,
+  topErrors,
+} from "./queries.ts";
 import { MAX_BODY, parseErrors, parsePerf, SchemaError } from "./schema.ts";
 import { countPost, type D1Database, hashInstall, prune, storeErrors, storePerf } from "./store.ts";
 
@@ -175,6 +185,10 @@ async function admin(req: Request, env: Env, url: URL, nowS: number, fetcher: ty
       return json(200, await perfRequests(db, f, nowS, url.searchParams.get("by") === "os"));
     case "/admin/api/process":
       return json(200, await perfProcess(db, f, nowS));
+    case "/admin/api/counters":
+      return json(200, await perfCounters(db, f, nowS, url.searchParams.get("by") === "version"));
+    case "/admin/api/setups":
+      return json(200, await setups(db, f, nowS, url.searchParams.get("by") ?? "os"));
   }
   return json(404, { ok: false, code: "NOT_FOUND" });
 }

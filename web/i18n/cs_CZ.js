@@ -39,6 +39,8 @@ I18N.register("cs_CZ", {
   "desktop.languageAuto": "Automaticky ({lang})",
   "desktop.qrUnavailable": "QR kód se nepodařilo vytvořit. Zadej adresu a kód ručně.",
   "desktop.serverError": "Server není dostupný",
+  "desktop.settings.title": "Nastavení",
+  "desktop.settings.back": "Zpět",
   "desktop.diag.title": "Diagnostika",
   "desktop.diag.errors": "Odesílat hlášení o chybách",
   "desktop.diag.errorsHelp": "Pády a chyby bez osobních údajů. Pomáhají nám rychleji opravovat problémy.",

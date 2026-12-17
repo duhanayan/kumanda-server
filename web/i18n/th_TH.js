@@ -39,6 +39,8 @@ I18N.register("th_TH", {
   "desktop.languageAuto": "อัตโนมัติ ({lang})",
   "desktop.qrUnavailable": "สร้าง QR โค้ดไม่ได้ กรุณาป้อนที่อยู่และรหัสด้วยตนเอง",
   "desktop.serverError": "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้",
+  "desktop.settings.title": "การตั้งค่า",
+  "desktop.settings.back": "ย้อนกลับ",
   "desktop.diag.title": "การวินิจฉัย",
   "desktop.diag.errors": "ส่งรายงานข้อผิดพลาด",
   "desktop.diag.errorsHelp": "การแครชและข้อผิดพลาด โดยตัดข้อมูลส่วนตัวออก ช่วยให้เราแก้ปัญหาได้เร็วขึ้น",

@@ -39,6 +39,8 @@ I18N.register("fr_FR", {
   "desktop.languageAuto": "Automatique ({lang})",
   "desktop.qrUnavailable": "Impossible de créer le QR code. Saisissez l'adresse et le code manuellement.",
   "desktop.serverError": "Serveur injoignable",
+  "desktop.settings.title": "Paramètres",
+  "desktop.settings.back": "Retour",
   "desktop.diag.title": "Diagnostic",
   "desktop.diag.errors": "Envoyer les rapports d'erreur",
   "desktop.diag.errorsHelp": "Plantages et erreurs, sans données personnelles. Ils nous aident à corriger les problèmes plus vite.",

@@ -22,7 +22,9 @@ export const ERROR_KINDS = [
   "updater", // desktop updater failure
   "relay", // push relay unreachable / rejected
   "webview", // desktop window could not open
+  "action", // something the user tried did not work (non-2xx, timeout, screen data failed to load); not a crash
 ] as const;
+export const TRAIL_KINDS = ["screen", "tap", "action", "phase", "conn", "result", "app"] as const;
 export const REQUEST_KINDS = ["phone", "api", "lcu", "remote"] as const;
 
 export type App = typeof APPS[number];
@@ -37,6 +39,36 @@ export interface Envelope {
   os: string;
   device: string;
   runtime?: string;
+  system?: SystemInfo;
+}
+
+/** Hardware and software of the device, for "which setups are slow or crash". Nothing that names a person or a
+ * device: no device or computer names, no serial numbers, no vendor ids, language only (no region). */
+export interface SystemInfo {
+  os_build?: string;
+  edition?: string;
+  arch?: string;
+  cpu?: string;
+  cores?: number;
+  ram_gb?: number;
+  gpu?: string;
+  gpu_driver?: string;
+  board?: string;
+  webview?: string;
+  league?: string;
+  locale?: string;
+  refresh_hz?: number;
+  text_scale?: number;
+  low_power?: boolean;
+  screen?: string;
+}
+
+/** A named quality event in a performance period: how often (`n`) and, for timings, total and longest ms. */
+export interface Counter {
+  name: string;
+  n: number;
+  sum: number;
+  max: number;
 }
 
 export interface ErrorReport {
@@ -49,6 +81,14 @@ export interface ErrorReport {
   context: Record<string, string | number | boolean>;
   log: string[];
   count: number;
+  trail: TrailItem[];
+}
+
+/** What happened right before a report: names and codes only (screens, buttons, actions, phases, results). */
+export interface TrailItem {
+  t: number; // seconds before the report
+  c: typeof TRAIL_KINDS[number];
+  m: string;
 }
 
 export interface ErrorsBody extends Envelope {
@@ -83,6 +123,7 @@ export interface PerfBody extends Envelope {
   screens: ScreenStats[];
   requests: RequestStats[];
   process: { samples: number; cpu_avg: number; cpu_max: number; rss_avg_mb: number; rss_max_mb: number } | null;
+  counters: Counter[];
 }
 
 export class SchemaError extends Error {}
@@ -99,7 +140,34 @@ const RE = {
   contextKey: /^[a-z][a-z0-9_]{0,31}$/,
   screen: /^[a-z][A-Za-z0-9_/.-]{0,47}$/,
   request: /^[A-Z]{3,7} \/[A-Za-z0-9_/{}.:@-]{0,95}$/,
+  hardware: /^[A-Za-z0-9 ,._()@+\/-]{1,64}$/,
+  label: /^[A-Za-z0-9 ._()+-]{1,40}$/,
+  arch: /^[a-z0-9_]{1,16}$/,
+  dotted: /^[0-9][0-9.]{0,31}$/,
+  locale: /^[a-z]{2,3}$/,
+  screenSize: /^[0-9]{2,5}x[0-9]{2,5}$/,
+  counter: /^[a-z][a-z0-9_.]{0,47}$/,
+  trail: /^[A-Za-z0-9 _.\/:#=<>{}()+-]{1,80}$/,
 };
+
+const SYSTEM_KEYS = [
+  "os_build",
+  "edition",
+  "arch",
+  "cpu",
+  "cores",
+  "ram_gb",
+  "gpu",
+  "gpu_driver",
+  "board",
+  "webview",
+  "league",
+  "locale",
+  "refresh_hz",
+  "text_scale",
+  "low_power",
+  "screen",
+];
 
 function fail(path: string, why: string): never {
   throw new SchemaError(`${path}: ${why}`);
@@ -151,7 +219,36 @@ function hist(v: unknown, path: string): number[] {
   return a.map((x, i) => int(x, `${path}[${i}]`, 0, 10_000_000));
 }
 
-const ENVELOPE = ["v", "install", "app", "version", "build", "platform", "os", "device", "runtime"];
+const ENVELOPE = ["v", "install", "app", "version", "build", "platform", "os", "device", "runtime", "system"];
+
+function system(v: unknown): SystemInfo | undefined {
+  if (v === undefined) return undefined;
+  const o = obj(v, "system", SYSTEM_KEYS);
+  const out: SystemInfo = {};
+  const s = (k: keyof SystemInfo, max: number, re: RegExp) => {
+    if (o[k] !== undefined) (out as Obj)[k] = str(o[k], `system.${k}`, max, re);
+  };
+  s("os_build", 32, RE.label);
+  s("edition", 32, RE.label);
+  s("arch", 16, RE.arch);
+  s("cpu", 64, RE.hardware);
+  s("gpu", 64, RE.hardware);
+  s("gpu_driver", 32, RE.dotted);
+  s("board", 64, RE.hardware);
+  s("webview", 40, RE.label);
+  s("league", 32, RE.dotted);
+  s("locale", 3, RE.locale);
+  s("screen", 11, RE.screenSize);
+  if (o.cores !== undefined) out.cores = int(o.cores, "system.cores", 1, 1024);
+  if (o.ram_gb !== undefined) out.ram_gb = int(o.ram_gb, "system.ram_gb", 0, 65536);
+  if (o.refresh_hz !== undefined) out.refresh_hz = int(o.refresh_hz, "system.refresh_hz", 0, 1000);
+  if (o.text_scale !== undefined) out.text_scale = num(o.text_scale, "system.text_scale", 0.5, 5);
+  if (o.low_power !== undefined) {
+    if (typeof o.low_power !== "boolean") fail("system.low_power", "must be a boolean");
+    out.low_power = o.low_power;
+  }
+  return out;
+}
 
 function envelope(o: Obj): Envelope {
   if (o.v !== SCHEMA_VERSION) fail("v", `unsupported schema version (this server speaks ${SCHEMA_VERSION})`);
@@ -165,6 +262,7 @@ function envelope(o: Obj): Envelope {
     os: str(o.os, "os", 40, RE.os),
     device: str(o.device, "device", 48, RE.device),
     runtime: o.runtime === undefined ? undefined : str(o.runtime, "runtime", 28, RE.runtime),
+    system: system(o.system),
   };
 }
 
@@ -178,7 +276,7 @@ export function parseErrors(raw: unknown, now: number): ErrorsBody {
   const env = envelope(o);
   const reports = arr(o.reports, "reports", 10, 1).map((r, i) => {
     const p = `reports[${i}]`;
-    const x = obj(r, p, ["kind", "fatal", "at", "type", "message", "stack", "context", "log", "count"]);
+    const x = obj(r, p, ["kind", "fatal", "at", "type", "message", "stack", "context", "log", "count", "trail"]);
     if (typeof x.fatal !== "boolean") fail(`${p}.fatal`, "must be a boolean");
     const ctx = x.context === undefined ? {} : record(x.context, `${p}.context`);
     const keys = Object.keys(ctx);
@@ -202,13 +300,22 @@ export function parseErrors(raw: unknown, now: number): ErrorsBody {
       context,
       log: x.log === undefined ? [] : arr(x.log, `${p}.log`, 40).map((l, j) => str(l, `${p}.log[${j}]`, 300)),
       count: x.count === undefined ? 1 : int(x.count, `${p}.count`, 1, 10000),
+      trail: x.trail === undefined ? [] : arr(x.trail, `${p}.trail`, 40).map((it, j) => {
+        const q = `${p}.trail[${j}]`;
+        const y = obj(it, q, ["t", "c", "m"]);
+        return {
+          t: int(y.t, `${q}.t`, 0, 86400),
+          c: oneOf(y.c, `${q}.c`, TRAIL_KINDS),
+          m: str(y.m, `${q}.m`, 80, RE.trail),
+        };
+      }),
     };
   });
   return { ...env, reports };
 }
 
 export function parsePerf(raw: unknown, now: number): PerfBody {
-  const o = obj(raw, "body", [...ENVELOPE, "period", "sessions", "screens", "requests", "process"]);
+  const o = obj(raw, "body", [...ENVELOPE, "period", "sessions", "screens", "requests", "process", "counters"]);
   const env = envelope(o);
   const per = obj(o.period, "period", ["start", "end"]);
   const start = timestamp(per.start, "period.start", now);
@@ -281,6 +388,20 @@ export function parsePerf(raw: unknown, now: number): PerfBody {
       rss_max_mb: num(x.rss_max_mb, "process.rss_max_mb", 0, 65536),
     };
   }
+  const seen = new Set<string>();
+  const counters = arr(o.counters ?? [], "counters", 60).map((r, i) => {
+    const p = `counters[${i}]`;
+    const x = obj(r, p, ["name", "n", "sum", "max"]);
+    const name = str(x.name, `${p}.name`, 48, RE.counter);
+    if (seen.has(name)) fail(`${p}.name`, "duplicate");
+    seen.add(name);
+    return {
+      name,
+      n: int(x.n, `${p}.n`, 0, 10_000_000),
+      sum: int(x.sum ?? 0, `${p}.sum`, 0, 1_000_000_000_000),
+      max: int(x.max ?? 0, `${p}.max`, 0, 1_000_000_000),
+    };
+  });
   return {
     ...env,
     period: { start, end },
@@ -296,5 +417,6 @@ export function parsePerf(raw: unknown, now: number): PerfBody {
     screens,
     requests,
     process,
+    counters,
   };
 }

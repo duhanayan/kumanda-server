@@ -90,7 +90,7 @@ export async function errorDetail(db: D1Database, fp: string, f: Filter, now: nu
   const group = await db.prepare(`SELECT * FROM error_groups WHERE fp = ?`).bind(fp).first();
   if (!group) return null;
   const since = day(now - (f.days - 1) * 86400);
-  const [byDim, trend, samples] = await Promise.all([
+  const [byDim, trend, samples, setups] = await Promise.all([
     all(
       db,
       `SELECT version, platform, os_major, device, sum(count) AS count FROM error_daily WHERE fp = ? AND day >= ?
@@ -103,16 +103,34 @@ export async function errorDetail(db: D1Database, fp: string, f: Filter, now: nu
     ]),
     all(
       db,
-      `SELECT received, version, platform, os, device, message, stack, context, log FROM error_samples WHERE fp = ?
-       ORDER BY received DESC LIMIT 10`,
+      `SELECT received, version, platform, os, device, message, stack, context, log, system, trail FROM error_samples
+       WHERE fp = ? ORDER BY received DESC LIMIT 10`,
       [fp],
+    ),
+    // Which setups this error hits (affected installs by OS build, GPU, CPU, RAM, WebView, League version).
+    all(
+      db,
+      `SELECT s.os, s.os_build, s.cpu, s.gpu, s.gpu_driver, s.ram_gb, s.board, s.webview, s.league,
+              count(DISTINCT e.install) AS installs
+       FROM error_installs e JOIN install_systems s ON s.install = e.install
+       WHERE e.fp = ? AND e.day >= ? AND s.app = ?
+       GROUP BY s.os, s.os_build, s.cpu, s.gpu, s.gpu_driver, s.ram_gb, s.board, s.webview, s.league
+       ORDER BY installs DESC LIMIT 30`,
+      [fp, since, group.app],
     ),
   ]);
   return {
     group,
     byDim,
     trend,
-    samples: samples.map((s) => ({ ...s, context: JSON.parse(String(s.context)), log: JSON.parse(String(s.log)) })),
+    setups,
+    samples: samples.map((s) => ({
+      ...s,
+      context: JSON.parse(String(s.context)),
+      log: JSON.parse(String(s.log)),
+      system: JSON.parse(String(s.system ?? "{}")),
+      trail: JSON.parse(String(s.trail ?? "[]")),
+    })),
   };
 }
 
@@ -232,4 +250,59 @@ export async function perfProcess(db: D1Database, f: Filter, now: number) {
       start_max_ms: sn ? Number(r.start_ms_max) : null,
     };
   });
+}
+
+/** Quality counters (connection drops, reconnect time, League launch time, failed actions ...). */
+export async function perfCounters(db: D1Database, f: Filter, now: number, byVersion = false) {
+  const w = where(f, now);
+  const group = byVersion ? "app, platform, version, name" : "app, platform, name";
+  const rows = await all(
+    db,
+    `SELECT ${group}, sum(reports) AS reports, sum(n) AS n, sum(sum) AS sum, max(max) AS max
+     FROM perf_counters WHERE ${w.sql} GROUP BY ${group} ORDER BY n DESC LIMIT 500`,
+    w.args,
+  );
+  return rows.map((r) => ({
+    ...Object.fromEntries(group.split(", ").map((k) => [k, r[k]])),
+    reports: Number(r.reports),
+    n: Number(r.n),
+    // Per summary (about 6 h of use): how often it happens to one install.
+    per_report: Number(r.reports) ? Math.round((10 * Number(r.n)) / Number(r.reports)) / 10 : null,
+    avg_ms: Number(r.sum) && Number(r.n) ? Math.round(Number(r.sum) / Number(r.n)) : null,
+    max_ms: Number(r.max) || null,
+  }));
+}
+
+const SETUP_GROUPS: Record<string, string> = {
+  os: "platform, os, os_build",
+  cpu: "cpu",
+  gpu: "gpu, gpu_driver",
+  ram: "ram_gb",
+  board: "board",
+  webview: "webview",
+  league: "league",
+  device: "device",
+  locale: "locale",
+  screen: "screen, text_scale",
+};
+
+/** Active installs by setup, with how many of them reported a fatal error in the period (crash rate per setup). */
+export async function setups(db: D1Database, f: Filter, now: number, by = "os") {
+  const group = SETUP_GROUPS[by] ?? SETUP_GROUPS.os;
+  const w = where(f, now, "d");
+  const cols = group.split(", ").map((c) => `s.${c}`).join(", ");
+  const rows = await all(
+    db,
+    `SELECT ${cols}, count(DISTINCT d.install) AS installs,
+            count(DISTINCT CASE WHEN d.fatal > 0 THEN d.install END) AS crashed, sum(d.sessions) AS sessions
+     FROM installs_daily d JOIN install_systems s ON s.install = d.install AND s.app = d.app
+     WHERE ${w.sql} GROUP BY ${cols} ORDER BY installs DESC LIMIT 200`,
+    w.args,
+  );
+  return rows.map((r) => ({
+    ...Object.fromEntries(group.split(", ").map((k) => [k, r[k]])),
+    installs: Number(r.installs),
+    sessions: Number(r.sessions),
+    crash_install_pct: pct(Number(r.crashed), Number(r.installs)),
+  }));
 }
