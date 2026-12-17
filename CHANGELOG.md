@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Custom game team change works:** "Move to the other team" sent a request the client does not know ("invalid uri format"). It now uses the same call as the client's own join button.
+- **Invites without permission:** a lobby member who may not invite now gets `NO_INVITE_PERMISSION` instead of a false "invited", and an invitation the client marks as failed answers `INVITE_FAILED`.
 - **Custom game that does not start:** when the client accepts "start game" but stays in the lobby (for example tournament draft with an empty enemy team), the phone now gets an error (`CUSTOM_START_FAILED`) instead of a silent OK.
 - **Browser remote removed:** the web page that opened in the phone's browser is gone, and with it the "Connect from the browser" section (address and QR code) in the desktop window. Phones connect with the League Remote app. An old browser link now shows a short page that points to leagueremote.com. `/api/state` no longer carries `webVersion`; `/api/desktop/info` no longer carries `webUrl` and `webQrSvg`.
 - **Faster and lighter talk to the League client:** read requests reuse their connections instead of opening a new one (with a new TLS handshake) each time; data that several loops ask for at the same moment is fetched once (0.3 s), and rarely changing data (your summoner, penalty and ban details) is kept for 10 to 30 s. Any command clears that memory, so the phone sees its own change at once. Measured on a Mac against the live client: `/api/state` went from about 33 ms to about 4 ms. Commands always use a fresh connection and are never sent twice.
