@@ -559,6 +559,7 @@ I18N.register("hu_HU", {
   "desktop.updateInstalling": "{version} telepítése. A League Remote újraindul.",
   "desktop.updateAvailable": "Új verzió érhető el: {version}",
   "desktop.newKey": "Új kód létrehozása",
+  "desktop.autostart": "Indítás a számítógép indulásakor",
   "desktop.newKeyConfirm": "A régi kód azonnal érvénytelenné válik. A csatlakoztatott telefonoknak újra be kell olvasniuk az új QR-kódot.",
   "desktop.newKeyYes": "Létrehozás",
   "desktop.newKeyDone": "Új kód létrehozva. Olvasd be újra a QR-kódot a telefonokon.",

@@ -90,8 +90,29 @@
     $("#st-phones-dot").className = "dot " + (ph ? "on" : "dim");
     $("#btn-disconnect").hidden = !ph;
     renderPairRequest(d.pairRequests || []);
+    renderAutostart(d.autostart);
     $("#push").hidden = !d.pushUi;
     renderVersion(d);
+  }
+
+  // "Bilgisayar açılınca başlat": bu kopya kendini kaydedemiyorsa (kaynaktan çalışıyor, eski sunucu) gizli.
+  let autostartBusy = false;
+  function renderAutostart(a) {
+    $("#autostart").hidden = !(a && a.available);
+    if (a && !autostartBusy) $("#autostart-box").checked = !!a.enabled;
+  }
+
+  async function setAutostart(enabled) {
+    autostartBusy = true;
+    try {
+      const a = await api("POST", "/api/desktop/autostart", { enabled });
+      $("#autostart-box").checked = !!a.enabled;
+    } catch {
+      $("#autostart-box").checked = !enabled;
+      $("#desk-error").textContent = t("desktop.serverError");
+    } finally {
+      autostartBusy = false;
+    }
   }
 
   // Küçük sürüm satırı; güncelleme indirildiyse / kuruluyorsa kısa durum.
@@ -481,6 +502,7 @@
     $("#confirm").onclick = (e) => { if (e.target.id === "confirm") confirmBox(false); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
     $("#btn-copy-web").onclick = copyWebUrl;
+    $("#autostart-box").onchange = (e) => setAutostart(e.target.checked);
     $("#pair-req-yes").onclick = () => decidePair(true);
     $("#btn-disconnect").onclick = disconnectPhone;
     $("#pair-req-no").onclick = () => decidePair(false);

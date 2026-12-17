@@ -559,6 +559,7 @@ I18N.register("id_ID", {
   "desktop.updateInstalling": "Memasang {version}. League Remote akan dimulai ulang.",
   "desktop.updateAvailable": "Versi baru tersedia: {version}",
   "desktop.newKey": "Buat kode baru",
+  "desktop.autostart": "Mulai saat komputer dinyalakan",
   "desktop.newKeyConfirm": "Kode lama langsung tidak berlaku. Ponsel yang terhubung harus memindai kode QR yang baru.",
   "desktop.newKeyYes": "Buat",
   "desktop.newKeyDone": "Kode baru dibuat. Pindai ulang kode QR di ponsel.",

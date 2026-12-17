@@ -559,6 +559,7 @@ I18N.register("ro_RO", {
   "desktop.updateInstalling": "Se instalează {version}. League Remote va reporni.",
   "desktop.updateAvailable": "Versiune nouă disponibilă: {version}",
   "desktop.newKey": "Generează un cod nou",
+  "desktop.autostart": "Pornește odată cu computerul",
   "desktop.newKeyConfirm": "Codul vechi nu mai funcționează imediat. Telefoanele conectate vor trebui să scaneze noul cod QR.",
   "desktop.newKeyYes": "Generează",
   "desktop.newKeyDone": "Cod nou generat. Scanează din nou codul QR pe telefoane.",

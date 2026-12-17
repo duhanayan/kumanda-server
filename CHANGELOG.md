@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Start at login can be turned off:** the window has a "Start when the computer starts" switch (packaged builds). It was on by default with no way to change it except editing `desktop.json`.
 - **Diagnostics are live:** packaged builds send error reports and performance summaries to `https://reports.leagueremote.com`. Both are on by default (performance summaries used to be off) and each has its own switch in the Diagnostics section of the window. A copy run from source sends nothing unless `KUMANDA_TELEMETRY` is set. The report server must be deployed before this version is released.
 - **Updates are visible in the window:** while an update is downloaded or installed the desktop window shows what is happening, with a percentage while downloading. When the phone asks the desktop to update, the window comes up by itself.
 - **Version handshake with the phone app:** `/api/hello` and `/api/state` carry `minAppVersion` (oldest phone app this desktop works with, `MIN_APP_VERSION` in `server.py`, currently 1.6.0 so nobody is locked out); a newer app shows a blocking "Update required" screen below it. `/api/state` also reports `desktopUpdate` (self-update state). New `POST /api/update/check` lets the connected phone ask for the regular GitHub update check right away when its app needs a newer desktop (no URL or version accepted from the phone, at most once per 5 minutes); an update requested this way installs and restarts even while the phone is connected. See "Version handshake" in `docs/API.md`.

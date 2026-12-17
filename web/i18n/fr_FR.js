@@ -559,6 +559,7 @@ I18N.register("fr_FR", {
   "desktop.updateInstalling": "Installation de {version}. League Remote va redémarrer.",
   "desktop.updateAvailable": "Nouvelle version disponible : {version}",
   "desktop.newKey": "Générer un nouveau code",
+  "desktop.autostart": "Lancer au démarrage de l'ordinateur",
   "desktop.newKeyConfirm": "L'ancien code cesse de fonctionner immédiatement. Les téléphones connectés devront scanner le nouveau QR code.",
   "desktop.newKeyYes": "Générer",
   "desktop.newKeyDone": "Nouveau code généré. Scannez à nouveau le QR code sur vos téléphones.",

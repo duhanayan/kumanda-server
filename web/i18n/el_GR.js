@@ -559,6 +559,7 @@ I18N.register("el_GR", {
   "desktop.updateInstalling": "Εγκατάσταση {version}. Το League Remote θα επανεκκινηθεί.",
   "desktop.updateAvailable": "Νέα έκδοση διαθέσιμη: {version}",
   "desktop.newKey": "Νέος κωδικός",
+  "desktop.autostart": "Εκκίνηση όταν ανοίγει ο υπολογιστής",
   "desktop.newKeyConfirm": "Ο παλιός κωδικός παύει να ισχύει αμέσως. Τα συνδεδεμένα κινητά θα πρέπει να σαρώσουν τον νέο κωδικό QR.",
   "desktop.newKeyYes": "Δημιουργία",
   "desktop.newKeyDone": "Δημιουργήθηκε νέος κωδικός. Σάρωσε ξανά τον κωδικό QR στα κινητά.",

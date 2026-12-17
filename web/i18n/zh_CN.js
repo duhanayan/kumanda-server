@@ -559,6 +559,7 @@ I18N.register("zh_CN", {
   "desktop.updateInstalling": "正在安装 {version}，League Remote 将重新启动。",
   "desktop.updateAvailable": "有新版本：{version}",
   "desktop.newKey": "生成新访问码",
+  "desktop.autostart": "开机时启动",
   "desktop.newKeyConfirm": "旧访问码将立即失效。已连接的手机需要重新扫描新的二维码。",
   "desktop.newKeyYes": "生成",
   "desktop.newKeyDone": "已生成新访问码。请在手机上重新扫描二维码。",

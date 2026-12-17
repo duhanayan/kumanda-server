@@ -559,6 +559,7 @@ I18N.register("ko_KR", {
   "desktop.updateInstalling": "{version} 설치 중. League Remote가 다시 시작됩니다.",
   "desktop.updateAvailable": "새 버전 사용 가능: {version}",
   "desktop.newKey": "새 코드 생성",
+  "desktop.autostart": "컴퓨터를 켤 때 시작",
   "desktop.newKeyConfirm": "이전 코드는 즉시 사용할 수 없게 됩니다. 연결된 휴대폰은 새 QR 코드를 다시 스캔해야 합니다.",
   "desktop.newKeyYes": "생성",
   "desktop.newKeyDone": "새 코드가 생성되었습니다. 휴대폰에서 QR 코드를 다시 스캔하세요.",

@@ -560,6 +560,7 @@ I18N.register("tr_TR", {
   "desktop.updateInstalling": "{version} kuruluyor. League Remote yeniden başlayacak.",
   "desktop.updateAvailable": "Yeni sürüm var: {version}",
   "desktop.newKey": "Yeni kod oluştur",
+  "desktop.autostart": "Bilgisayar açılınca başlat",
   "desktop.newKeyConfirm": "Eski kod hemen geçersiz olur. Bağlı telefonların yeni QR kodu yeniden taraması gerekir.",
   "desktop.newKeyYes": "Oluştur",
   "desktop.newKeyDone": "Yeni kod oluşturuldu. Telefonlarla QR kodu yeniden tarayın.",

@@ -559,6 +559,7 @@ I18N.register("th_TH", {
   "desktop.updateInstalling": "กำลังติดตั้ง {version} League Remote จะเริ่มใหม่",
   "desktop.updateAvailable": "มีเวอร์ชันใหม่: {version}",
   "desktop.newKey": "สร้างรหัสใหม่",
+  "desktop.autostart": "เริ่มเมื่อเปิดคอมพิวเตอร์",
   "desktop.newKeyConfirm": "รหัสเดิมจะใช้งานไม่ได้ทันที โทรศัพท์ที่เชื่อมต่ออยู่ต้องสแกน QR โค้ดใหม่อีกครั้ง",
   "desktop.newKeyYes": "สร้าง",
   "desktop.newKeyDone": "สร้างรหัสใหม่แล้ว สแกน QR โค้ดบนโทรศัพท์อีกครั้ง",

@@ -3371,6 +3371,7 @@ def desktop_info():
         "pushUi": push_ui_visible(),
         "version": server_version(),
         "update": updater.status() if updater is not None else None,
+        "autostart": autostart_status(),
     }
 
 
@@ -3429,6 +3430,15 @@ def hello_icon():
 
 # Masaüstü uygulaması bağlar (kumanda_update.Updater); kaynaktan çalışırken None.
 updater = None
+# Masaüstü uygulaması bağlar (kumanda_tray.AutostartControl): "bilgisayar açılınca başlat" anahtarı.
+autostart_control = None
+
+
+def autostart_status():
+    """{available, enabled}; pencere dışında (penceresiz sunucu) kullanılamaz."""
+    if autostart_control is None:
+        return {"available": False, "enabled": False}
+    return autostart_control.status()
 
 
 # Telefonun "hemen güncelle" isteği arasındaki en kısa süre kumanda_update.REQUEST_COOLDOWN'da (GitHub'ı yormasın).
@@ -3626,6 +3636,19 @@ class Handler(BaseHTTPRequestHandler):
                 pick = lambda k: bool(body[k]) if isinstance(body.get(k), bool) else None  # noqa: E731
                 return self._send(200, telemetry.configure(errors=pick("errors"), perf=pick("perf")))
             return self._send(200, telemetry.status())
+        if path == "/api/desktop/autostart":
+            # "Bilgisayar açılınca başlat" anahtarı (masaüstü sayfası).
+            if method == "POST":
+                try:
+                    body = self._json_body()
+                except (ValueError, TypeError):
+                    return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                if not isinstance(body.get("enabled"), bool) or autostart_control is None:
+                    return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                state = autostart_control.set(body["enabled"])
+                print("  açılışta başlatma: " + ("açık" if state["enabled"] else "kapalı"))
+                return self._send(200, state)
+            return self._send(200, autostart_status())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())

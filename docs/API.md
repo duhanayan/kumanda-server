@@ -60,6 +60,8 @@ all others get `403 LOCAL_ONLY`. `desktop.*` files also return `404` when reques
 | `POST /api/desktop/push/clear` | Deletes the key and `apns.json` → new status. |
 | `POST /api/desktop/push/test` | Sends `PUSH_TEST` to all devices and waits ≤ 15 s for the results: `{results: [{id, name, ok, status, reason, removed?}], status}`. Errors: `400 PUSH_NOT_CONFIGURED / PUSH_DEPS_MISSING / PUSH_NO_DEVICES`. |
 | `POST /api/desktop/push/remove-device` | `{id}` → deletes the device → new status. |
+| `GET /api/desktop/autostart` | `{available, enabled}`: the "Start when the computer starts" switch. `available` is false for a copy that cannot register itself (run from source, headless server); the switch is hidden then. Also part of `/api/desktop/info` as `autostart`. |
+| `POST /api/desktop/autostart` | `{enabled: bool}` → new status. Saves the choice (`desktop.json`) and adds / removes the system entry (Windows Run key, macOS LaunchAgent). |
 | `GET /api/desktop/telemetry` | `{errors, perf, active, queued, sent}`: the Diagnostics switches (see "Telemetry"). `active`: a report server is configured (the section is hidden otherwise). |
 | `POST /api/desktop/telemetry` | `{errors?: bool, perf?: bool}` → new status. Turning both off deletes the install id and the queue. |
 

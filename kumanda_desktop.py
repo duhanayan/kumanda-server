@@ -377,6 +377,8 @@ def setup_tray(window, data_dir, background):
         settings = kumanda_tray.DesktopSettings(data_dir)
         autostart = kumanda_tray.Autostart()
         kumanda_tray.apply_autostart(settings, autostart)
+        # The window's switch (GET/POST /api/desktop/autostart).
+        sys.modules["server"].autostart_control = kumanda_tray.AutostartControl(settings, autostart)
         if sys.platform.startswith("win"):
             import kumanda_tray_win
             backend = kumanda_tray_win.WinTray(window)

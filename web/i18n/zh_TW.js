@@ -559,6 +559,7 @@ I18N.register("zh_TW", {
   "desktop.updateInstalling": "正在安裝 {version}，League Remote 將重新啟動。",
   "desktop.updateAvailable": "有新版本：{version}",
   "desktop.newKey": "產生新存取碼",
+  "desktop.autostart": "開機時啟動",
   "desktop.newKeyConfirm": "舊存取碼會立即失效。已連線的手機需要重新掃描新的 QR 碼。",
   "desktop.newKeyYes": "產生",
   "desktop.newKeyDone": "已產生新存取碼。請在手機上重新掃描 QR 碼。",

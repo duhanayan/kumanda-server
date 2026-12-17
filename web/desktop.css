@@ -147,3 +147,7 @@ body.desk {
 .update-track.flow i { width: 35%; animation: update-flow 1.4s ease-in-out infinite; }
 @keyframes update-flow { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) { .update-track.flow i { animation: none; width: 100%; opacity: 0.5; } }
+
+/* "Bilgisayar açılınca başlat" satırı */
+.autostart { margin-top: 2px; }
+.autostart strong { font-weight: 500; }

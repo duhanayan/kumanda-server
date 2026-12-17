@@ -559,6 +559,7 @@ I18N.register("vi_VN", {
   "desktop.updateInstalling": "Đang cài {version}. League Remote sẽ khởi động lại.",
   "desktop.updateAvailable": "Có phiên bản mới: {version}",
   "desktop.newKey": "Tạo mã mới",
+  "desktop.autostart": "Khởi động cùng máy tính",
   "desktop.newKeyConfirm": "Mã cũ sẽ ngừng hoạt động ngay lập tức. Các điện thoại đã kết nối cần quét lại mã QR mới.",
   "desktop.newKeyYes": "Tạo",
   "desktop.newKeyDone": "Đã tạo mã mới. Hãy quét lại mã QR trên điện thoại.",

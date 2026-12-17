@@ -580,6 +580,7 @@ I18N.register("ar_AE", {
   "desktop.updateInstalling": "جارٍ تثبيت {version}. سيُعاد تشغيل League Remote.",
   "desktop.updateAvailable": "يتوفر إصدار جديد: {version}",
   "desktop.newKey": "إنشاء رمز جديد",
+  "desktop.autostart": "التشغيل عند بدء تشغيل الكمبيوتر",
   "desktop.newKeyConfirm": "سيتوقف الرمز القديم عن العمل فورًا. ستحتاج الهواتف المتصلة إلى مسح رمز QR الجديد.",
   "desktop.newKeyYes": "إنشاء",
   "desktop.newKeyDone": "تم إنشاء رمز جديد. امسح رمز QR مجددًا على هواتفك.",

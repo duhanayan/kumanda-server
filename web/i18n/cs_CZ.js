@@ -559,6 +559,7 @@ I18N.register("cs_CZ", {
   "desktop.updateInstalling": "Instaluje se {version}. League Remote se restartuje.",
   "desktop.updateAvailable": "Je k dispozici nová verze: {version}",
   "desktop.newKey": "Vytvořit nový kód",
+  "desktop.autostart": "Spustit při startu počítače",
   "desktop.newKeyConfirm": "Starý kód okamžitě přestane fungovat. Připojené telefony budou muset naskenovat nový QR kód.",
   "desktop.newKeyYes": "Vytvořit",
   "desktop.newKeyDone": "Nový kód vytvořen. Naskenuj QR kód v telefonech znovu.",

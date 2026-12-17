@@ -241,6 +241,25 @@ class Autostart:
             return False
 
 
+class AutostartControl:
+    """The window's "start when the computer starts" switch: the saved choice plus the system entry."""
+
+    def __init__(self, settings, autostart):
+        self.settings = settings
+        self.autostart = autostart
+
+    def status(self):
+        """`available`: this copy can register itself (packaged build on Windows / macOS)."""
+        return {"available": bool(self.autostart.available), "enabled": bool(self.settings.autostart)}
+
+    def set(self, enabled):
+        """Saves the choice and adds / removes the system entry. The saved choice wins on the next start too."""
+        self.settings.autostart = bool(enabled)
+        if self.autostart.available:
+            self.autostart.set(bool(enabled))
+        return self.status()
+
+
 def apply_autostart(settings, autostart):
     """Açılışta: kayıt kullanıcının seçimine uysun. İlk açılışta seçim (açık) dosyaya yazılır."""
     if settings.first_run:
