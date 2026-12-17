@@ -1,4 +1,4 @@
-"""Kumanda — Apple Push Notification service (APNs) gönderici.
+"""Kumanda - Apple Push Notification service (APNs) gönderici.
 
 - Kimlik: .p8 anahtarıyla ES256 JWT (token tabanlı), 45 dk önbellekli (Apple: 20–60 dk).
 - Taşıma: HTTP/2 (httpx[http2]); cihazın `env`ine göre api.sandbox.push.apple.com veya api.push.apple.com.
@@ -290,7 +290,7 @@ class ApnsConfig:
 
     def save(self, key_id=None, team_id=None, pem=None):
         """Anahtarı ve kimlikleri kaydeder. pem None ise var olan anahtar kalır.
-        Hata: ConfigError(code) — PUSH_BAD_IDS, PUSH_BAD_KEY_FILE, PUSH_NEED_KEY_FILE, PUSH_DEPS_MISSING."""
+        Hata: ConfigError(code) - PUSH_BAD_IDS, PUSH_BAD_KEY_FILE, PUSH_NEED_KEY_FILE, PUSH_DEPS_MISSING."""
         cur = self.read()
         key_id = str(key_id if key_id is not None else cur.get("keyId") or "").strip().upper()
         team_id = str(team_id if team_id is not None else cur.get("teamId") or "").strip().upper()
@@ -605,7 +605,7 @@ class ApnsSender:
                 if via_relay:
                     self.log(f"  bildirim: röle APNs kimlik hatası (403 {reason})")
                     return {"ok": False, "status": status, "reason": reason}
-                self.log(f"  bildirim: APNs kimlik hatası (403 {reason}) — Key ID / Team ID / .p8 anahtarını kontrol et")
+                self.log(f"  bildirim: APNs kimlik hatası (403 {reason}) - Key ID / Team ID / .p8 anahtarını kontrol et")
                 if reason == "ExpiredProviderToken" and attempt == 0:
                     force = True
                     continue

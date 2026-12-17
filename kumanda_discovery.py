@@ -1,4 +1,4 @@
-"""Kumanda — yerel ağda kendiliğinden bulunma ve onaylı eşleşme.
+"""Kumanda - yerel ağda kendiliğinden bulunma ve onaylı eşleşme.
 
 1. Duyuru (Bonjour / mDNS): sunucu kendini `_kumanda._tcp.local.` hizmeti olarak duyurur. Telefon
    uygulaması aynı ağdaki bilgisayarları QR okutmadan listeler. TXT kaydında gizli bir şey yoktur

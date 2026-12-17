@@ -1,9 +1,9 @@
 """ARAM şampiyon seçimi: bank ("Kullanılabilir şampiyonlar"), 2–3 şampiyonluk seçim ve yeniden zar atma.
 
 Fikstür, kayıtlı gerçek ARAM oturumlarından (kuyruk 450) alındı; adlar ve kimlikler temizlendi:
-  0: seçim başı — herkesin seçim eylemi aynı anda sürüyor, bank boş
-  1: seçim sürüyor — bankta 4 şampiyon
-  2: son hazırlık — şampiyonum kilitli (429), bankta 8 şampiyon
+  0: seçim başı - herkesin seçim eylemi aynı anda sürüyor, bank boş
+  1: seçim sürüyor - bankta 4 şampiyon
+  2: son hazırlık - şampiyonum kilitli (429), bankta 8 şampiyon
 """
 import copy
 import json

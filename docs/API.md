@@ -394,15 +394,15 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | type | Fields | Description |
 |---|---|---|
 | `create_lobby` | `queueId` | Create a lobby / change mode |
-| `quit_champselect` | — | Cancels champion select in a custom game; everyone returns to the lobby (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `409 QUIT_NOT_ALLOWED` if `canQuit` is false |
+| `quit_champselect` | - | Cancels champion select in a custom game; everyone returns to the lobby (`POST /lol-lobby/v1/lobby/custom/cancel-champ-select`). `409 QUIT_NOT_ALLOWED` if `canQuit` is false |
 | `create_custom` | `preset`: `sr`/`aram`/`practice`, optional `pickType` (one of the mode's `pickTypes`, default `blind`) | Custom game / practice tool. Bad pick type → `400 UNKNOWN_PICK_TYPE` |
 | `change_pick_type` | `pickType` | Custom lobby leader: the client can't change the pick type of a created lobby, so the lobby is closed and reopened with the same mode and the bots added back (other players leave). Response adds `botsMissing` (bots that couldn't be re-added). Errors: `NOT_CUSTOM_LOBBY`, `NOT_LEADER`, `UNKNOWN_PICK_TYPE` |
-| `start_custom` | — | Start the custom game |
-| `leave_lobby` | — | |
+| `start_custom` | - | Start the custom game |
+| `leave_lobby` | - | |
 | `positions` | `first`, `second` | Role preference |
 | `set_slot` | `index` (0 or 1), `position` (TOP/JUNGLE/MIDDLE/BOTTOM/UTILITY) and/or `championId` | Swiftplay slot. If the other slot has that role, the two slots swap roles. The changed slot gets the client's suggested runes for the champion and role, and spells for the role (Smite in the jungle). → `400 INVALID_SLOT`, `INVALID_POSITION`, `INVALID_CHAMPION`, `SLOT_CHAMPION_TAKEN` (champion is in the other slot), `CHAMPION_NOT_OWNED`. Optional `runes`: `"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`; optional `spells`: `[spell1, spell2]` (two different ids). These are applied after the role/champion change; changing only spells keeps the runes. → `400 INVALID_RUNES`, `INVALID_SPELLS`, `404 RUNE_PAGE_NOT_FOUND` |
-| `search_start` / `search_cancel` | — | Queue |
-| `accept` / `decline` | — | Match found |
+| `search_start` / `search_cancel` | - | Queue |
+| `accept` / `decline` | - | Match found |
 | `hover` | `actionId`, `championId` | Hover / show |
 | `lock` | `actionId`, `championId` | Lock in/ban (`-1` = no ban). In ARAM, picking from a `subset` card is also this |
 | `spells` | `spell1`, `spell2` | |
@@ -412,7 +412,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `skin` | `skinId` | Skin/chroma |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Swap |
 | `bench_swap` | `championId` | ARAM: swap my champion with a champion on the bench (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). `409 BENCH_CHAMPION_UNAVAILABLE` if the champion isn't on the bench |
-| `reroll` | — | ARAM: reroll (`POST /lol-champ-select/v1/session/my-selection/reroll`). `409 REROLL_NOT_ALLOWED` if `rerollsRemaining` is 0 |
+| `reroll` | - | ARAM: reroll (`POST /lol-champ-select/v1/session/my-selection/reroll`). `409 REROLL_NOT_ALLOWED` if `rerollsRemaining` is 0 |
 | `send_message` | `conversationId`, `body`, `group` | |
 | `invite` | `summonerId` | Invite to lobby |
 | `invite_answer` | `invitationId`, `op`: accept/decline | |
@@ -420,11 +420,11 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
 | `autopilot_save` | `settings`: `{version: 3, enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. `autoAccept` accepts found matches on its own, even while `enabled` (auto pick/ban) is off; settings without `version: 3` (older apps, older saved settings) are read as `autoAccept = enabled and autoAccept`, so nobody starts auto-accepting without asking. In champion select the assigned role's lists are used; modes without roles get no picks or bans. Spells and runes are applied only after the pick is locked, for the locked champion's entry. Champions banned, picked by the enemy, or picked or hovered by a teammate are skipped (your own hover is never banned); during planning a champion is hovered only if you haven't hovered one yourself; a failed lock is retried up to 3 times; everything resets when champion select ends (also after a dodge). Jungle picks with spells must include Smite (11) → otherwise `400 AUTOPILOT_JUNGLE_NEEDS_SMITE`. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP`; old saved settings keep only `enabled`/`autoAccept` (roles start empty) | |
-| `custom_switch_team` | — | Custom game: move yourself to the other team (`POST /lol-lobby/v1/lobby/custom/switch-teams`). `409 NOT_CUSTOM_LOBBY` outside a custom lobby, `409 NOT_IN_LOBBY` without a lobby, `409 TEAM_FULL` (`params.team`: 100 or 200) when the other team already has `maxTeamSize` players and bots. Check `lobby.switchTeam` before offering it |
+| `custom_switch_team` | - | Custom game: move yourself to the other team (`POST /lol-lobby/v1/lobby/custom/switch-teams`). `409 NOT_CUSTOM_LOBBY` outside a custom lobby, `409 NOT_IN_LOBBY` without a lobby, `409 TEAM_FULL` (`params.team`: 100 or 200) when the other team already has `maxTeamSize` players and bots. Check `lobby.switchTeam` before offering it |
 | `member_kick` | `summonerId` | Lobby leader: remove another player from the lobby (`POST /lol-lobby/v2/lobby/members/{summonerId}/kick`) |
 | `member_promote` | `summonerId` | Lobby leader: make another player the lobby owner (`POST /lol-lobby/v2/lobby/members/{summonerId}/promote`) |
 | `member_invite` | `summonerId`, `op`: `grant`/`revoke` | Lobby leader: allow or stop another player inviting (`POST /lol-lobby/v2/lobby/members/{summonerId}/grant-invite` / `revoke-invite`) |
-| `play_again` | — | |
+| `play_again` | - | |
 
 Member commands (`member_*`): `403 NOT_LEADER` if you aren't the lobby leader, `409 NOT_IN_LOBBY` without a lobby,
 `404 MEMBER_NOT_FOUND` if `summonerId` isn't another (non-bot) player in the lobby, `400 INVALID_OP` for a bad
@@ -572,16 +572,16 @@ If `code` is null, `message` is the client's (LCU's) own message; common ones:
 
 | Code | Name | Client queue ID |
 |---|---|---|
-| `custom_sr` | Summoner's Rift — custom game | 3100 |
-| `custom_draft` | Summoner's Rift — custom game (draft) | 3110 |
-| `custom_all_random` | Summoner's Rift — custom game (all random) | 3120 |
-| `custom_tournament` | Summoner's Rift — custom game (tournament draft) | 3130 |
+| `custom_sr` | Summoner's Rift, custom game | 3100 |
+| `custom_draft` | Summoner's Rift, custom game (draft) | 3110 |
+| `custom_all_random` | Summoner's Rift, custom game (all random) | 3120 |
+| `custom_tournament` | Summoner's Rift, custom game (tournament draft) | 3130 |
 | `practice` | Practice Tool | 3140 |
-| `custom_aram` | ARAM — custom game | 3200 |
-| `custom_aram_draft` | ARAM — custom game (draft) | 3210 |
-| `custom_aram_all_random` | ARAM — custom game (all random) | 3220 |
-| `custom_aram_tournament` | ARAM — custom game (tournament draft) | 3230 |
-| `custom_aram_mayhem` | ARAM: Mayhem — custom game | 3270 |
+| `custom_aram` | ARAM, custom game | 3200 |
+| `custom_aram_draft` | ARAM, custom game (draft) | 3210 |
+| `custom_aram_all_random` | ARAM, custom game (all random) | 3220 |
+| `custom_aram_tournament` | ARAM, custom game (tournament draft) | 3230 |
+| `custom_aram_mayhem` | ARAM: Mayhem, custom game | 3270 |
 | `custom` | Custom game (unknown custom game) | |
 | `queue_unknown` | Mode {id} (`params: {"id"}`) | |
 

@@ -1,4 +1,4 @@
-"""Kumanda — bildirim cihaz kayıtları ve gönderim servisi.
+"""Kumanda - bildirim cihaz kayıtları ve gönderim servisi.
 
 iPhone uygulaması APNs cihaz belirtecini, Android uygulaması FCM kayıt belirtecini (`platform: android`; yalnızca
 push rölesi üzerinden gönderilir, relay/fcm.ts) `POST /api/push/register` ile kaydeder; kayıtlar veri

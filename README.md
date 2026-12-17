@@ -54,7 +54,7 @@ Prebuilt binaries: GitHub Releases (built by
   verified against the SHA-256 digest GitHub publishes for the release asset; anything without a digest
   or with a mismatch is discarded.
 - It installs on its own and Kumanda restarts (same flags; hidden again if it was in the tray), **except**
-  while a phone is connected and the League client is in the lobby, queue, ready check or champ select —
+  while a phone is connected and the League client is in the lobby, queue, ready check or champ select -
   then it waits. In game, at the end screen or with the client closed is fine.
 - The version is shown at the bottom of the window, with a short note when an update is downloaded or installing.
 - If the install folder isn't writable (e.g. `Program Files`), Kumanda only shows that a new version exists.
@@ -170,7 +170,7 @@ API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
 
 ## What Kumanda does and doesn't do
 
-**Does:** controls the League client on your own computer from your phone — lobby and queue, accepting/declining
+**Does:** controls the League client on your own computer from your phone - lobby and queue, accepting/declining
 matches, champion select (pick, ban, runes, spells, ARAM bench), friends and chat, invitations; in pre-game
 analysis it shows only data the client already shows (rank, recent games, mastery) for the players in your own
 match; it reads game status from Riot's official Live Client Data API, only as far as your own team can see.

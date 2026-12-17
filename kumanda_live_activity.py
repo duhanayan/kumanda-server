@@ -1,4 +1,4 @@
-"""Kumanda — iPhone Live Activity (kilit ekranı / Dynamic Island) durumu (saf mantık, LCU'ya dokunmaz).
+"""Kumanda - iPhone Live Activity (kilit ekranı / Dynamic Island) durumu (saf mantık, LCU'ya dokunmaz).
 
 Otomatik mod döngüsü saniyede bir oyun akışını okur; bu modül o anlık görüntülerden etkinliğin içerik
 durumunu üretir ve yalnızca görünür bir şey değiştiğinde yeni durum verir. Durum alanları iOS widget

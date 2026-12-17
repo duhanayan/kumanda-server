@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Kumanda — masaüstü penceresi (style.css'teki "Hextech Arena" değişkenleri)
+   Kumanda - masaüstü penceresi (style.css'teki "Hextech Arena" değişkenleri)
    ========================================================================== */
 body.desk {
   min-height: 100vh; display: flex; flex-direction: column;

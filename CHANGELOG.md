@@ -27,32 +27,32 @@
 - **Longer push tokens:** device and Live Activity tokens up to 256 bytes are accepted by the desktop app and the relay (Apple doesn't fix the length; Simulator tokens are 128 bytes and were rejected).
 - **Notifications go to the connected phone only:** registering for notifications keeps only that phone (older phones and leftover tokens from reinstalls are dropped), registration follows the single-phone rule (`409 PHONE_BUSY`), and disconnecting the phone, letting a new phone replace it or creating a new access code clears all registrations.
 
-## 1.6.4 — 2026-12-11
+## 1.6.4 - 2026-12-11
 
 - The Windows updater waits for Kumanda to exit without opening a command window.
 - The desktop app first checks for updates 30 seconds after startup, then every two hours.
 - Shorten the Windows tray and macOS menu bar notifications and remove the autostart toggle from both menus. Existing startup preferences still apply.
 
-## 1.6.3 — 2026-12-11
+## 1.6.3 - 2026-12-11
 
 - **Pairing QR as a link:** the QR code now holds `https://kumanda.site/pair#...`; phones with the app open it directly, phones without it land on the store. Needs phone app 1.6.0 or newer.
 - **Push relay:** without a local APNs key, alerts and Live Activity updates can go through the stateless relay at `https://push.kumanda.site` (`relay/`), running on Cloudflare Workers. The relay has been live since 2026-12-09, so relayed push is active.
 - Live Activity state from client snapshots (queue, match found, accepted, ban, pick, waiting, locked, finalizing)
 
-## 1.6.1 — 2026-12-07
+## 1.6.1 - 2026-12-07
 
 - **Privacy:** the web interface no longer loads its fonts from Google Fonts; Inter and Marcellus ship with the app (`web/fonts/`, Latin, Greek, Cyrillic and Vietnamese), so the phone's browser talks only to your computer
 - Privacy policy: new "Internet connections made by the desktop app" section (update check and download from GitHub, game mode names from CommunityDragon, demo images in the phone app); also published at https://kumanda.site/privacy.html
 - Website: https://kumanda.site (download, privacy policy, terms, support); README and `docs/RIOT_APPLICATION.md` point there
 
-## 1.6.0 — 2026-12-06
+## 1.6.0 - 2026-12-06
 
 - **Swiftplay runes and spells:** `set_slot` takes optional `runes` (`"recommended"`, a rune page id, or `{perkIds, primaryStyleId, subStyleId}`) and `spells` (`[spell1, spell2]`); changing only the spells keeps the slot's runes. `lobby.slots` gives each slot's `keystone`, `keystoneIcon` and `secondaryIcon` instead of the client's raw perk string. `/api/runes?champion=&position=` gives recommended runes for any champion and role, also outside champion select
 - **Swiftplay priority roles:** `lobby.scarcePositions` lists the roles the client wants covered (for example Support and Jungle); one of your two picks must be one of them (`QPPlayerScarcePositionCoverageRestriction`)
 - **Fix (desktop):** the status rows have a fixed height, so a long phone name and the "Disconnect" button no longer make the window grow; long names end with "…" and show in full on hover
 - Web champion select: banned champions are black and white like the client, with the ban mark in the middle
 
-## 1.5.0 — 2026-12-06
+## 1.5.0 - 2026-12-06
 
 - **Swiftplay picks:** in a Swiftplay lobby the client asks for two picks, each a role and a champion for that role, instead of a role preference. `/api/state` → `lobby.quickPlay`, `lobby.slots` (2 × `{position, championId, skinId, spell1, spell2}`) and `lobby.slotChampions` (owned, free and rented champions); the new `set_slot` command sets a slot's role and/or champion. Picking the other slot's role swaps the two roles, the same champion can't be in both slots, and the changed slot gets the client's suggested runes for that champion and role plus spells for the role (Smite in the jungle). Web lobby: "Roles and champions" rows with a role picker and a champion picker that only lists your champions and starts filtered by the slot's role; Find Match waits until both picks are set. Swiftplay lobby restrictions (`QPInvalidNumberOfPlayerSlotsRestriction`, `QPNonUniquePrimarySlot*`) and the new error codes are translated
 - **Auto-accept works on its own:** the "accept found matches" switch in the Auto tab now works even while Auto mode (auto pick/ban) is off. Settings are saved as version 3; older settings (on disk or from an older app, which sends no `version`) carry over as `enabled and autoAccept`, so nobody starts auto-accepting without having turned it on, and new installs start with it off. Phone notifications mark the ready check as handled whenever auto-accept is on
@@ -80,9 +80,9 @@
 - Web: no toast after adding, changing or removing a bot; the Auto mode "Recent" log was removed; the Auto mode champion picker uses the same role icons + search row as champion select
 - Web profile: the Connection section (computer name, server address) and the "same Wi-Fi" note were removed
 
-## 1.4.0 — 2026-12-05
+## 1.4.0 - 2026-12-05
 
-- Web: the language picker matches the phone app — "Phone language", "Client language" (follows the League client's
+- Web: the language picker matches the phone app - "Phone language", "Client language" (follows the League client's
   language, remembered while the client is closed) and the individual languages
 - README, CHANGELOG and docs are now in English
 
@@ -100,7 +100,7 @@
 - Desktop: Kumanda starts in the background (without a window) when the computer starts; on by default from the first launch, can be turned off from the menu, and the choice is saved. `HKCU\…\Run` on Windows, `~/Library/LaunchAgents/com.kumanda.server.plist` on macOS; packaged app only. New `--background` flag
 - Desktop: Kumanda can't be opened twice; trying to open it again brings the running window to the front (instead of the "Kumanda may already be running" dialog)
 
-## 1.3.0 — 2026-12-05
+## 1.3.0 - 2026-12-05
 
 - **Fix:** when a friend hadn't returned to the lobby yet after a match, "Find Match" looked enabled and pressing it gave an INVALID_PLAYER error. The server now reports these players as a `PlayersNotReady` restriction: the button is disabled, the waiting player is marked red, and "Some players haven't returned to the lobby yet." is shown below
 - **Fix:** chats read on the phone stayed unread in the client (the badge didn't go away). When a chat is opened, it is briefly made active in the client and marked as read; if a chat was open on the PC, it switches back to it
@@ -110,12 +110,12 @@
 - ARAM champion select: an "Available champions" strip at the top (bench; priority ones highlighted, empty slots dashed up to 10). After locking in a champion, tapping a champion on the bench swaps it. The server added the `bench` field and the `bench_swap` command (`POST /lol-champ-select/v1/session/bench/swap/{id}`); `BENCH_CHAMPION_UNAVAILABLE` for a champion not on the bench
 - New ARAM: the 2–3 champions offered at the start of selection are shown as large cards instead of the champion grid; tapping a card picks it (as in the client). The server added the `subset` (`GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list`) and `rerollsRemaining` fields and the `reroll` command (`POST /lol-champ-select/v1/session/my-selection/reroll`); `REROLL_NOT_ALLOWED` when no rerolls are left
 - Web interface: `?demo=aram` preview
-- Champion select: a name line on enemy rows — the real name if the client shows it (hidden names stay hidden), "Bot" for bots, otherwise "Enemy 1", "Enemy 2"… in order; teammate bots show as "Bot". The server adds `name`/`bot` to `theirTeam` and `bot` to `myTeam`
+- Champion select: a name line on enemy rows - the real name if the client shows it (hidden names stay hidden), "Bot" for bots, otherwise "Enemy 1", "Enemy 2"… in order; teammate bots show as "Bot". The server adds `name`/`bot` to `theirTeam` and `bot` to `myTeam`
 - Champion select: the header shows the phase depending on the state ("Ban phase", "Pick phase", "Your turn to ban/pick"); the server sends `currentActionType`
 - Champion select: when it's your turn to ban, the highlights turn from gold to red (header line, timer, selected champion, "Ban" button)
 - "Quit" from champion select in custom games (with confirmation; everyone returns to the lobby): `canQuit` and the `quit_champselect` command, `QUIT_NOT_ALLOWED` if not permitted
 - **Fix:** adding a bot in a custom game gave `BAD_JSON_FORMAT`: the client doesn't accept an empty role. If no role is chosen, the first free role on the team is used
-- Champion select: `hasBans`, `hasRunes`, `hasSpells` — the ban row is hidden in modes without bans (blind pick, ARAM, custom game), and the runes button and spell boxes are hidden in modes without runes/spells (Arena, Swarm)
+- Champion select: `hasBans`, `hasRunes`, `hasSpells` - the ban row is hidden in modes without bans (blind pick, ARAM, custom game), and the runes button and spell boxes are hidden in modes without runes/spells (Arena, Swarm)
 - **Fix:** in ranked champion select, the names of teammates with visible names (`nameVisibilityType: UNHIDDEN`) weren't shown; now they are. Names Riot hides (`HIDDEN`) aren't shown
 - The web interface now matches the app's look and behavior (parity report): tabs only switch, panels have no "Close", the open chat is kept; buttons are locked while a request is in progress; invitations and the autopilot strip only in mode select and the lobby; in Autopilot, a 3-slot pick/ban list and a rune selection panel; Connection, Settings (language) and App (version, licenses) sections in Profile; teammates' spells, role icons and a new swap menu in champion select; loading/error states and "Try again"; "computer" instead of "Mac" in texts (22 languages)
 - `/api/state` also sends the server version (`serverVersion`)
@@ -124,25 +124,25 @@
 - Web interface: removed the "X skins you don't own are hidden" note below the skin list
 - Web interface: banned champions stay in the list but are shown with a red strike and a ban mark, and can't be selected
 
-## 1.2.3 — 2026-12-02
+## 1.2.3 - 2026-12-02
 
 - Desktop: if the window can't open (e.g. WebView2 / .NET missing on Windows), the app doesn't crash; the server keeps running and the screen opens in the default browser. Closing the message box is enough to quit
 - Desktop: on an unexpected crash, a clear message is shown and the error is written to `crash.log` in the data folder
 - CI: the packaged app is actually run with `--self-test` (Windows and macOS); if the check fails, the release isn't published
 
-## 1.2.2 — 2026-12-02
+## 1.2.2 - 2026-12-02
 
 - **Fix (broken in 1.2.0):** the server connected to the Riot Client instead of the League client; every request to the client got `404 Invalid URI format` (including creating custom games), and the desktop window always showed the game status as "Home". Now only the `LeagueClientUx` process is used
 - Removed the "Open web interface" button from the desktop window (replaced by the "Connect from the browser" section)
 
-## 1.2.1 — 2026-12-02
+## 1.2.1 - 2026-12-02
 
 - Windows: the server crashed on output containing Turkish characters when run from a terminal (console encoding); output is now UTF-8
 
-## 1.2.0 — 2026-12-02
+## 1.2.0 - 2026-12-02
 
 - Profile icons: `/api/state` `summoner.icon`, `fromIcon` in invitations, `icon` in chats/messages/recent players/analysis; profile pictures everywhere in the web interface
-- Desktop window: "Connect from the browser" section — the web interface's QR code; when scanned with the phone camera, Kumanda opens in the browser without installing an app, and the link can be copied (22 languages)
+- Desktop window: "Connect from the browser" section - the web interface's QR code; when scanned with the phone camera, Kumanda opens in the browser without installing an app, and the link can be copied (22 languages)
 - Windows: the League client is found via PowerShell (`ps` wasn't available; if the game was installed outside the default folder, the client was never found), the lockfile is read from the client's own folder; no console window opens during the search; while the client is closed, the search runs every 3 s
 - Web interface: in champion select, the spells and runes row only appears after the champion is locked in
 - Web interface: removed the separate "In queue" screen; in the lobby, the "Find Match" button turns into the search status (elapsed time, estimated time, tap to cancel)
@@ -156,11 +156,11 @@
 - Windowless server: `--apns-key`, `--apns-key-id`, `--apns-team-id`
 - New dependencies: `httpx[http2]`, `cryptography` (without them the server still starts, with notifications disabled)
 
-## 1.1.1 — 2026-11-30
+## 1.1.1 - 2026-11-30
 
 - On Windows, the user data folder path is built following the platform's conventions (the Windows build was failing tests)
 
-## 1.1.0 — 2026-11-30
+## 1.1.0 - 2026-11-30
 
 - Desktop app (`kumanda_desktop.py`, Kumanda.app / Kumanda.exe via PyInstaller): pairing QR code,
   computer name, client / connected phone / game status, "Generate new code", "Open web interface", 22 languages
@@ -170,7 +170,7 @@
 - In the packaged app, data lives in the user folder; when running from source it stays in the repository folder, and the key is carried over
 - GitHub Actions: macOS and Windows builds on version tags
 
-## 1.0.0 — 2026-11-30
+## 1.0.0 - 2026-11-30
 
 First release.
 

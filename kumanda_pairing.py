@@ -1,4 +1,4 @@
-"""Kumanda — QR ile eşleştirme (sözleşme v1).
+"""Kumanda - QR ile eşleştirme (sözleşme v1).
 
 QR içeriği:
     https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC

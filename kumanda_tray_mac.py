@@ -1,4 +1,4 @@
-"""Kumanda — macOS menü çubuğu simgesi (PyObjC, ana iş parçacığında).
+"""Kumanda - macOS menü çubuğu simgesi (PyObjC, ana iş parçacığında).
 
 pywebview ve pystray ikisi de macOS'te ana iş parçacığını ister; bu yüzden pystray yerine
 NSStatusItem doğrudan kullanılır ve her AppKit çağrısı AppHelper.callAfter ile ana iş

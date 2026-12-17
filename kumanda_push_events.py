@@ -1,4 +1,4 @@
-"""Kumanda — bildirim olaylarının tespiti (saf mantık, LCU'ya dokunmaz).
+"""Kumanda - bildirim olaylarının tespiti (saf mantık, LCU'ya dokunmaz).
 
 Otomatik mod döngüsü (server.autopilot_loop) saniyede bir oyun akışı aşamasını, maç kabul
 durumunu ve şampiyon seçimi oturumunu okur; bu modül o anlık görüntülerden bildirim
