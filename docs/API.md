@@ -281,14 +281,13 @@ batch request for recent players.
 
 ```jsonc
 {
-  "connected": true,                 // if false, only webVersion, serverName, serverVersion and launch (see Launching) are present
+  "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
   "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
-  "webVersion": "…",                 // web interface file version (web/ and subfolders; the web client reloads itself)
   "locale": "tr_TR",                 // the client's language (/riotclient/region-locale), null if unknown
   "summoner": {"name": "…", "tag": "EUW", "icon": 3501},   // icon: profile icon (0 if unknown)
   "social": {"unread": 0, "invites": [{"id", "from", "fromId", "fromCode",   // fromCode: "unknown_friend" | null

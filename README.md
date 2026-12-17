@@ -21,11 +21,8 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
    - If League Remote doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.
    **Mac:** unzip, move `Kumanda.app` to Applications; on first launch right-click → **Open**.
 3. Open the League of Legends client and sign in. The phone and the computer must be on the **same Wi-Fi**.
-4. Connect from your phone:
-   - **Without installing an app (iPhone and Android):** in the League Remote window, open the **Connect from the browser**
-     section and scan the QR code with your phone's camera; League Remote opens in the browser. On iPhone you can use
-     Share → **Add to Home Screen** to use it like an app.
-   - **With the League Remote app:** tap **Scan QR code** in the app and scan the large QR code in the window.
+4. Connect from your phone: tap **Scan QR code** in the League Remote app and scan the QR code in the window, or
+   pick your computer under **Found on this network** and choose **Allow** on the computer.
 
 ## Desktop app
 
@@ -101,8 +98,8 @@ All the windowless server needs is Python 3.10+:
 python3 server.py            # or: python3 server.py --port 8799
 ```
 
-On startup it prints the address to open on the phone, the **access key**
-(`http://<computer-ip>:8765/?k=<key>`) and, if `requirements.txt` is installed, the pairing QR code.
+On startup it prints the computer's address, the pairing link and, if `requirements.txt` is installed,
+the pairing QR code.
 Change the port with `--port` or the `PORT` environment variable.
 
 Dependencies for the desktop window and iPhone notifications (`pywebview`, `segno`, `httpx[http2]`,
@@ -155,7 +152,6 @@ Tests: `python3 -m unittest discover -s tests`.
   even while the phone is locked)
 - Keeps the computer from sleeping while you're in queue, champion select or a game (the screen can still
   turn off), so picking from the phone without touching the PC doesn't drop the client
-- A fallback web interface under `web/` that opens in the browser
 
 API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
 [`CONTRIBUTING.md`](CONTRIBUTING.md).

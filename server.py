@@ -4,7 +4,7 @@ LoL Kumanda - prototip sunucu.
 
 Bu program:
   1. Bilgisayarda açık olan League istemcisini bulur (port + geçici şifre).
-  2. Telefona web arayüzünü sunar.
+  2. Telefon uygulamasının konuştuğu JSON API'yi ve masaüstü penceresinin sayfasını sunar.
   3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
 
 Sadece Python'un yerleşik kütüphanelerini kullanır (isteğe bağlı: QR için segno,
@@ -194,40 +194,172 @@ def err(code, message, **params):
     return body
 
 
+# İstemci kapalıyken süreç taraması (Windows'ta PowerShell) pahalı: kimse bakmıyorken (telefon sormuyor, pencere
+# gizli) arka plan döngüleri taramayı bu aralıkla tetikler. Biri bakarken DISCOVER_RETRY_SECONDS geçerli.
+DISCOVER_IDLE_RETRY_SECONDS = 10
+DEMAND_WINDOW = 8  # sn: son bu kadar sürede telefon ya da görünür pencere sorduysa "biri bakıyor"
+_demand_at = 0.0
+
+
+def note_demand():
+    """Telefon ya da görünür masaüstü penceresi az önce sordu: istemci açılırsa çabuk fark edilsin."""
+    global _demand_at
+    _demand_at = time.time()
+
+
+# Aynı veriyi birkaç döngü (telefon sorgusu, otomatik mod, analiz, pencere) ayrı ayrı soruyor; seçili GET yolları
+# bu kadar saniye saklanır. Her komut (GET olmayan istek) belleği boşaltır: telefon kendi değişikliğini hemen görür.
+# Kısa olanlar aynı anın tekrarlarını birleştirir; uzun olanlar seyrek değişen veridir.
+LCU_CACHE_TTL = {
+    "/lol-gameflow/v1/gameflow-phase": 0.3,
+    "/lol-gameflow/v1/session": 0.3,
+    "/lol-champ-select/v1/session": 0.3,
+    "/lol-lobby/v2/lobby": 0.3,
+    "/lol-summoner/v1/current-summoner": 30,
+    "/lol-leaver-buster/v1/ranked-restriction": 10,
+    "/lol-leaver-buster/v1/notifications": 10,
+    "/lol-player-behavior/v1/ban": 10,
+}
+LCU_POOL_MAX = 4        # boşta tutulan bağlantı sayısı
+LCU_POOL_IDLE = 20      # sn: bundan uzun boşta kalan bağlantı kullanılmaz
+
+
 class LCU:
     def __init__(self):
         self.port = None
         self._discover_retry_at = 0
+        self._discover_lock = threading.Lock()
+        self._found = None  # (port, şifre, an): az önce bulunan sonuç, aynı anda soran iş parçacıkları yeniden taramasın
         self.auth = None
         # İstemci kendi imzaladığı sertifikayı kullanıyor, doğrulamayı kapatıyoruz.
         # Sadece 127.0.0.1'e bağlandığımız için bu güvenli.
         self.ctx = ssl.create_default_context()
         self.ctx.check_hostname = False
         self.ctx.verify_mode = ssl.CERT_NONE
+        self._pool = []  # [(port, bağlantı, boşa çıktığı an)]
+        self._pool_lock = threading.Lock()
+        self._get_cache = {}  # (yol, ham mı) -> (an, durum, gövde)
+        self._get_lock = threading.Lock()
 
     def discover(self):
         """Çalışan istemcinin komut satırından port ve şifreyi bulur (macOS: ps, Windows: PowerShell).
 
-        İstemci kapalıyken her sorguda süreç listesi taranmasın diye başarısız arama birkaç saniye önbelleklenir."""
-        now = time.time()
-        if now < self._discover_retry_at:
+        İstemci kapalıyken her sorguda süreç listesi taranmasın diye başarısız arama birkaç saniye önbelleklenir.
+        Aynı anda tek tarama yapılır: tarama sürerken gelen iş parçacığı ikinci bir süreç başlatmaz, bekler ve
+        sonucu paylaşır."""
+        with self._discover_lock:
+            now = time.time()
+            if self._found and 0 <= now - self._found[2] < 1:
+                return self._found[0], self._found[1]
+            if now < self._discover_retry_at:
+                return None
+            found = parse_client_args(client_command_lines())
+            if not found:
+                for path in lockfile_candidates():
+                    try:
+                        with open(path) as f:
+                            parts = f.read().strip().split(":")  # ad:pid:port:şifre:protokol
+                        if len(parts) >= 4:
+                            found = int(parts[2]), parts[3]
+                            break
+                    except (OSError, ValueError):
+                        pass
+            now = time.time()  # tarama saniyeler sürebilir
+            self._found = (found[0], found[1], now) if found else None
+            watched = 0 <= now - _demand_at < DEMAND_WINDOW
+            self._discover_retry_at = 0 if found else now + (
+                DISCOVER_RETRY_SECONDS if watched else DISCOVER_IDLE_RETRY_SECONDS)
+            return found
+
+    def _forget(self):
+        """Bağlantı bilgisi geçersiz (istemci kapandı / yeniden başladı): port, bağlantılar ve bellek bırakılır."""
+        self.port = None
+        self._found = None
+        with self._pool_lock:
+            pool, self._pool = self._pool, []
+        for _, conn, _ in pool:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+        with self._get_lock:
+            self._get_cache.clear()
+
+    def _take(self, port):
+        """Havuzdan bu porta açılmış, bayatlamamış bir bağlantı (yoksa None)."""
+        now = time.monotonic()
+        stale = []
+        try:
+            with self._pool_lock:
+                while self._pool:
+                    p, conn, at = self._pool.pop()
+                    if p == port and now - at < LCU_POOL_IDLE:
+                        return conn
+                    stale.append(conn)
             return None
-        found = parse_client_args(client_command_lines())
-        if not found:
-            for path in lockfile_candidates():
+        finally:
+            for conn in stale:
                 try:
-                    with open(path) as f:
-                        parts = f.read().strip().split(":")  # ad:pid:port:şifre:protokol
-                    if len(parts) >= 4:
-                        found = int(parts[2]), parts[3]
-                        break
-                except (OSError, ValueError):
+                    conn.close()
+                except Exception:  # noqa: BLE001
                     pass
-        self._discover_retry_at = 0 if found else now + DISCOVER_RETRY_SECONDS
-        return found
+
+    def _give(self, port, conn):
+        with self._pool_lock:
+            if port == self.port and len(self._pool) < LCU_POOL_MAX:
+                self._pool.append((port, conn, time.monotonic()))
+                return
+        conn.close()
+
+    def _exchange(self, port, method, path, data, timeout):
+        """Tek istek: (durum, gövde). GET boştaki bağlantıyı yeniden kullanır (her istekte yeni
+        TLS el sıkışması olmasın). Komutlar (GET olmayanlar) hep yeni bağlantıyla gider: bayat bir bağlantıda
+        kopup yeniden denenirse aynı komut iki kez işlenebilirdi."""
+        headers = {"Authorization": self.auth, "Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        reuse = method == "GET"
+        conn = self._take(port) if reuse else None
+        pooled = conn is not None
+        while True:
+            if conn is None:
+                conn = http.client.HTTPSConnection("127.0.0.1", port, context=self.ctx, timeout=timeout)
+                try:
+                    conn.connect()
+                except TimeoutError as e:
+                    # Bağlanırken zaman aşımı "yavaş cevap" değil "ulaşılamıyor"dur (eskiden de öyle sayılırdı).
+                    conn.close()
+                    raise ConnectionError("connect timeout") from e
+            try:
+                if conn.sock is not None:
+                    conn.sock.settimeout(timeout)
+                conn.request(method, path, body=data, headers=headers)
+                r = conn.getresponse()
+                content = r.read()
+            except TimeoutError:
+                conn.close()
+                raise
+            except (OSError, http.client.HTTPException):
+                conn.close()
+                if pooled:
+                    # Boşta beklerken istemci bağlantıyı kapatmış: GET'i yeni bağlantıyla bir kez daha dene.
+                    conn, pooled = None, False
+                    continue
+                raise
+            if reuse and not r.will_close:
+                self._give(port, conn)
+            else:
+                conn.close()
+            return r.status, content
 
     def request(self, method, path, body=None, raw=False, timeout=5):
         """İstemciye istek gönderir. (durum_kodu, veri) döndürür."""
+        ttl = LCU_CACHE_TTL.get(path) if method == "GET" else None
+        if ttl:
+            with self._get_lock:
+                hit = self._get_cache.get((path, raw))
+            if hit and 0 <= time.monotonic() - hit[0] < ttl:
+                return hit[1], (hit[2] if raw else _json(hit[2]))
         for attempt in range(2):
             if not self.port:
                 found = self.discover()
@@ -235,38 +367,32 @@ class LCU:
                     raise LCUOffline()
                 self.port, token = found
                 self.auth = "Basic " + base64.b64encode(f"riot:{token}".encode()).decode()
-
+            port = self.port
             data = json.dumps(body).encode() if body is not None else None
-            req = urllib.request.Request(
-                f"https://127.0.0.1:{self.port}{path}", data=data, method=method
-            )
-            req.add_header("Authorization", self.auth)
-            req.add_header("Accept", "application/json")
-            if data is not None:
-                req.add_header("Content-Type", "application/json")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, context=self.ctx, timeout=timeout) as r:
-                    content = r.read()
-                    _note_lcu(method, path, t0, r.status)
-                    return r.status, (content if raw else _json(content))
-            except urllib.error.HTTPError as e:
-                if e.code == 401 and attempt == 0:
-                    # İstemci yeniden başlamış olabilir: şifreyi tekrar bul.
-                    self.port = None
-                    continue
-                content = e.read()
-                _note_lcu(method, path, t0, e.code)
-                return e.code, (content if raw else _json(content))
+                status, content = self._exchange(port, method, path, data, timeout)
             except TimeoutError:
                 # İstemci açık ama cevap yavaş (ör. Riot sunucusundan veri bekliyor).
                 _note_lcu(method, path, t0, 504, timeout=True)
                 return 504, None
-            except OSError:
-                self.port = None
+            except (OSError, http.client.HTTPException):
+                self._forget()
                 if attempt == 0:
                     continue
                 raise LCUOffline()
+            if status == 401 and attempt == 0:
+                # İstemci yeniden başlamış olabilir: şifreyi tekrar bul.
+                self._forget()
+                continue
+            _note_lcu(method, path, t0, status)
+            if method != "GET":
+                with self._get_lock:
+                    self._get_cache.clear()  # komut durumu değiştirdi: sonraki okuma taze olsun
+            elif ttl and 200 <= status < 300:
+                with self._get_lock:
+                    self._get_cache[(path, raw)] = (time.monotonic(), status, content)
+            return status, (content if raw else _json(content))
         raise LCUOffline()
 
     def get(self, path, timeout=5):
@@ -294,7 +420,51 @@ def lcu_password():
 lcu = LCU()
 
 # Değişmeyen verileri bir kez alıp saklıyoruz.
-_cache = {"champions": None, "queues": None, "icons": {}}
+ICON_CACHE_BYTES = 48 * 1024 * 1024  # görsel belleğinin üst sınırı (uygulama günlerce açık kalabilir)
+
+
+class ByteLRU:
+    """Bayt sınırlı görsel belleği: sınır aşılınca en uzun süredir istenmeyen atılır."""
+
+    def __init__(self, limit):
+        self.limit = limit
+        self._items = {}  # dict ekleme sırasını korur: baştaki en eski
+        self._bytes = 0
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            data = self._items.pop(key, None)
+            if data is not None:
+                self._items[key] = data  # en yeniye taşı
+            return data
+
+    def put(self, key, data):
+        with self._lock:
+            old = self._items.pop(key, None)
+            if old is not None:
+                self._bytes -= len(old)
+            if len(data) > self.limit:
+                return
+            self._items[key] = data
+            self._bytes += len(data)
+            while self._bytes > self.limit:
+                oldest = next(iter(self._items))
+                self._bytes -= len(self._items.pop(oldest))
+
+    def clear(self):
+        with self._lock:
+            self._items.clear()
+            self._bytes = 0
+
+    def __len__(self):
+        return len(self._items)
+
+    def __contains__(self, key):
+        return key in self._items
+
+
+_cache = {"champions": None, "queues": None, "icons": ByteLRU(ICON_CACHE_BYTES)}
 _cache_lock = threading.Lock()
 
 
@@ -1074,7 +1244,11 @@ def _load_raw(puuid):
     with _raw_lock:
         _player_inflight.pop(puuid, None)
         if raw and raw["complete"]:
-            _player_raw[puuid] = (time.time(), raw)
+            now = time.time()
+            # Süresi dolan kayıtlar burada atılır (yoksa karşılaşılan her oyuncu sonsuza kadar bellekte kalırdı).
+            for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
+                del _player_raw[old]
+            _player_raw[puuid] = (now, raw)
     return raw
 
 
@@ -1438,6 +1612,7 @@ ANALYSIS_IDLE_WINDOW = 15 * 60
 def note_api_use():
     global _last_api_use
     _last_api_use = time.time()
+    note_demand()
 
 
 def analysis_tick():
@@ -2034,24 +2209,26 @@ def set_skin(skin_id):
 def asset(path):
     """İstemcinin oyun içi görsellerini (büyü/rün simgeleri) telefona iletir."""
     icons = _cache["icons"]
-    if path not in icons:
+    data = icons.get(path)
+    if data is None:
         status, data = lcu.request("GET", path, raw=True)
         if status != 200:
             return None
-        icons[path] = data
-    return icons[path]
+        icons.put(path, data)
+    return data
 
 
 def champion_icon(cid):
     icons = _cache["icons"]
-    if cid not in icons:
+    data = icons.get(cid)
+    if data is None:
         status, data = lcu.request(
             "GET", f"/lol-game-data/assets/v1/champion-icons/{cid}.png", raw=True
         )
         if status != 200:
             return None
-        icons[cid] = data
-    return icons[cid]
+        icons.put(cid, data)
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -2389,6 +2566,7 @@ def champ_select_state():
 
 
 _loading_since = None  # yükleme ekranının başladığı an (oyun fazına girişte)
+_game_loaded = False   # bu maçta oyunun başladığı bir kez görüldü: olay listesi artık istenmez
 LIVE_API = "https://127.0.0.1:2999/liveclientdata"
 
 
@@ -2399,8 +2577,9 @@ def _live_json(path):
 
 def reset_loading_timer():
     """Oyun fazından çıkınca bir sonraki yükleme ekranı için sayacı sıfırla."""
-    global _loading_since
+    global _loading_since, _game_loaded
     _loading_since = None
+    _game_loaded = False
 
 
 def game_started(events, game_time):
@@ -2423,18 +2602,25 @@ def game_status():
 
     Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor (Riot paylaşmıyor); bunun yerine
     yükleme ekranında geçen süre (`loadingSeconds`) gönderilir."""
-    global _loading_since
+    global _loading_since, _game_loaded
     now = time.time()
     if _loading_since is None:
         _loading_since = now
     game_time, events = 0.0, None
     try:
         game_time = float(_live_json("gamestats").get("gameTime") or 0)
-        events = (_live_json("eventdata") or {}).get("Events") or []
-        events = events if isinstance(events, list) else []
+        # Olay listesi maçın başından beri her şeyi taşır ve büyür; yalnız "oyun başladı mı" için gerekir.
+        # Başladığı bir kez görüldükten sonra maç bitene kadar yeniden istenmez.
+        if not _game_loaded:
+            events = (_live_json("eventdata") or {}).get("Events") or []
+            events = events if isinstance(events, list) else []
     except (OSError, ValueError, AttributeError, http.client.HTTPException):
         pass
-    if game_started(events, game_time):
+    if _game_loaded and game_time <= 0:
+        # Oyun servisi artık cevap vermiyor (maç bitiyor): eskiden de bu durumda "yükleniyor" dönerdi.
+        return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
+    if _game_loaded or game_started(events, game_time):
+        _game_loaded = True
         return {"loaded": True, "gameTime": int(game_time)}
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
@@ -2452,15 +2638,6 @@ def server_version():
         return __version__
     except Exception:
         return ""
-
-
-def web_version():
-    """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler."""
-    stamp = 0
-    for root, _, files in os.walk(WEB_DIR):  # alt klasörler dahil (ör. web/i18n/)
-        for name in files:
-            stamp = max(stamp, os.stat(os.path.join(root, name)).st_mtime_ns)
-    return str(stamp)
 
 
 def client_locale():
@@ -2647,7 +2824,7 @@ def build_state():
         phase = difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase"))
     except LCUOffline:
         difflog.note_phase(None)
-        st = {"connected": False, "webVersion": web_version()}
+        st = {"connected": False}
         # Telefondan League başlatıldıysa: Riot Client açılıyor / oturum bekleniyor / League açılıyor.
         stage = LAUNCHER.stage()
         if stage:
@@ -2655,7 +2832,7 @@ def build_state():
         return st
 
     LAUNCHER.reset_stage()
-    st = {"connected": True, "phase": phase or "None", "webVersion": web_version(),
+    st = {"connected": True, "phase": phase or "None",
           "locale": client_locale(),
           "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None,
                         "firstPicks": autopilot.first_picks(_auto)}}
@@ -3343,20 +3520,12 @@ def push_send_test():
     return 200, {"results": results, "status": PUSH.desktop_status()}
 
 
-def web_url(host="localhost"):
-    return f"http://{host}:{PORT}/?k={ACCESS_KEY}"
-
-
 def desktop_info():
     """Masaüstü sayfasının gösterdiği her şey (QR, adres, durum)."""
     hosts = lan_hosts()
     url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
     if _qr_cache["url"] != url:
         _qr_cache.update(url=url, svg=pairing.qr_svg(url))
-    # Uygulama kurmadan bağlanmak için: telefon kamerasıyla okutulunca web arayüzü tarayıcıda açılır.
-    web = web_url(hosts[0]) if hosts else None
-    if _qr_cache.get("webUrl") != web:
-        _qr_cache.update(webUrl=web, webSvg=pairing.qr_svg(web) if web else None)
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
         connected = True
@@ -3365,7 +3534,6 @@ def desktop_info():
     return {
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
-        "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(), "phone": connected_phone(),
         "summoner": hello_summoner() if connected else None,
         "pairRequests": pending_pair_requests(),
@@ -3603,6 +3771,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/desktop/push"):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
+            if self.headers.get("X-Kumanda-Visible") == "1":
+                note_demand()  # pencere görünür: istemci açılırsa durum satırı çabuk değişsin
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/pair-decide":
             try:
@@ -3797,7 +3967,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(503, err("CLIENT_NOT_FOUND", "League istemcisi bulunamadı"))
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
-        # Statik dosyalar (arayüz). Bunlarda gizli bilgi yok, kod gerekmez.
+        # Statik dosyalar: masaüstü penceresinin sayfası (yalnız bu bilgisayardan) ve onun kullandığı yazı tipi, stil,
+        # dil dosyaları. Kök adres, kaldırılan tarayıcı arayüzünün yerine uygulamayı gösteren kısa bir sayfadır.
+        # Bunlarda gizli bilgi yok, kod gerekmez.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
         if rel in DESKTOP_FILES and not self._from_local():
             return self._send(404, b"Not found", "text/plain")
@@ -3920,8 +4092,7 @@ def print_banner(qr=True):
     print("  LoL Kumanda çalışıyor")
     print("  ─────────────────────")
     print(f"  Bilgisayar:    {SERVER_NAME}")
-    print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
-    print(f"  Bu bilgisayarda aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
+    print(f"  Adres:         {ip}:{PORT}")
     print(f"  Eşleştirme:    {url}")
     print(f"  Bildirimler:   {push_banner()}")
     print()

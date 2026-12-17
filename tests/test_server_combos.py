@@ -180,7 +180,6 @@ class StateShape:
     def check_state(self, st, phase):
         self.assertIs(st["connected"], True)
         self.assertEqual(st["phase"], phase or "None")
-        self.assertIsInstance(st["webVersion"], str)
         self.assertIn(type(st["locale"]), (str, type(None)))
         sm = st["summoner"]
         self.assertIsInstance(sm["name"], str)
@@ -407,7 +406,7 @@ class StateCombosTest(Base, StateShape):
 
     def test_offline_at_first_request(self):
         self.use(offline=True)
-        self.assertEqual(set(server.build_state()), {"connected", "webVersion"})
+        self.assertEqual(set(server.build_state()), {"connected"})
 
     def test_offline_mid_build_raises_for_503(self):
         lcu = self.use(base_routes("Lobby"))
@@ -1526,7 +1525,7 @@ class AuthCombosTest(HttpBase):
         self.use(offline=True)
         status, body = self.call("GET", "/api/state")
         self.assertEqual((status, body["connected"]), (200, False))
-        self.assertEqual(set(body), {"connected", "webVersion", "serverName", "serverVersion", "minAppVersion",
+        self.assertEqual(set(body), {"connected", "serverName", "serverVersion", "minAppVersion",
                                      "desktopUpdate"})
         status, body = self.call("GET", "/api/runes")
         self.assertEqual((status, body["code"]), (503, "CLIENT_NOT_FOUND"))

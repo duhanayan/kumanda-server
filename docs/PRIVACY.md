@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**League Remote**: League of Legends phone remote (desktop app, iOS/Android app and web interface)
+**League Remote**: League of Legends phone remote (desktop app and iOS/Android app)
 
 Effective date: **2026-12-17**
 
@@ -17,9 +17,8 @@ and can be turned off at any time (see "Diagnostic reports" below).
 ## How League Remote works
 
 - The **desktop app** runs on your own computer. It talks to the League of Legends client that is
-  running on the same computer (via the client's local API on `127.0.0.1`) and serves the League Remote
-  interface on your local network.
-- The **phone app** and the **web interface** connect directly to that desktop app over your local
+  running on the same computer (via the client's local API on `127.0.0.1`) and serves the phone app on your local network.
+- The **phone app** connects directly to that desktop app over your local
   network (Wi-Fi). Nothing is routed through servers operated by the developer, except optional
   iPhone notifications (see "Push notifications" below).
 
@@ -57,7 +56,7 @@ the server you connect to:
   (`raw.communitydragon.org`), a public mirror of League of Legends game data, for your phone's
   language.
 
-The phone app and the web interface connect only to your own computer; fonts are bundled and game
+The phone app connects only to your own computer; fonts are bundled and game
 images come from your computer. The only exception is the phone app's demo mode, which loads
 champion and icon images from CommunityDragon.
 
