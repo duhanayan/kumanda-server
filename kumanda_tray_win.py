@@ -70,7 +70,10 @@ class WinTray:
                 self.icon.stop()
             except Exception:  # noqa: BLE001
                 pass
-        self.window.destroy()  # webview.start() döner, main sunucuyu kapatır
+        try:
+            self.window.destroy()  # webview.start() döner, main sunucuyu kapatır
+        except Exception:  # noqa: BLE001 - the window never started (browser fallback): nothing else would end the app
+            os._exit(0)
 
     # --- kurulum ---
     def install(self, controller):

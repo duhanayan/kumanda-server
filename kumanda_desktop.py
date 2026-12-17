@@ -259,6 +259,28 @@ def run_in_browser(port, reason):
         + (f"\n\n{log}" if log else "")
     )
 
+def clear_download_marks(root):
+    """Windows: remove the "downloaded from the internet" mark (Zone.Identifier stream) from the bundle.
+
+    Explorer copies that mark onto every file it extracts from a downloaded zip, and .NET Framework then
+    refuses to load pythonnet's Python.Runtime.dll, so the window cannot open. Checks one file first,
+    so an unmarked bundle costs a single lookup. Returns how many marks were removed."""
+    probe = os.path.join(root, "pythonnet", "runtime", "Python.Runtime.dll")
+    if not os.path.exists(probe + ":Zone.Identifier"):
+        return 0
+    removed = 0
+    for folder, _, files in os.walk(root):
+        for name in files:
+            if name.endswith(":Zone.Identifier"):  # a plain file of that name (not Windows): skip it
+                continue
+            try:
+                os.remove(os.path.join(folder, name) + ":Zone.Identifier")
+                removed += 1
+            except OSError:  # no mark, or a file in use
+                pass
+    return removed
+
+
 def main(argv=None):
     args = parse_args(argv)
     if args.self_test:
@@ -267,6 +289,14 @@ def main(argv=None):
     os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
 
     import server
+
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        try:
+            n = clear_download_marks(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)))
+            if n:
+                __import__("kumanda_log").write(f"indirme işareti kaldırıldı: {n} dosya")
+        except Exception:  # noqa: BLE001 - best effort; the window code reports its own errors
+            pass
 
     try:
         import webview  # pywebview
