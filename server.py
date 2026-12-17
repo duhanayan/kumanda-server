@@ -2454,12 +2454,27 @@ def server_version():
         return ""
 
 
-def web_version():
-    """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler."""
+WEB_VERSION_TTL = 30.0  # sn; klasör her durum sorgusunda değil, en çok bu aralıkla taranır
+_web_version = {"value": "", "at": None}
+
+
+def web_version(now=None):
+    """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler.
+
+    Dosyalar yalnız güncellemede (ya da geliştirirken) değişir; sonuç kısa süre saklanır.
+    """
+    now = time.monotonic() if now is None else now
+    cached = _web_version
+    if cached["at"] is not None and 0 <= now - cached["at"] < WEB_VERSION_TTL:
+        return cached["value"]
     stamp = 0
     for root, _, files in os.walk(WEB_DIR):  # alt klasörler dahil (ör. web/i18n/)
         for name in files:
-            stamp = max(stamp, os.stat(os.path.join(root, name)).st_mtime_ns)
+            try:
+                stamp = max(stamp, os.stat(os.path.join(root, name)).st_mtime_ns)
+            except OSError:  # tarama sırasında silinen dosya
+                continue
+    _web_version.update(value=str(stamp), at=now)
     return str(stamp)
 
 

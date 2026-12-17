@@ -1701,7 +1701,7 @@ function drawSocialFrame() {
 }
 
 async function loadSocial() {
-  if (!social.open || DEMO) return;
+  if (!social.open || DEMO || document.hidden) return; // gizli sekmede sorgu yok
   // Önceki istek sürüyorsa bitince tekrar yükle (sohbet açılırken ilk yükleme kaçmasın)
   if (social.busy) { social.again = true; return; }
   social.busy = true;
@@ -2681,6 +2681,7 @@ $("#key-save").onclick = () => {
 // Ana döngü
 // ---------------------------------------------------------------------------
 let polling = false;
+let pollAgain = false;
 let pollTimer;
 // Bu kodla en az bir kez bağlanıldı mı? Bağlıyken bilgisayardan kesilirse (ör. başka telefon bağlandı)
 // uygulamadaki gibi kod silinir, başlangıç ekranına dönülür ve alttan bildirim çıkar.
@@ -2734,8 +2735,15 @@ async function poll() {
       showOffline(true);
     }
     polling = false;
+    // Sorgu sürerken yenileme istendi (çoğunlukla bir komuttan sonra): süren sorgu komuttan önceki durumu
+    // getirmiş olabilir, beklemeden bir daha sor.
+    if (pollAgain) { pollAgain = false; return poll(); }
+  } else {
+    pollAgain = true;
+    return;
   }
-  pollTimer = setTimeout(poll, 1000);
+  // Gizli sekmede sorgu durur; sekme geri gelince aşağıdaki dinleyici hemen tazeler.
+  if (!document.hidden) pollTimer = setTimeout(poll, 1000);
 }
 
 // Sayfa arka plandan dönünce hemen güncelle.

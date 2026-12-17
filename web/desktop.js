@@ -5,6 +5,7 @@
   const $ = (s) => document.querySelector(s);
   const HEADERS = { "X-Kumanda-Desktop": "1" };
   const POLL_MS = 2000;
+  const HIDDEN_POLL_MS = 15000;
   let lastUrl = null;
   let busy = false;
 
@@ -193,14 +194,21 @@
     }
   }
 
+  let pollTimer;
+
+  // Pencere gizliyken (tepside / menü çubuğunda) ekranı kimse görmüyor: seyrek sorgula, görününce hemen tazele.
   async function poll() {
+    clearTimeout(pollTimer);
     try {
       if (!busy) render(await api("GET", "/api/desktop/info"));
     } catch {
       $("#desk-error").textContent = t("desktop.serverError");
     }
-    setTimeout(poll, POLL_MS);
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, document.hidden ? HIDDEN_POLL_MS : POLL_MS);
   }
+
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 
   function toast(text) {
     const el = $("#toast");

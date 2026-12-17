@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Less background work:** the browser remote refreshes right after a command even when a poll is already on its way, and stops polling while its tab is hidden; the desktop window polls every 15 s instead of every 2 s while it is hidden; the web files are scanned for changes at most every 30 s instead of on every state request.
 - **Fixes from a full code read:** two update checks can no longer run at once (the 2-hourly check and a phone request could both download to the same file); error reports no longer carry the computer's name or the phone's device name in their log lines; declining a match ends the iPhone Live Activity instead of leaving "Match found" on the Lock Screen; game phase changes reach `logs/kumanda.log` as soon as the phone sees them (they used to lag up to 20 s); custom games are created as "League Remote NNNN".
 - **Diagnostics are live:** packaged builds send error reports and performance summaries to `https://reports.leagueremote.com`. Both are on by default (performance summaries used to be off) and each has its own switch in the Diagnostics section of the window. A copy run from source sends nothing unless `KUMANDA_TELEMETRY` is set. The report server must be deployed before this version is released.
 - **Updates are visible in the window:** while an update is downloaded or installed the desktop window shows what is happening, with a percentage while downloading. When the phone asks the desktop to update, the window comes up by itself.
