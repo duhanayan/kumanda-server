@@ -56,23 +56,6 @@
         <button id="btn-new-key" class="gold-btn" data-i18n="desktop.newKey">Yeni kod oluştur</button>
       </div>
 
-      <!-- Uygulama kurmadan: web arayüzünün QR'ı (telefon kamerasıyla okutulunca tarayıcıda açılır) -->
-      <details id="web" class="manual web-connect">
-        <summary data-i18n="desktop.web.title">Tarayıcıdan bağlan</summary>
-        <div class="web-body">
-          <div class="qr-frame small">
-            <div id="web-qr" class="qr" role="img" data-i18n-attr="aria-label:desktop.web.qrLabel"></div>
-          </div>
-          <div class="web-text">
-            <p data-i18n="desktop.web.help">Uygulama kurmadan bağlan: telefonun kamerasıyla bu kodu okut, League Remote tarayıcıda açılır.</p>
-            <p class="muted small" data-i18n="desktop.web.homeScreen">iPhone'da Paylaş → Ana Ekrana Ekle ile uygulama gibi kullanabilirsin.</p>
-            <p class="muted small" data-i18n="desktop.web.limits">Tarayıcıda telefon kilitliyken bildirim gelmez.</p>
-            <code id="web-url" dir="ltr">-</code>
-            <button id="btn-copy-web" class="outline-btn" data-i18n="desktop.web.copy">Bağlantıyı kopyala</button>
-          </div>
-        </div>
-      </details>
-
       <!-- iPhone bildirimleri (yalnız geliştirici: anahtar kuruluysa ya da KUMANDA_DEV=1): APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
       <details id="push" class="manual push" hidden>
         <summary><span data-i18n="desktop.push.title">Bildirimler</span>

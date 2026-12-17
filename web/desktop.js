@@ -24,25 +24,6 @@
     return r.json();
   }
 
-  let lastWebUrl;
-
-  async function copyWebUrl() {
-    const url = $("#web-url").textContent;
-    if (!url || url === "-") return;
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch (e) {
-      const r = document.createRange();
-      r.selectNodeContents($("#web-url"));
-      const sel = getSelection();
-      sel.removeAllRanges();
-      sel.addRange(r);
-      document.execCommand("copy");
-      sel.removeAllRanges();
-    }
-    toast(t("desktop.web.copied"));
-  }
-
   function render(d) {
     $("#desk-error").textContent = "";
     $("#computer-name").textContent = d.name || "-";
@@ -65,21 +46,6 @@
       lastUrl = d.pairUrl;
     }
     $("#no-lan").hidden = !!(d.hosts && d.hosts.length);
-
-    // Tarayıcıdan bağlan: web arayüzünün QR'ı
-    if (d.webUrl !== lastWebUrl) {
-      const wq = $("#web-qr");
-      if (d.webQrSvg) {
-        wq.innerHTML = d.webQrSvg; // sunucunun segno ile ürettiği SVG
-        wq.classList.remove("empty");
-      } else {
-        wq.textContent = t("desktop.qrUnavailable");
-        wq.classList.add("empty");
-      }
-      $("#web-url").textContent = d.webUrl || "-";
-      $("#btn-copy-web").disabled = !d.webUrl;
-      lastWebUrl = d.webUrl;
-    }
 
     const s = d.connected ? d.summoner : null;
     statusLine($("#st-client"), d.connected ? (s ? "desktop.clientConnectedAs" : "desktop.clientConnected") : "desktop.clientClosed",
@@ -488,16 +454,9 @@
     $("#confirm-yes").onclick = rotate;
     $("#confirm").onclick = (e) => { if (e.target.id === "confirm") confirmBox(false); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
-    $("#btn-copy-web").onclick = copyWebUrl;
     $("#pair-req-yes").onclick = () => decidePair(true);
     $("#btn-disconnect").onclick = disconnectPhone;
     $("#pair-req-no").onclick = () => decidePair(false);
-    // "Tarayıcıdan bağlan" açık/kapalı durumu hatırlanır
-    const web = $("#web");
-    try { web.open = localStorage.getItem("kumanda.webOpen") === "1"; } catch (e) { /* depolama yok */ }
-    web.addEventListener("toggle", () => {
-      try { localStorage.setItem("kumanda.webOpen", web.open ? "1" : "0"); } catch (e) { /* depolama yok */ }
-    });
     poll();
     fitWindow();
   });

@@ -4,7 +4,7 @@ LoL Kumanda - prototip sunucu.
 
 Bu program:
   1. Bilgisayarda açık olan League istemcisini bulur (port + geçici şifre).
-  2. Telefona web arayüzünü sunar.
+  2. Telefon uygulamasının konuştuğu JSON API'yi ve masaüstü penceresinin sayfasını sunar.
   3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
 
 Sadece Python'un yerleşik kütüphanelerini kullanır (isteğe bağlı: QR için segno,
@@ -2454,30 +2454,6 @@ def server_version():
         return ""
 
 
-WEB_VERSION_TTL = 30.0  # sn; klasör her durum sorgusunda değil, en çok bu aralıkla taranır
-_web_version = {"value": "", "at": None}
-
-
-def web_version(now=None):
-    """Arayüz dosyalarının sürümü: değişince telefon sayfayı kendiliğinden yeniler.
-
-    Dosyalar yalnız güncellemede (ya da geliştirirken) değişir; sonuç kısa süre saklanır.
-    """
-    now = time.monotonic() if now is None else now
-    cached = _web_version
-    if cached["at"] is not None and 0 <= now - cached["at"] < WEB_VERSION_TTL:
-        return cached["value"]
-    stamp = 0
-    for root, _, files in os.walk(WEB_DIR):  # alt klasörler dahil (ör. web/i18n/)
-        for name in files:
-            try:
-                stamp = max(stamp, os.stat(os.path.join(root, name)).st_mtime_ns)
-            except OSError:  # tarama sırasında silinen dosya
-                continue
-    _web_version.update(value=str(stamp), at=now)
-    return str(stamp)
-
-
 def client_locale():
     """İstemcinin dili (ör. "tr_TR"). Bir kez alınıp saklanır."""
     with _cache_lock:
@@ -2662,7 +2638,7 @@ def build_state():
         phase = difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase"))
     except LCUOffline:
         difflog.note_phase(None)
-        st = {"connected": False, "webVersion": web_version()}
+        st = {"connected": False}
         # Telefondan League başlatıldıysa: Riot Client açılıyor / oturum bekleniyor / League açılıyor.
         stage = LAUNCHER.stage()
         if stage:
@@ -2670,7 +2646,7 @@ def build_state():
         return st
 
     LAUNCHER.reset_stage()
-    st = {"connected": True, "phase": phase or "None", "webVersion": web_version(),
+    st = {"connected": True, "phase": phase or "None",
           "locale": client_locale(),
           "autopilot": {"enabled": _auto.get("enabled"), "last": _auto_events[0] if _auto_events else None,
                         "firstPicks": autopilot.first_picks(_auto)}}
@@ -3358,20 +3334,12 @@ def push_send_test():
     return 200, {"results": results, "status": PUSH.desktop_status()}
 
 
-def web_url(host="localhost"):
-    return f"http://{host}:{PORT}/?k={ACCESS_KEY}"
-
-
 def desktop_info():
     """Masaüstü sayfasının gösterdiği her şey (QR, adres, durum)."""
     hosts = lan_hosts()
     url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
     if _qr_cache["url"] != url:
         _qr_cache.update(url=url, svg=pairing.qr_svg(url))
-    # Uygulama kurmadan bağlanmak için: telefon kamerasıyla okutulunca web arayüzü tarayıcıda açılır.
-    web = web_url(hosts[0]) if hosts else None
-    if _qr_cache.get("webUrl") != web:
-        _qr_cache.update(webUrl=web, webSvg=pairing.qr_svg(web) if web else None)
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
         connected = True
@@ -3380,7 +3348,6 @@ def desktop_info():
     return {
         "name": SERVER_NAME, "hosts": hosts, "port": PORT, "key": ACCESS_KEY,
         "pairUrl": url, "qrSvg": _qr_cache["svg"],
-        "webUrl": web, "webQrSvg": _qr_cache["webSvg"],
         "connected": connected, "phase": phase, "phones": phone_count(), "phone": connected_phone(),
         "summoner": hello_summoner() if connected else None,
         "pairRequests": pending_pair_requests(),
@@ -3812,7 +3779,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(503, err("CLIENT_NOT_FOUND", "League istemcisi bulunamadı"))
             return self._send(404, err("NOT_FOUND", "Bulunamadı"))
 
-        # Statik dosyalar (arayüz). Bunlarda gizli bilgi yok, kod gerekmez.
+        # Statik dosyalar: masaüstü penceresinin sayfası (yalnız bu bilgisayardan) ve onun kullandığı yazı tipi, stil,
+        # dil dosyaları. Kök adres, kaldırılan tarayıcı arayüzünün yerine uygulamayı gösteren kısa bir sayfadır.
+        # Bunlarda gizli bilgi yok, kod gerekmez.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
         if rel in DESKTOP_FILES and not self._from_local():
             return self._send(404, b"Not found", "text/plain")
@@ -3935,8 +3904,7 @@ def print_banner(qr=True):
     print("  LoL Kumanda çalışıyor")
     print("  ─────────────────────")
     print(f"  Bilgisayar:    {SERVER_NAME}")
-    print(f"  Telefonda aç:  http://{ip}:{PORT}/?k={ACCESS_KEY}")
-    print(f"  Bu bilgisayarda aç:  http://localhost:{PORT}/?k={ACCESS_KEY}")
+    print(f"  Adres:         {ip}:{PORT}")
     print(f"  Eşleştirme:    {url}")
     print(f"  Bildirimler:   {push_banner()}")
     print()
