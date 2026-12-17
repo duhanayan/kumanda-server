@@ -233,6 +233,7 @@ class Updater:
         self.on_requested = on_requested  # called once when a phone-requested update starts (show the window)
         self._last_request = None  # monotonic time of the last phone request (rate limit)
         self._lock = threading.Lock()
+        self._checking = threading.Lock()  # one check (and download) at a time
         self._stop = threading.Event()
 
     def status(self):
@@ -259,7 +260,18 @@ class Updater:
 
     # --- check + download ---
     def check(self):
-        """One check; downloads and unpacks a newer release. Returns the state."""
+        """One check; downloads and unpacks a newer release. Returns the state.
+
+        Only one check runs at a time: the 2-hourly loop and a phone request can both get here, and two
+        downloads would write the same `.part` file. The second caller returns the current state at once."""
+        if not self._checking.acquire(blocking=False):
+            return self.state
+        try:
+            return self._check()
+        finally:
+            self._checking.release()
+
+    def _check(self):
         with self._lock:
             if self.state in ("downloading", "ready", "installing"):
                 return self.state

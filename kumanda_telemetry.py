@@ -37,6 +37,8 @@ def builtin_url(frozen=None):
     göndermez; denemek için KUMANDA_TELEMETRY=<adres> verilir."""
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
     return DEFAULT_URL if frozen else ""
+
+
 SCHEMA = 1
 SETTINGS_NAME = "telemetry.json"
 QUEUE_NAME = "telemetry-queue.json"

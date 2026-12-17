@@ -9,6 +9,7 @@ eklentisindeki `KumandaActivityAttributes.ContentState` ile ve relay/main.ts'dek
 | `queue`      | aşama `Matchmaking` (since = sıraya giriş)            | yok                       |
 | `found`      | `ReadyCheck`, benim yanıtım `None`                    | kabul süresinin sonu      |
 | `accepted`   | `ReadyCheck`, kabul ettim                             | yok                       |
+| (biter)      | `ReadyCheck`, reddettim                               |                           |
 | `ban`/`pick` | şampiyon seçiminde sıra bende                         | seçim sayacının sonu      |
 | `waiting`    | şampiyon seçimi, sıra başkasında                      | sayaç (varsa)             |
 | `locked`     | şampiyonum kilitli, seçim sürüyor                     | sayaç (varsa)             |
@@ -78,6 +79,10 @@ class ActivityTracker:
             since = self.queue_since
             if rc.get("playerResponse") == "Accepted":
                 return {"phase": "accepted", "since": since, "queue": queue, "champion": "", "auto": auto}
+            if rc.get("playerResponse") == "Declined":
+                # Declined: the player left the queue; "Match found" with Accept must not stay on the Lock Screen.
+                self.queue_since = None
+                return None
             timer = rc.get("timer")
             left = READY_CHECK_SECONDS - (timer if isinstance(timer, (int, float)) else 0)
             return {"phase": "found", "since": since, "queue": queue, "champion": "", "auto": auto,

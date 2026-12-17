@@ -281,6 +281,18 @@ class EndpointTest(unittest.TestCase):
         except HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
+    def test_names_from_the_log_are_scrubbed_from_reports(self):
+        s = self.server
+        with mock.patch.object(s, "SERVER_NAME", "Ayse-PC"), mock.patch.dict(s._phone, {"name": "Ayse's iPhone"}), \
+                mock.patch.object(s.PUSH.devices, "all", lambda: [{"name": "Ayse Pixel 9"}, {"name": "X"}, {}]):
+            secrets = s.telemetry_secrets()
+            line = tm.scrub("eşleşme: Ayse's iPhone bağlandı; Bilgisayar: Ayse-PC; cihaz kaydedildi (Ayse Pixel 9)",
+                            secrets)
+        for leak in ("Ayse's iPhone", "Ayse-PC", "Ayse Pixel 9", "Ayse"):
+            self.assertNotIn(leak, line)
+        self.assertNotIn("X", secrets)  # çok kısa adlar sıradan sözcükleri silmesin
+        self.assertEqual(secrets[0], s.ACCESS_KEY)
+
     def test_switches(self):
         state = tm.Telemetry(tempfile.mkdtemp(), "1.7.0", url="http://reports.test", opener=Opener(), env={})
         with mock.patch.object(tm, "_state", state):

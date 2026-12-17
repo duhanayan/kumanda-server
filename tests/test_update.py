@@ -151,6 +151,18 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(u.status(), {"state": "ready", "version": "1.4.1", "progress": None, "requested": False})
         self.assertTrue(os.path.isfile(os.path.join(u.staged, "Kumanda.exe")))
 
+    def test_a_second_check_does_not_run_while_one_is_running(self):
+        calls = []
+        u = self.updater(windows_zip())
+        real = u.opener
+        u.opener = lambda url: (calls.append(url), real(url))[1]
+        with u._checking:  # the 2-hourly loop is in the middle of a check
+            u.state = "checking"
+            self.assertEqual(u.check(), "checking")
+        self.assertEqual(calls, [], "ikinci denetim ağa çıkmamalı")
+        self.assertEqual(u.check(), "ready")  # kilit bırakılınca olağan denetim çalışır
+        self.assertEqual(len(calls), 2)
+
     def test_download_reports_progress_when_the_size_is_known(self):
         payload = windows_zip() + b"\0" * (3 * 1024 * 1024)  # several 1 MiB chunks
         seen = []
