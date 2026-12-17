@@ -3116,6 +3116,31 @@ def create_custom_lobby(p, pick="blind"):
     })
 
 
+CUSTOM_START_WAIT = 3.0  # sn: özel oyun başlat dendikten sonra aşamanın Lobby'den çıkması için beklenen süre
+
+
+def start_custom():
+    """Özel oyunu başlatır.
+
+    İstemci isteği 2xx ile kabul edip oyunu başlatmayabiliyor (ör. turnuva seçiminde rakip takım boşken):
+    aşama Lobby'de kalır, telefon da "başladı" sanıp bekler. Aşama kısa sürede değişmezse hata döner.
+    Aşama okunamıyorsa (istemci yanıt vermiyor) hüküm verilmez, istemcinin yanıtı olduğu gibi iletilir."""
+    status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
+    if status >= 400:
+        return status, data
+    stuck = isinstance(data, dict) and data.get("success") is False
+    deadline = time.monotonic() + CUSTOM_START_WAIT
+    while not stuck:
+        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+        if phase != "Lobby":
+            return status, data  # başladı (ya da aşama okunamadı)
+        if time.monotonic() >= deadline:
+            stuck = True
+            break
+        time.sleep(0.25)
+    return 409, err("CUSTOM_START_FAILED", "İstemci oyunu başlatmadı. İki takımın da hazır olduğunu kontrol et.")
+
+
 def change_pick_type(pick):
     """Özel lobinin seçim türünü değiştirir: istemci kurulu lobide değiştirmediği için lobi aynı
     modla yeniden açılır ve botlar geri eklenir. Diğer oyuncular lobiden çıkar (telefon önceden uyarır)."""
@@ -3215,7 +3240,7 @@ def do_action(a):
     if t == "change_pick_type":
         return change_pick_type(a.get("pickType"))
     if t == "start_custom":
-        return lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
+        return start_custom()
     if t == "leave_lobby":
         return lcu.request("DELETE", "/lol-lobby/v2/lobby")
     if t == "quit_champselect":
