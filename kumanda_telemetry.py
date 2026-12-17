@@ -135,9 +135,14 @@ def rss_mb():
                                                    "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
             pmc = PMC()
             pmc.cb = ctypes.sizeof(PMC)
-            k32 = ctypes.windll.kernel32
+            k32 = ctypes.WinDLL("kernel32")
             k32.GetCurrentProcess.restype = wintypes.HANDLE
-            if ctypes.windll.psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+            k32.GetCurrentProcess.argtypes = []
+            # İmza tanımlanmazsa -1 sözde tanıtıcısı int'e sığmaz ve çağrı hata verir.
+            get_info = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+            get_info.restype = wintypes.BOOL
+            get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            if get_info(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
                 return pmc.WorkingSetSize / 1048576
             return None
         if sys.platform == "darwin":

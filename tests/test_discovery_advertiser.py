@@ -16,7 +16,9 @@ class FakeDnsSd:
     """`DNSServiceRegister` ailesinin sahtesi: kayıtları sayar, istenince bağlantı koptu der."""
 
     def __init__(self):
-        self.read_fd, self.write_fd = os.pipe()
+        # Soket çifti: Windows'ta select yalnızca soketlerle çalışır.
+        self._r, self._w = socket.socketpair()
+        self.read_fd, self.write_fd = self._r.fileno(), self._w.fileno()
         self.registered = []
         self.released = 0
         self.fail_next_result = False
@@ -30,7 +32,7 @@ class FakeDnsSd:
         return self.read_fd
 
     def DNSServiceProcessResult(self, ref):  # noqa: N802
-        os.read(self.read_fd, 1)
+        self._r.recv(1)
         if self.fail_next_result:
             self.fail_next_result = False
             return -65563  # kDNSServiceErr_ServiceNotRunning
@@ -40,8 +42,11 @@ class FakeDnsSd:
         self.released += 1
 
     def close(self):
-        os.close(self.read_fd)
-        os.close(self.write_fd)
+        self._r.close()
+        self._w.close()
+
+    def poke(self):
+        self._w.send(b"x")
 
 
 def wait_for(cond, timeout=3.0):
@@ -92,14 +97,14 @@ class SystemAdvertiserTest(unittest.TestCase):
         adv = self.start()
         self.assertTrue(wait_for(lambda: adv.registrations == 1))
         self.lib.fail_next_result = True
-        os.write(self.lib.write_fd, b"x")
+        self.lib.poke()
         self.assertTrue(wait_for(lambda: adv.registrations == 2), "kayıt yenilenmedi")
         self.assertGreaterEqual(self.lib.released, 1)
 
     def test_reply_without_error_keeps_the_registration(self):
         adv = self.start()
         self.assertTrue(wait_for(lambda: adv.registrations == 1))
-        os.write(self.lib.write_fd, b"x")
+        self.lib.poke()
         time.sleep(0.3)
         self.assertEqual(adv.registrations, 1)
 
