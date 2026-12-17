@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LoL Kumanda — prototip sunucu.
+LoL Kumanda - prototip sunucu.
 
 Bu program:
   1. Bilgisayarda açık olan League istemcisini bulur (port + geçici şifre).
@@ -324,15 +324,15 @@ def is_tft_mode(mode):
 
 # Sunucunun kendi ürettiği mod adları (özel oyunlar): kod -> Türkçe ad
 CUSTOM_NAMES = {
-    "custom_sr": "Sihirdar Vadisi — özel oyun",
-    "custom_draft": "Sihirdar Vadisi — özel oyun (seçmeli)",
-    "custom_all_random": "Sihirdar Vadisi — özel oyun (tamamen rastgele)",
-    "custom_tournament": "Sihirdar Vadisi — özel oyun (turnuva seçmeli)",
-    "custom_aram": "ARAM — özel oyun",
-    "custom_aram_draft": "ARAM — özel oyun (seçmeli)",
-    "custom_aram_all_random": "ARAM — özel oyun (tamamen rastgele)",
-    "custom_aram_tournament": "ARAM — özel oyun (turnuva seçmeli)",
-    "custom_aram_mayhem": "ARAM: Mayhem — özel oyun",
+    "custom_sr": "Sihirdar Vadisi, özel oyun",
+    "custom_draft": "Sihirdar Vadisi, özel oyun (seçmeli)",
+    "custom_all_random": "Sihirdar Vadisi, özel oyun (tamamen rastgele)",
+    "custom_tournament": "Sihirdar Vadisi, özel oyun (turnuva seçmeli)",
+    "custom_aram": "ARAM, özel oyun",
+    "custom_aram_draft": "ARAM, özel oyun (seçmeli)",
+    "custom_aram_all_random": "ARAM, özel oyun (tamamen rastgele)",
+    "custom_aram_tournament": "ARAM, özel oyun (turnuva seçmeli)",
+    "custom_aram_mayhem": "ARAM: Mayhem, özel oyun",
     "practice": "Antrenman aracı",
     "custom": "Özel oyun",
 }
@@ -2127,7 +2127,7 @@ def fallback_allowed(kind, taken):
 
 
 def visible_name(p):
-    """Şampiyon seçiminde takım arkadaşının adı — istemci gösteriyorsa.
+    """Şampiyon seçiminde takım arkadaşının adı - istemci gösteriyorsa.
 
     Dereceli maçlarda Riot adları gizleyebilir: `nameVisibilityType` "HIDDEN" ise ad gönderilmez ve
     gösterilmez (Riot kuralı; gizli adı başka yoldan bulmaya çalışmıyoruz). "VISIBLE" (normal/özel oyun)

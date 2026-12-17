@@ -1,4 +1,4 @@
-// LoL Kumanda — dil desteği
+// LoL Kumanda - dil desteği
 // Dil dosyaları web/i18n/<locale>.js içinde; sadece etkin dilin dosyası yüklenir.
 // Varsayılan dil telefonun dili; Profil sekmesinden seçilen dil telefonda saklanır.
 

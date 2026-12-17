@@ -2,16 +2,17 @@
 
 **League Remote**: League of Legends phone remote (desktop app, iOS/Android app and web interface)
 
-Effective date: **2026-12-09**
+Effective date: **2026-12-17**
 
 A Turkish translation is provided at the end: [Turkish translation (Türkçe)](#turkish-translation-türkçe).
 
 ## Summary
 
-League Remote does not collect, sell or share any personal data. There are no accounts, no analytics,
-no advertising and no tracking. Your game data stays between your phone and your own computer on
-your local network. The only exception is optional iPhone notifications, which pass through a small
-relay that stores nothing (see "Push notifications" below).
+League Remote does not sell or share personal data. There are no accounts and no advertising. Your
+game data stays between your phone and your own computer on your local network. Optional iPhone
+notifications pass through a small relay that stores nothing (see "Push notifications" below), and
+the apps send diagnostic reports that contain no Riot ID, chat, friends or other personal details
+and can be turned off at any time (see "Diagnostic reports" below).
 
 ## How League Remote works
 
@@ -20,16 +21,13 @@ relay that stores nothing (see "Push notifications" below).
   interface on your local network.
 - The **phone app** and the **web interface** connect directly to that desktop app over your local
   network (Wi-Fi). Nothing is routed through servers operated by the developer, except optional
-  iPhone notifications (see "Push notifications" below) and diagnostic reports (see "Data we collect").
+  iPhone notifications (see "Push notifications" below).
 
 ## Data we collect
 
-**Only diagnostic reports, and only while they are switched on.** The developer does not collect names,
-Riot IDs, match history, friends or chat. Both apps can send error reports and performance summaries to
-`reports.leagueremote.com`; both are on by default and each has its own switch (phone: Profile →
-Diagnostics; desktop: Diagnostics section of the window). Personal data is removed before sending. The
-full, current text is the policy on [leagueremote.com/privacy.html](https://leagueremote.com/privacy.html).
-The notification relay described below only passes messages on to Apple and keeps nothing.
+**Only diagnostic reports.** The developer does not collect names, Riot IDs, match history, friends
+or chat. Diagnostic reports are described under "Diagnostic reports" below. The notification relay
+described below only passes messages on to Apple and keeps nothing.
 
 ## Data processed on your own devices
 
@@ -62,6 +60,26 @@ the server you connect to:
 The phone app and the web interface connect only to your own computer; fonts are bundled and game
 images come from your computer. The only exception is the phone app's demo mode, which loads
 champion and icon images from CommunityDragon.
+
+## Diagnostic reports
+
+To find and fix errors and slow spots, the phone app and the desktop app send diagnostic reports to
+the developer's report server (`reports.leagueremote.com`). Cloudflare hosts it as a service provider
+and may process the data outside your country.
+
+- **What is sent:** error reports (the kind of error, where in the app's code it happened, the screen
+  you were on and the app's recent log lines) and performance summaries (how smoothly screens run,
+  battery and heat, speed, memory use), together with the app version, operating system, device model
+  and a random installation ID that is not linked to you or your Riot account.
+- **What is never sent:** Riot IDs, player names, friends, chat, match details, your access key,
+  passwords or e-mail addresses. Your IP address is not stored.
+- **Purpose and legal basis:** keeping the apps working and fast, which is the developer's legitimate
+  interest (EU GDPR, Turkish KVKK). Reports are not used for advertising or profiling and are not
+  sold or shared.
+- **How long:** reports are deleted automatically after at most 180 days.
+- **Turning them off:** there is one switch for error reports and one for performance statistics, in
+  the phone app under **Profile → Diagnostics** and in the desktop app's window under
+  **Diagnostics**. Turning a switch off stops sending at once.
 
 ## Permissions
 
@@ -97,15 +115,16 @@ match or your turn; it connects only to your computer.
 
 ## Third parties
 
-League Remote does not include third-party analytics, advertising or tracking SDKs. League Remote communicates
-only with the League client on your computer, the game's local Live Client Data API, GitHub and
-CommunityDragon (see "Internet connections" above), and, only if you turn on iPhone notifications,
-the League Remote push relay (hosted on Cloudflare Workers) and Apple APNs. Your use of League of Legends is
-governed by Riot Games' own terms and privacy policy.
+League Remote does not include third-party advertising or tracking SDKs. Besides the League client on
+your computer and the game's local Live Client Data API, it communicates with GitHub and
+CommunityDragon (see "Internet connections" above), the developer's report server (hosted on
+Cloudflare) and, if you turn on iPhone notifications, the League Remote push relay (hosted on
+Cloudflare Workers) and Apple APNs. Your use of League of Legends is governed by Riot Games' own
+terms and privacy policy.
 
 ## Children
 
-League Remote does not knowingly collect any data from anyone, including children.
+League Remote is not directed at children and does not knowingly collect personal data from them.
 
 ## Changes
 
@@ -130,10 +149,11 @@ associated properties are trademarks or registered trademarks of Riot Games, Inc
 
 ### Özet
 
-League Remote hiçbir kişisel veri toplamaz, satmaz veya paylaşmaz. Hesap, analiz, reklam ve izleme
-yoktur. Oyun verilerin yerel ağında, telefonun ile kendi bilgisayarın arasında kalır. Tek istisna
-isteğe bağlı iPhone bildirimleridir: bunlar hiçbir şey saklamayan küçük bir röleden geçer (aşağıdaki
-"Anlık bildirimler" bölümüne bak).
+League Remote kişisel veri satmaz veya paylaşmaz. Hesap ve reklam yoktur. Oyun verilerin yerel
+ağında, telefonun ile kendi bilgisayarın arasında kalır. İsteğe bağlı iPhone bildirimleri hiçbir şey
+saklamayan küçük bir röleden geçer (aşağıdaki "Anlık bildirimler" bölümüne bak). Uygulamalar ayrıca
+tanılama raporları gönderir; bu raporlarda Riot ID, sohbet, arkadaş veya başka kişisel bilgi yoktur
+ve istediğin zaman kapatılabilir (aşağıdaki "Tanılama raporları" bölümüne bak).
 
 ### League Remote nasıl çalışır
 
@@ -146,9 +166,9 @@ isteğe bağlı iPhone bildirimleridir: bunlar hiçbir şey saklamayan küçük 
 
 ### Topladığımız veriler
 
-**Hiçbiri.** Geliştirici League Remote'tan hiçbir veri toplamaz veya saklamaz: ad, Riot ID, maç geçmişi,
-cihaz kimliği, kullanım istatistiği veya çökme raporu yoktur. Aşağıda anlatılan bildirim rölesi
-mesajları yalnız Apple'a iletir ve hiçbir şey tutmaz.
+**Yalnız tanılama raporları.** Geliştirici ad, Riot ID, maç geçmişi, arkadaş veya sohbet toplamaz.
+Tanılama raporları aşağıda "Tanılama raporları" bölümünde anlatılır. Aşağıda anlatılan bildirim
+rölesi iletileri yalnız Apple'a aktarır ve hiçbir şey saklamaz.
 
 ### Kendi cihazlarında işlenen veriler
 
@@ -181,6 +201,26 @@ sunucu IP adresini görür:
 Telefon uygulaması ve web arayüzü yalnız kendi bilgisayarına bağlanır; yazı tipleri uygulamayla
 gelir, oyun görselleri bilgisayarından alınır. Tek istisna telefon uygulamasının demo modudur: şampiyon
 ve simge görsellerini CommunityDragon'dan yükler.
+
+### Tanılama raporları
+
+Hataları ve yavaş çalışan yerleri bulup düzeltmek için telefon uygulaması ve masaüstü uygulaması,
+geliştiricinin rapor sunucusuna (`reports.leagueremote.com`) tanılama raporları gönderir. Sunucuyu
+hizmet sağlayıcı olarak Cloudflare barındırır ve verileri ülken dışında işleyebilir.
+
+- **Ne gönderilir:** hata raporları (hatanın türü, uygulama kodunda nerede oluştuğu, o sırada açık
+  olan ekran ve uygulamanın son günlük satırları) ve performans özetleri (ekranların akıcılığı, pil
+  ve ısınma, hız, bellek kullanımı); bunlarla birlikte uygulama sürümü, işletim sistemi, cihaz modeli
+  ve seninle ya da Riot hesabınla ilişkilendirilmeyen rastgele bir kurulum kimliği.
+- **Ne asla gönderilmez:** Riot ID, oyuncu adları, arkadaşlar, sohbet, maç ayrıntıları, erişim
+  anahtarın, parolalar veya e-posta adresleri. IP adresin saklanmaz.
+- **Amaç ve hukuki dayanak:** uygulamaların çalışır ve hızlı kalması; bu, geliştiricinin meşru
+  menfaatidir (AB GDPR, KVKK). Raporlar reklam veya profilleme için kullanılmaz, satılmaz ve
+  paylaşılmaz.
+- **Ne kadar süre:** raporlar en geç 180 gün sonra kendiliğinden silinir.
+- **Kapatmak için:** hata raporları ve performans istatistikleri için ayrı birer düğme vardır;
+  telefon uygulamasında **Profil → Tanılama**, masaüstü uygulamasının penceresinde **Tanılama**
+  bölümünde. Düğmeyi kapatınca gönderim hemen durur.
 
 ### İzinler
 
@@ -215,15 +255,16 @@ tutar; yalnız bilgisayarına bağlanır.
 
 ### Üçüncü taraflar
 
-League Remote'ta üçüncü taraf analiz, reklam veya izleme SDK'sı yoktur. League Remote yalnız bilgisayarındaki
-League istemcisiyle, oyunun yerel Live Client Data API'siyle, GitHub ve CommunityDragon ile
-(yukarıdaki "internet bağlantıları" bölümüne bak) ve yalnız iPhone bildirimlerini açarsan League Remote
-bildirim rölesi (Cloudflare Workers üzerinde) ve Apple APNs ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi koşullarına ve gizlilik
-politikasına tabidir.
+League Remote'ta üçüncü taraf reklam veya izleme SDK'sı yoktur. League Remote, bilgisayarındaki
+League istemcisi ve oyunun yerel Live Client Data API'si dışında GitHub ve CommunityDragon ile
+(yukarıdaki "internet bağlantıları" bölümüne bak), geliştiricinin rapor sunucusuyla (Cloudflare
+üzerinde) ve iPhone bildirimlerini açarsan League Remote bildirim rölesi (Cloudflare Workers
+üzerinde) ve Apple APNs ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi
+koşullarına ve gizlilik politikasına tabidir.
 
 ### Çocuklar
 
-League Remote, çocuklar dahil hiç kimseden bilerek veri toplamaz.
+League Remote çocuklara yönelik değildir ve çocuklardan bilerek kişisel veri toplamaz.
 
 ### Değişiklikler
 

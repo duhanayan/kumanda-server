@@ -1,4 +1,4 @@
-"""Kumanda — dosya yolları ve erişim kodu.
+"""Kumanda - dosya yolları ve erişim kodu.
 
 Yazılabilir veriler (.kumanda_key, autopilot.json, debug/):
   - Kaynaktan çalışırken (python3 server.py) eskisi gibi depo klasöründe durur.

@@ -1,4 +1,4 @@
-"""Kumanda — Windows tepsi simgesi (pystray + Pillow).
+"""Kumanda - Windows tepsi simgesi (pystray + Pillow).
 
 Pencerenin X'i ve küçültme düğmesi pencereyi gizler; simgeye sol tık pencereyi geri getirir,
 sağ tık menüsü: Kumanda'yı aç / Çıkış.

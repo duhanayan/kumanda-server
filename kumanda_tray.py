@@ -1,4 +1,4 @@
-"""Kumanda — tepsi / menü çubuğu, tek örnek ve açılışta başlatma (platformdan bağımsız kısım).
+"""Kumanda - tepsi / menü çubuğu, tek örnek ve açılışta başlatma (platformdan bağımsız kısım).
 
 - Pencere kapatılınca (Windows'ta küçültülünce de) uygulama kapanmaz, tepside (macOS'te menü
   çubuğunda) çalışmaya devam eder. Oturumdaki ilk gizlemede bir bildirim bunu söyler.

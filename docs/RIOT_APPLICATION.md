@@ -1,4 +1,4 @@
-# Riot Developer Portal — product application texts
+# Riot Developer Portal - product application texts
 
 This file contains ready-made texts for registering Kumanda as a product on the
 [Riot Developer Portal](https://developer.riotgames.com/) (and for requesting a Production API key later).
@@ -90,7 +90,7 @@ https://leagueremote.com/terms.html
 ## Product type / category
 
 ```
-Companion app (desktop + mobile) — League of Legends client remote control
+Companion app (desktop + mobile) - League of Legends client remote control
 ```
 
 ## Short description
@@ -112,7 +112,7 @@ It has three parts:
 Features:
 - Lobby and queue: create lobbies (League of Legends and Teamfight Tactics queues), change mode and role preferences, Swiftplay picks (two roles, a champion for each), custom games with pick type (blind, draft, all random, tournament draft), start/stop matchmaking, invite friends, custom-game bots.
 - Ready check: accept or decline from the phone, or turn on auto-accept.
-- Champion select: hover, pick, ban, trades/swaps, ARAM bench, summoner spells, rune pages and skins — the same actions the client menus offer.
+- Champion select: hover, pick, ban, trades/swaps, ARAM bench, summoner spells, rune pages and skins - the same actions the client menus offer.
 - Friends and chat: friend list, direct messages, lobby chat, invitations.
 - Pre-game player analysis: rank, recent games and champion mastery of the players in the user's own match, using only data the League client itself already shows to the player. Hidden names stay hidden.
 - Live game status: from the official Live Client Data API (127.0.0.1:2999), showing only the user's own team view.
@@ -127,7 +127,7 @@ What Kumanda does NOT do:
 - It does not provide enemy summoner spell timers, jungle timers or any other in-game timers or advantages.
 - It does not collect or transmit any personal or game data off the user's own network.
 
-Kumanda is free with no ads, no paid tiers and no in-app purchases. Website: https://leagueremote.com — source code: https://github.com/duhanayan/kumanda-server
+Kumanda is free with no ads, no paid tiers and no in-app purchases. Website: https://leagueremote.com - source code: https://github.com/duhanayan/kumanda-server
 ```
 
 ## How does your product use the League Client API (LCU)?
@@ -147,7 +147,7 @@ Kumanda is designed to comply with Riot's General Policies, the Game Integrity p
 
 - No hidden information: Kumanda only shows data the League client or Live Client Data API already shows to the player. Names Riot hides in champion select (nameVisibilityType HIDDEN) stay hidden. No enemy tracking (e.g. enemy wait times, enemy spell or jungle timers).
 - No dodging: Kumanda has no dodge feature and no feature that helps a player avoid a game. "Quit" is only offered in custom games, where the client itself offers it.
-- No in-game automation: Kumanda never interacts with the game process — no input simulation, memory reading, injection or overlays. Optional auto mode only applies the player's own presets in pre-game client menus (accept, pick, ban, runes, spells), the same actions a player performs by clicking.
+- No in-game automation: Kumanda never interacts with the game process - no input simulation, memory reading, injection or overlays. Optional auto mode only applies the player's own presets in pre-game client menus (accept, pick, ban, runes, spells), the same actions a player performs by clicking.
 - No competitive advantage: no timers, no de-anonymization, no scouting beyond what the client displays. Pre-game analysis is limited to players in the user's own match and data the client already exposes.
 - Free core features: everything is free, open source, no ads, no paywalls, no in-app purchases.
 - Legal boilerplate: the required "isn't endorsed by Riot Games" notice is shown in the README, the privacy policy and in the app UI (Profile screen), in 22 languages.
@@ -177,7 +177,7 @@ Planned (optional, opt-in) features that need the Riot API, served through a sma
 
 1. Riot Sign-On (RSO): the user signs in with their Riot account so the phone app can show their own data when the PC is off.
 2. Profile and match history when the PC is off: the user's own rank, recent matches and champion mastery.
-3. Friend's live game: when a friend is in game, show that game's public spectator data (champions, teams, game mode, duration) — the same information the client's spectate feature exposes.
+3. Friend's live game: when a friend is in game, show that game's public spectator data (champions, teams, game mode, duration) - the same information the client's spectate feature exposes.
 4. Server status: show League server status/incidents for the user's region.
 
 Endpoints:
@@ -212,13 +212,13 @@ Kumanda isn't endorsed by Riot Games and doesn't reflect the views or opinions o
 
 Images (phone screens + desktop window). Phone shots are taken in the app's demo mode with sample data (`--dart-define=KUMANDA_SHOTS=true`); player names are fictional.
 
-- [x] `01-desktop-pairing.png` — desktop window: pairing QR code, client and connected phone status
-- [x] `02-phone-modes.png` — game mode selection on the phone
-- [x] `03-phone-lobby.png` — lobby: team, role preferences (or Swiftplay picks), lobby chat, "Find Match"
-- [x] `04-phone-ready-check.png` — "Match found" accept/decline screen
-- [x] `05-phone-champ-select.png` — champion select (players outside the user's premade show as "Teammate": hidden names stay hidden)
-- [x] `06-phone-runes.png` — rune page, summoner spells and skin selection after locking in
-- [x] `07-phone-analysis.png` — pre-game analysis (only players in the user's own match)
-- [x] `08a-phone-friends.png`, `08b-phone-chat.png` — friends and chat
-- [x] `09-phone-autopilot.png` — auto mode settings per role and the auto-accept switch (client menus only)
-- [x] `10-phone-profile-legal.png` — Profile screen: legal notice visible
+- [x] `01-desktop-pairing.png` - desktop window: pairing QR code, client and connected phone status
+- [x] `02-phone-modes.png` - game mode selection on the phone
+- [x] `03-phone-lobby.png` - lobby: team, role preferences (or Swiftplay picks), lobby chat, "Find Match"
+- [x] `04-phone-ready-check.png` - "Match found" accept/decline screen
+- [x] `05-phone-champ-select.png` - champion select (players outside the user's premade show as "Teammate": hidden names stay hidden)
+- [x] `06-phone-runes.png` - rune page, summoner spells and skin selection after locking in
+- [x] `07-phone-analysis.png` - pre-game analysis (only players in the user's own match)
+- [x] `08a-phone-friends.png`, `08b-phone-chat.png` - friends and chat
+- [x] `09-phone-autopilot.png` - auto mode settings per role and the auto-accept switch (client menus only)
+- [x] `10-phone-profile-legal.png` - Profile screen: legal notice visible

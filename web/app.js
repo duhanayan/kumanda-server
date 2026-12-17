@@ -1,4 +1,4 @@
-// LoL Kumanda — telefon arayüzü
+// LoL Kumanda - telefon arayüzü
 // Her saniye sunucudan durumu alır ve hangi ekranın gösterileceğine karar verir.
 
 const $ = (s) => document.querySelector(s);
@@ -744,7 +744,7 @@ function picPlaceholder(pos, enemy) {
 function teamRow(p) {
   const pic = el("div", { class: "pic" + (p.championId && !p.locked ? " hover" : "") },
     p.championId ? el("img", { src: icon(p.championId), alt: "" }) : picPlaceholder(p.position, false));
-  const champ = p.championId ? (champName[p.championId] || "") : "—";
+  const champ = p.championId ? (champName[p.championId] || "") : "-";
   const who = p.isMe ? t("common.you") : (p.name || (p.bot ? t("common.bot") : t("cs.teammate")));
   const status =
     p.acting === "ban" ? t("cs.banning") :
@@ -851,7 +851,7 @@ function enemySlot(p, i) {
     pic,
     el("div", { class: "tinfo" },
       roleLabel(p.position),
-      el("span", { class: "ch" }, p.championId ? (champName[p.championId] || "") : "—"),
+      el("span", { class: "ch" }, p.championId ? (champName[p.championId] || "") : "-"),
       el("span", { class: "st" + (p.acting ? " act" : "") }, `${enemyName(p, i)} · ${status}`)));
 }
 
@@ -2753,7 +2753,7 @@ function demoState(kind) {
     { name: "Yeni gelen", isLeader: false, pos1: "", pos2: "" },
     { name: "Esnek", isLeader: false, icon: 1, pos1: "FILL", pos2: "UNSELECTED" }] };
   if (kind === "custom") return { ...base, phase: "Lobby", lobby: {
-    queueId: 3100, queueName: "Sihirdar Vadisi — özel oyun", queueNameCode: "custom_sr", isCustom: true, showPositions: false, isLeader: true, maxTeam: 5,
+    queueId: 3100, queueName: "Sihirdar Vadisi, özel oyun", queueNameCode: "custom_sr", isCustom: true, showPositions: false, isLeader: true, maxTeam: 5,
     members: [
       { name: "Önizleme", isLeader: true, isMe: true, icon: 29, team: 100 },
       { name: "Lux", bot: true, champion: 99, team: 100, difficulty: "RSINTERMEDIATE", botUuid: "a", botPosition: "UTILITY" },
@@ -2765,7 +2765,7 @@ function demoState(kind) {
       { id: 420, name: "Ranked Solo/Duo", group: "Dereceli", groupCode: "ranked" }, { id: 440, name: "Ranked Flex", group: "Dereceli", groupCode: "ranked" },
       { id: 400, name: "Draft Pick", group: "Normal", groupCode: "normal" }, { id: 450, name: "ARAM", group: "ARAM", groupCode: "aram" },
       { id: 1090, name: "Normal (TFT)", group: "Teamfight Tactics", groupCode: "tft" }, { id: 1100, name: "Ranked (TFT)", group: "Teamfight Tactics", groupCode: "tft" },
-      { custom: "sr", name: "Sihirdar Vadisi — özel oyun", nameCode: "custom_sr", group: "Özel oyun ve antrenman", groupCode: "custom" },
+      { custom: "sr", name: "Sihirdar Vadisi, özel oyun", nameCode: "custom_sr", group: "Özel oyun ve antrenman", groupCode: "custom" },
       { custom: "practice", name: "Antrenman aracı", nameCode: "practice", group: "Özel oyun ve antrenman", groupCode: "custom" },
     ]);
     return { ...base, phase: "None" };
@@ -2778,7 +2778,7 @@ function demoState(kind) {
   if (kind === "ready") return { ...base, phase: "ReadyCheck", lobby, readyCheck: { response: "None", timer: 3 } };
   if (kind === "skin") return {
     ...base, phase: "ChampSelect", champSelect: {
-      myAction: null, allowed: null, side: "red", queueName: "Sihirdar Vadisi — özel oyun (seçmeli)", queueNameCode: "custom_draft",
+      myAction: null, allowed: null, side: "red", queueName: "Sihirdar Vadisi, özel oyun (seçmeli)", queueNameCode: "custom_draft",
       myTeam: [{ championId: 266, locked: true, position: "TOP", name: "Oyuncu1" }, { championId: 103, locked: true, position: "MIDDLE", isMe: true }],
       theirTeam: [{ championId: 86, locked: true, position: "" }, { championId: 0 }],
       bansMine: [157, 238, 555, 64, 22], bansTheirs: [1, 12, 32], timerPhase: "FINALIZATION", timeLeft: 41,
@@ -2820,7 +2820,7 @@ function demoState(kind) {
     ...base, phase: "ChampSelect", champSelect: {
       myAction: { id: 2, type: "ban", championId: 157 },
       allowed: [1, 103, 266, 84, 12, 32, 34, 22, 136, 268, 432, 53, 63, 201, 51, 164, 69, 31, 42, 122, 131, 119, 36, 245, 60, 28, 81, 9, 114, 105, 157, 238],
-      queueName: "Sihirdar Vadisi — özel oyun (seçmeli)", queueNameCode: "custom_draft", canQuit: true, hasBans: true,
+      queueName: "Sihirdar Vadisi, özel oyun (seçmeli)", queueNameCode: "custom_draft", canQuit: true, hasBans: true,
       myTeam: [
         { championId: 0, position: "TOP", name: "Oyuncu1", spells: [4, 12] },
         { championId: 0, position: "MIDDLE", isMe: true, acting: "ban", spells: [4, 14] },

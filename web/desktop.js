@@ -1,4 +1,4 @@
-// LoL Kumanda — masaüstü penceresi: eşleştirme QR'ı, durum, yeni kod.
+// LoL Kumanda - masaüstü penceresi: eşleştirme QR'ı, durum, yeni kod.
 // Sunucunun /api/desktop/* uçlarını kullanır (kod istemez, sadece 127.0.0.1'den çalışır).
 
 (function () {
@@ -27,7 +27,7 @@
 
   async function copyWebUrl() {
     const url = $("#web-url").textContent;
-    if (!url || url === "—") return;
+    if (!url || url === "-") return;
     try {
       await navigator.clipboard.writeText(url);
     } catch (e) {
@@ -44,7 +44,7 @@
 
   function render(d) {
     $("#desk-error").textContent = "";
-    $("#computer-name").textContent = d.name || "—";
+    $("#computer-name").textContent = d.name || "-";
 
     // QR (sadece içerik değişince yeniden çiz)
     if (d.pairUrl !== lastUrl) {
@@ -75,7 +75,7 @@
         wq.textContent = t("desktop.qrUnavailable");
         wq.classList.add("empty");
       }
-      $("#web-url").textContent = d.webUrl || "—";
+      $("#web-url").textContent = d.webUrl || "-";
       $("#btn-copy-web").disabled = !d.webUrl;
       lastWebUrl = d.webUrl;
     }

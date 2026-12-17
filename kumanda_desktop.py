@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LoL Kumanda — masaüstü uygulaması.
+LoL Kumanda - masaüstü uygulaması.
 
 HTTP sunucusunu (server.py) arka planda başlatır ve yerel bir pencerede eşleştirme
 QR kodunu, bağlantı durumunu ve "Yeni kod oluştur" düğmesini gösterir. Pencere

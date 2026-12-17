@@ -1,4 +1,4 @@
-"""Kumanda — automatic updates for the packaged desktop app.
+"""Kumanda - automatic updates for the packaged desktop app.
 
 Checks the latest GitHub release, downloads this platform's zip in the background, verifies it
 against the SHA-256 digest GitHub publishes for the asset, unpacks it next to the data folder and,
@@ -34,7 +34,7 @@ REQUEST_COOLDOWN = 5 * 60       # s: a phone may ask for an immediate check at m
 MAX_DOWNLOAD = 300 * 1024 * 1024
 
 # Phases where the phone is actively used: no restart while a phone is connected.
-# "Unknown": the phase couldn't be read (client busy/unreachable) — wait rather than guess.
+# "Unknown": the phase couldn't be read (client busy/unreachable) - wait rather than guess.
 BLOCKING_PHASES = frozenset({"Lobby", "Matchmaking", "ReadyCheck", "ChampSelect", "Unknown"})
 
 ASSETS = {"darwin": "Kumanda-macos.zip", "win32": "Kumanda-windows.zip"}
