@@ -146,6 +146,7 @@ jobs:
           $code = Run "$app\Kumanda.exe" "--self-test `"$PWD\selftest-installed.json`""
           Get-Content selftest-installed.json -ErrorAction SilentlyContinue
           if ($code -ne 0) { Write-Error "Installed app self-test failed ($code)"; exit 1 }
+          New-Item -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Force -ErrorAction SilentlyContinue | Out-Null  # missing on a fresh runner
           New-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name Kumanda -Value "`"$app\Kumanda.exe`" --background" -Force | Out-Null
           $code = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
           Start-Sleep -Seconds 5  # the uninstaller finishes in a copy of itself
