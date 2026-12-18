@@ -237,6 +237,10 @@ class LCUOffline(Exception):
     """The client is closed or was not found."""
 
 
+class _NotSent(ConnectionError):
+    """Connecting to the client failed: the request never left this computer, so even a command may be retried."""
+
+
 def _json(raw):
     if not raw:
         return None
@@ -445,10 +449,10 @@ class LCU:
                 conn = http.client.HTTPSConnection("127.0.0.1", port, context=self.ctx, timeout=timeout)
                 try:
                     conn.connect()
-                except TimeoutError as e:
+                except (OSError, http.client.HTTPException) as e:
                     # A timeout while connecting means "unreachable", not "slow answer" (as it always did).
                     conn.close()
-                    raise ConnectionError("connect timeout") from e
+                    raise _NotSent(f"connect failed: {type(e).__name__}") from e
             try:
                 if conn.sock is not None:
                     conn.sock.settimeout(timeout)
@@ -500,9 +504,11 @@ class LCU:
                 # The client is up but slow (e.g. waiting for data from Riot's servers).
                 _note_lcu(method, path, t0, 504, timeout=True)
                 return 504, None
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as e:
                 self._forget()
-                if attempt == 0:
+                # A read is always safe to repeat. A command only if it was never sent (the connection failed): once
+                # it may have reached the client, sending it again could run it twice (two lobby joins, two invites).
+                if attempt == 0 and (method == "GET" or isinstance(e, _NotSent)):
                     continue
                 raise LCUOffline()
             if status == 401 and attempt == 0:

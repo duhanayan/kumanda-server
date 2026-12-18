@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A command is never sent to the client twice:** when the connection broke after a command (for example an invite or a lobby join) had gone out, the desktop sent it again on a new connection. Commands are now repeated only when the connection failed before anything was sent; reads still retry once.
 - **Auto mode settings are saved safely:** saving settings from the phone emptied and refilled the settings the auto mode thread was reading, and wrote the file in place. The settings are now replaced in one step and the file is written to a temporary file and moved into place, so a crash or a full disk never leaves a broken or half-read file.
 - **Match analysis shows this game's bans:** bans were only recorded while the phone had champion select open, so the analysis could show the previous game's bans. The background analysis loop now records them from the session it already reads, and they are shown only for the game they came from.
 - **Bugs inside commands are reported:** any `KeyError`, `ValueError` or `TypeError` inside a phone command used to be answered as `400 BAD_REQUEST` with no log, hiding real bugs. Now only a missing or malformed field is `400 BAD_REQUEST`; anything else is `500 INTERNAL`, written to `error.log` and sent as an error report.

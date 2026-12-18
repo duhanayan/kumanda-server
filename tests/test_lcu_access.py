@@ -101,6 +101,27 @@ class LcuAccessTest(unittest.TestCase):
             self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
         self.assertEqual(len(FakeConn.made[-1].requests), 1)
 
+    def test_command_that_may_have_been_sent_is_not_repeated_to_a_running_client(self):
+        FakeConn.script = [ConnectionResetError("reset after send"), ok(b"null", 204)]
+        with self.assertRaises(server.LCUOffline):
+            self.lcu.request("POST", "/lol-lobby/v2/lobby/invitations", [{"toSummonerId": 1}])
+        sent = [r for c in FakeConn.made for r in c.requests]
+        self.assertEqual(len(sent), 1, "the client is still running but the command must not go out twice")
+
+    def test_command_whose_connection_failed_is_retried(self):
+        real = FakeConn.connect
+        fails = [ConnectionRefusedError("not yet")]
+
+        def connect(conn):
+            if fails:
+                raise fails.pop()
+            real(conn)
+
+        FakeConn.script = [ok(b"null", 204)]
+        with mock.patch.object(FakeConn, "connect", connect):
+            self.assertEqual(self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")[0], 204)
+        self.assertEqual(sum(len(c.requests) for c in FakeConn.made), 1)
+
     def test_stale_pooled_connection_retried_once_on_fresh(self):
         FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
         self.lcu.request("GET", OTHER)
@@ -188,10 +209,18 @@ class LcuAccessTest(unittest.TestCase):
         self.assertEqual(self.lcu.get(OTHER), [2])
 
     def test_client_restart_drops_cache_and_pool(self):
-        FakeConn.script = [ok(b'"Lobby"'), ConnectionRefusedError(), ok(b"[9]"), ok(b'"None"')]
+        FakeConn.script = [ok(b'"Lobby"'), ok(b"[9]"), ok(b'"None"')]
         self.lcu.get(PHASE)
         self.found = (50001, "tok2")
-        self.assertEqual(self.lcu.request("POST", OTHER, {}), (200, [9]))
+        real = FakeConn.connect
+
+        def connect(conn):  # the old port is gone: the command is refused before it is sent
+            if conn.port == 50000:
+                raise ConnectionRefusedError()
+            real(conn)
+
+        with mock.patch.object(FakeConn, "connect", connect):
+            self.assertEqual(self.lcu.request("POST", OTHER, {}), (200, [9]))
         self.assertEqual(self.lcu.port, 50001)
         self.assertEqual(self.lcu.get(PHASE), "None")
         self.assertEqual(FakeConn.made[-1].port, 50001)
