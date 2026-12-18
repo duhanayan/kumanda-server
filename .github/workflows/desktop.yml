@@ -1,4 +1,4 @@
-# Builds the desktop app: macOS (Kumanda.app) and Windows (Kumanda.exe, one folder).
+# Builds the desktop app: macOS (Kumanda.app) and Windows (Kumanda.exe, one folder, plus an installer).
 # Runs only on version tags and manually, not on every push, to save Actions minutes.
 name: Desktop build
 
@@ -107,10 +107,59 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist/Kumanda -DestinationPath dist/${{ matrix.artifact }}.zip
 
+      # The installer users download (packaging/windows/installer.iss). The zip stays: the built-in updater uses it.
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Select-String -Path kumanda_desktop.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DAppVersion=$version" packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # Install as a normal user would get it (the setup exe marked as downloaded), check the installed app, uninstall.
+      - name: Installer test (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          function Run($exe, $arguments) {
+            $si = New-Object System.Diagnostics.ProcessStartInfo $exe
+            $si.Arguments = $arguments
+            $si.UseShellExecute = $false
+            $proc = [System.Diagnostics.Process]::Start($si)
+            if (-not $proc.WaitForExit(180000)) { $proc.Kill(); return 124 }
+            return $proc.ExitCode
+          }
+          $setup = "$env:RUNNER_TEMP\Kumanda-windows-setup.exe"
+          Copy-Item dist\Kumanda-windows-setup.exe $setup
+          Set-Content -Path $setup -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          $code = Run $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\setup.log`""
+          if ($code -ne 0) { Get-Content setup.log -Tail 30; Write-Error "Setup failed ($code)"; exit 1 }
+          $app = "$env:LOCALAPPDATA\Programs\League Remote"
+          $dll = "$app\_internal\pythonnet\runtime\Python.Runtime.dll"
+          if (-not (Test-Path "$app\Kumanda.exe")) { Write-Error "Kumanda.exe not installed"; exit 1 }
+          if (Get-Item $dll -Stream Zone.Identifier -ErrorAction SilentlyContinue) { Write-Error "Installed files carry the download mark"; exit 1 }
+          New-Item "$app\.write-test" -ItemType File | Out-Null; Remove-Item "$app\.write-test"  # the updater needs this
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\League Remote.lnk")) { Write-Error "No Start menu shortcut"; exit 1 }
+          $code = Run "$app\Kumanda.exe" "--self-test `"$PWD\selftest-installed.json`""
+          Get-Content selftest-installed.json -ErrorAction SilentlyContinue
+          if ($code -ne 0) { Write-Error "Installed app self-test failed ($code)"; exit 1 }
+          New-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name Kumanda -Value "`"$app\Kumanda.exe`" --background" -Force | Out-Null
+          $code = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+          Start-Sleep -Seconds 5  # the uninstaller finishes in a copy of itself
+          if (Test-Path "$app\Kumanda.exe") { Write-Error "Uninstall left the app ($code)"; exit 1 }
+          if (Get-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name Kumanda -ErrorAction SilentlyContinue) { Write-Error "Uninstall left the login item"; exit 1 }
+          Write-Host "Installer OK: per-user install without marks, writable, self-test passed, clean uninstall"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}.zip
+          path: |
+            dist/${{ matrix.artifact }}.zip
+            dist/Kumanda-windows-setup.exe
+          if-no-files-found: ignore
           retention-days: 14
 
   release:
@@ -128,4 +177,4 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Desktop app: macOS and Windows."
-          gh release upload "$GITHUB_REF_NAME" out/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" out/*.zip out/*.exe --repo "$GITHUB_REPOSITORY" --clobber

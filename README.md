@@ -12,9 +12,12 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
 ## Download and install
 
 1. **[Download the latest release](https://github.com/duhanayan/kumanda-server/releases/latest)**:
-   `Kumanda-windows.zip` for Windows, `Kumanda-macos.zip` for Mac.
-2. **Windows:** extract the zip to a folder and run `Kumanda.exe` inside it.
+   `Kumanda-windows-setup.exe` for Windows, `Kumanda-macos.zip` for Mac.
+2. **Windows:** run `Kumanda-windows-setup.exe`. It installs League Remote for your user (no administrator rights),
+   adds it to the Start menu and opens it. Uninstall from **Settings → Apps**; your pairing stays for a reinstall.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
+   - `Kumanda-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
+     folder of your own, not `Program Files`: there League Remote cannot update itself.
    - If the firewall asks, choose **Allow access** for **Private networks** (needed so the phone can connect).
    - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; League Remote still works.
      To use the windowed app, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
@@ -133,7 +136,8 @@ pyinstaller --noconfirm kumanda.spec
 - macOS → `dist/Kumanda.app` (windowed, with icon, `com.duhanayan.kumanda.desktop`, macOS 11+).
   Because it is unsigned, the first launch needs right-click → **Open** in Finder.
 - Windows → `dist/Kumanda/Kumanda.exe` (one folder; distribute the folder as is). The window
-  uses WebView2 (built into Windows 10/11).
+  uses WebView2 (built into Windows 10/11). The installer is built from that folder with Inno Setup 6:
+  `iscc /DAppVersion=<version> packaging\windows\installer.iss` → `dist/Kumanda-windows-setup.exe`.
 
 Icons are ready under `assets/icon/`; if the mobile app's icon changes, regenerate them with
 `python scripts/make_icons.py <1024px.png>` (on macOS an `.icns` is generated too).
