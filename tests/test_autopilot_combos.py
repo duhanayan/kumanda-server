@@ -316,6 +316,14 @@ class PlanningCombos(Base):
                 want = B if s1 == "not_owned" else A
                 self.assertEqual(sim.patches(), [(9, {"championId": want})])
 
+    def test_failed_hover_is_not_logged_and_retried_a_few_times(self):
+        self.settings({"MIDDLE": {"picks": [A]}})
+        sim = Sim(session("MIDDLE", [[act(9, "pick", in_progress=False)]], phase="PLANNING"), fail=[500] * 10)
+        for _ in range(6):
+            self.run_cs(sim)
+        self.assertEqual(len(sim.patches()), 3)
+        self.assertNotIn("champ_hovered", self.codes())
+
     def test_no_hover_without_picks_or_when_user_already_hovering(self):
         self.settings({"JUNGLE": {"bans": [A]}})
         sim = self.run_cs(Sim(session("JUNGLE", [[act(9, "pick", in_progress=False)]], phase="PLANNING")))

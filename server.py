@@ -1212,7 +1212,9 @@ def save_page(a):
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:
-        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        status, data = lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        if not 200 <= status < 300:
+            return status, data  # saved, but the client did not make it the current page
     return 200, {"message": None}
 
 
@@ -1295,7 +1297,9 @@ def apply_recommended(a):
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:
-        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        status, data = lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        if not 200 <= status < 300:
+            return status, data
 
     # Also apply the recommended spells (if valid in this mode) and verify the result.
     body = Err(message=None)
@@ -2269,8 +2273,14 @@ def _auto_champ_select(s):
         _auto_done["intent"] = True
         cid = None if my_intent else first_available(pick_ids, "pickable")
         if cid:
-            lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
-            auto_log(f"{champ_name_of(cid)} hovered", "champ_hovered", championId=cid, champion=champ_name_of(cid))
+            st, _ = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
+            if 200 <= st < 300:
+                auto_log(f"{champ_name_of(cid)} hovered", "champ_hovered", championId=cid, champion=champ_name_of(cid))
+            else:
+                # Not hovered: try again on the next tick, a few times at most (planning is short).
+                tries = _auto_done["tries"]["hover"] = _auto_done["tries"].get("hover", 0) + 1
+                _auto_done["intent"] = tries >= MAX_LOCK_TRIES
+                print(f"  auto: hover {cid} failed ({st}), try {tries}")
 
     # 2) My turn: ban or pick from the role's list
     if not planning:

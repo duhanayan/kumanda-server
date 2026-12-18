@@ -877,6 +877,17 @@ class ActionCombosTest(HttpBase):
         self.assertNotIn("isTemporary", lcu.calls[1][2])
         self.assertEqual(lcu.calls[1][2]["name"], "Kumanda: Annie")
 
+    def test_rune_page_not_made_current_is_an_error(self):
+        writes = {("POST", "/lol-perks/v1/pages"): (200, {"id": 42}),
+                  ("PUT", "/lol-perks/v1/currentpage"): (500, {"message": "nope"})}
+        self.use(action_routes(), writes=dict(writes))
+        status, body = self.action({"type": "apply_runes", "index": 0})
+        self.assertEqual((body["ok"], body["status"]), (False, 500), body)
+        self.use(action_routes(), write=(200, {"id": 77}),
+                 writes={("PUT", "/lol-perks/v1/currentpage"): (500, {"message": "nope"})})
+        status, body = self.action({**ACTIONS["save_page"][0], "type": "save_page", "pageId": "new"})
+        self.assertEqual((body["ok"], body["status"]), (False, 500), body)
+
     def test_save_page_new_and_existing(self):
         for page_id, write in (("new", ("POST", "/lol-perks/v1/pages")), (5, ("PUT", "/lol-perks/v1/pages/5")),
                                ("5", ("PUT", "/lol-perks/v1/pages/5"))):
