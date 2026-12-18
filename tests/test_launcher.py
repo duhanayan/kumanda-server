@@ -224,6 +224,20 @@ class LauncherTest(unittest.TestCase):
         self.followups[0]()
         self.assertEqual(calls, [])
 
+    def test_follow_up_backs_off_and_scans_for_league_only_after_sign_in(self):
+        lch = self.make()
+        lch.launch()
+        sleeps, scans = [], []
+        lch.sleep = sleeps.append
+        lch.signed_in = lambda: False  # the player never signs in
+        lch.is_running = lambda: scans.append(1) or False
+        self.followups[0]()
+        self.assertEqual(sum(sleeps), launcher.FOLLOW_UP_SECONDS)
+        self.assertEqual(sleeps[0], launcher.FOLLOW_UP_EVERY)
+        self.assertEqual(sleeps[-1], 10)
+        self.assertLess(len(sleeps), launcher.FOLLOW_UP_SECONDS // launcher.FOLLOW_UP_EVERY // 2)
+        self.assertEqual(scans, [], "no League process scan while the Riot Client is not signed in")
+
     def test_signed_out_riot_client_waits_for_sign_in(self):
         lch = self.make()
         self.signed = False

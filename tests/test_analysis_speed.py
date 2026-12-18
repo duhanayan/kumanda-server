@@ -169,6 +169,54 @@ class AnalysisSpeedTest(unittest.TestCase):
             self.assertEqual(len(fake.calls) - n, 1, "only the phase query")
         self.wait(lambda: server._analysis["status"] == "ready")
 
+    def test_unexpected_error_does_not_leave_the_player_loading(self):
+        fake = FakeLCU()
+        real = fake.get
+
+        def broken(path, timeout=5):
+            if "/ranked-stats/" in path and "pa1" in path:
+                return {"queues": "not a list"}  # rank_info raises AttributeError on this
+            return real(path, timeout)
+
+        fake.get = broken
+        res = self.run_analysis(fake)
+        self.assertEqual(res["status"], "ready")
+        p = res["data"]["teams"][0]["players"][1]
+        self.assertIsNone(p["rank"])
+        self.assertIsNotNone(p["form"], "the other parts of the player still arrive")
+        self.assertNotIn("pa1", server._player_inflight, "a failed Future is not reused")
+        self.assertNotIn("pa1", server._player_raw, "incomplete data is not cached")
+
+    def test_failure_outside_the_parts_still_finishes(self):
+        with mock.patch.object(server, "_fetch_raw", side_effect=RuntimeError("boom")):
+            f = server.player_raw("px")
+            self.assertIsNone(f.result(5))
+        self.assertNotIn("px", server._player_inflight)
+
+    def test_bans_come_from_this_games_champ_select(self):
+        fake = FakeLCU()
+        fake.phase = "ChampSelect"
+        ban = lambda cell, cid: {"type": "ban", "completed": True, "championId": cid, "actorCellId": cell}  # noqa: E731
+        fake.session = {"gameId": 77, "localPlayerCellId": 0, "myTeam": [{"cellId": 0}], "theirTeam": [{"cellId": 5}],
+                        "actions": [[ban(0, 11), ban(5, 22)]]}
+        server.note_api_use()
+        server._last_bans.update(mine=[1], theirs=[2], time=time.time(), game=76)  # the previous game
+        data = {"teams": [{"players": []}, {"players": []}]}
+        with mock.patch.object(server, "lcu", fake), mock.patch.object(server, "live_client_players", return_value=None):
+            self.assertEqual(server.enrich_analysis(data, 77)["teams"][0].get("bans"), None,
+                             "the previous game's bans are not shown")
+            server.analysis_tick()  # the phone never opened champ select
+            out = server.enrich_analysis(data, 77)
+            self.assertEqual((out["teams"][0]["bans"], out["teams"][1]["bans"]), ([11], [22]))
+            self.assertNotIn("bans", server.enrich_analysis(data, 78)["teams"][0])
+
+    def test_loop_slows_down_once_the_match_analysis_started(self):
+        for phase, want in (("ChampSelect", 2), ("InProgress", 2), ("game", 10), ("Lobby", 10), (None, 10)):
+            with self.subTest(phase=phase):
+                server._analysis_auto["phase"] = phase
+                self.assertEqual(server.analysis_wait_timeout(), want)
+        server._analysis_auto["phase"] = None
+
     def test_idle_server_does_not_touch_client(self):
         server._last_api_use = 0
         get = mock.Mock()

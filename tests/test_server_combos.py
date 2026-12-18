@@ -164,6 +164,7 @@ class Base(unittest.TestCase):
         for k in ("queue_names", "spells", "perks", "tree"):
             server._cache.pop(k, None)
         server._mode_features.update(key=None, value=None)
+        server._static_misses.clear()  # a short "empty answer" memory must not leak into the next test
 
     def use(self, routes=None, **kw):
         self.reset_caches()
@@ -408,7 +409,7 @@ class StateCombosTest(Base, StateShape):
         self.use(offline=True)
         self.assertEqual(set(server.build_state()), {"connected"})
 
-    def test_offline_mid_build_raises_for_503(self):
+    def test_client_closing_mid_build_reads_as_disconnected(self):
         lcu = self.use(base_routes("Lobby"))
         real = lcu.request
 
@@ -418,8 +419,8 @@ class StateCombosTest(Base, StateShape):
             return real(method, path, *a, **k)
 
         lcu.request = flaky
-        with self.assertRaises(server.LCUOffline):
-            server.build_state()
+        self.assertEqual(server.build_state(), {"connected": False},
+                         "the same answer as a closed client, not a 503 the app shows as an error")
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +633,8 @@ class ActionCombosTest(HttpBase):
                     self.use(action_routes(), write=(code, data))
                     status, body = self.action({"type": t, **args})
                     self.assertEqual(status, 200)
-                    self.assertEqual((body["ok"], body["status"], body["code"]), (False, code, None), body)
+                    want_code = "CLIENT_TIMEOUT" if (code, data) == (504, None) else None
+                    self.assertEqual((body["ok"], body["status"], body["code"]), (False, code, want_code), body)
                     self.assertEqual(body["message"], data.get("message") if isinstance(data, dict) else None)
 
     def test_client_offline_is_503(self):
@@ -876,6 +878,17 @@ class ActionCombosTest(HttpBase):
                                          ("PUT", "/lol-perks/v1/currentpage")])
         self.assertNotIn("isTemporary", lcu.calls[1][2])
         self.assertEqual(lcu.calls[1][2]["name"], "Kumanda: Annie")
+
+    def test_rune_page_not_made_current_is_an_error(self):
+        writes = {("POST", "/lol-perks/v1/pages"): (200, {"id": 42}),
+                  ("PUT", "/lol-perks/v1/currentpage"): (500, {"message": "nope"})}
+        self.use(action_routes(), writes=dict(writes))
+        status, body = self.action({"type": "apply_runes", "index": 0})
+        self.assertEqual((body["ok"], body["status"]), (False, 500), body)
+        self.use(action_routes(), write=(200, {"id": 77}),
+                 writes={("PUT", "/lol-perks/v1/currentpage"): (500, {"message": "nope"})})
+        status, body = self.action({**ACTIONS["save_page"][0], "type": "save_page", "pageId": "new"})
+        self.assertEqual((body["ok"], body["status"]), (False, 500), body)
 
     def test_save_page_new_and_existing(self):
         for page_id, write in (("new", ("POST", "/lol-perks/v1/pages")), (5, ("PUT", "/lol-perks/v1/pages/5")),
@@ -1455,7 +1468,7 @@ class AuthCombosTest(HttpBase):
                         status, body = self.call("GET", "/api/desktop/info", headers=h, key=None)
                         ok = ip == "127.0.0.1" and host in ("127.0.0.1", "localhost", "[::1]") and header == "1"
                         if ok:
-                            self.assertEqual((status, body), (200, {"desktop": True}))
+                            self.assertEqual((status, {k: v for k, v in body.items() if k != "rev"}), (200, {"desktop": True}))
                         else:
                             self.assertEqual((status, body["code"]), (403, "LOCAL_ONLY"))
 
@@ -1525,7 +1538,7 @@ class AuthCombosTest(HttpBase):
         self.use(offline=True)
         status, body = self.call("GET", "/api/state")
         self.assertEqual((status, body["connected"]), (200, False))
-        self.assertEqual(set(body), {"connected", "serverName", "serverVersion", "minAppVersion",
+        self.assertEqual(set(body), {"connected", "serverName", "serverVersion", "minAppVersion", "rev", "live",
                                      "desktopUpdate"})
         status, body = self.call("GET", "/api/runes")
         self.assertEqual((status, body["code"]), (503, "CLIENT_NOT_FOUND"))

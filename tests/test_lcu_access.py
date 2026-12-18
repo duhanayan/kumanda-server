@@ -101,6 +101,27 @@ class LcuAccessTest(unittest.TestCase):
             self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
         self.assertEqual(len(FakeConn.made[-1].requests), 1)
 
+    def test_command_that_may_have_been_sent_is_not_repeated_to_a_running_client(self):
+        FakeConn.script = [ConnectionResetError("reset after send"), ok(b"null", 204)]
+        with self.assertRaises(server.LCUOffline):
+            self.lcu.request("POST", "/lol-lobby/v2/lobby/invitations", [{"toSummonerId": 1}])
+        sent = [r for c in FakeConn.made for r in c.requests]
+        self.assertEqual(len(sent), 1, "the client is still running but the command must not go out twice")
+
+    def test_command_whose_connection_failed_is_retried(self):
+        real = FakeConn.connect
+        fails = [ConnectionRefusedError("not yet")]
+
+        def connect(conn):
+            if fails:
+                raise fails.pop()
+            real(conn)
+
+        FakeConn.script = [ok(b"null", 204)]
+        with mock.patch.object(FakeConn, "connect", connect):
+            self.assertEqual(self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")[0], 204)
+        self.assertEqual(sum(len(c.requests) for c in FakeConn.made), 1)
+
     def test_stale_pooled_connection_retried_once_on_fresh(self):
         FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
         self.lcu.request("GET", OTHER)
@@ -180,6 +201,40 @@ class LcuAccessTest(unittest.TestCase):
         self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
         self.assertEqual(self.lcu.get(PHASE), "Matchmaking")
 
+    def test_read_started_before_a_command_does_not_store_a_stale_answer(self):
+        real = self.lcu._exchange
+
+        def slow_read(port, method, path, data, timeout):
+            result = real(port, method, path, data, timeout)
+            if method == "GET":
+                self.lcu.clear_cache()  # a command finished while this read was in flight
+            return result
+
+        FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
+        with mock.patch.object(self.lcu, "_exchange", slow_read):
+            self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.assertEqual(self.lcu.get(PHASE), "Matchmaking", "the in-flight answer was not cached")
+
+    def test_event_drops_the_cached_read(self):
+        FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.lcu.invalidate("/lol-gameflow/v1/gameflow-phase")
+        self.assertEqual(self.lcu.get(PHASE), "Matchmaking", "an event within the 0.3 s window is not hidden")
+
+    def test_event_invalidated_paths_are_cached_only_with_the_stream(self):
+        pages = "/lol-perks/v1/pages"
+        FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
+        self.assertEqual(self.lcu.get(pages), [1])
+        self.assertEqual(self.lcu.get(pages), [2], "without the stream: not cached, as before")
+        self.lcu.live = lambda: True
+        FakeConn.script = [ok(b"[3]"), ok(b"[4]"), ok(b"[5]")]
+        self.assertEqual(self.lcu.get(pages), [3])
+        self.assertEqual(self.lcu.get(pages), [3], "with the stream: kept until the client reports a change")
+        self.lcu.invalidate("/lol-perks/v1/currentpage")
+        self.assertEqual(self.lcu.get(pages), [4])
+        self.lcu.invalidate("/lol-chat/v1/friends/x")
+        self.assertEqual(self.lcu.get(pages), [4], "an unrelated event changes nothing")
+
     def test_errors_and_unlisted_paths_not_cached(self):
         FakeConn.script = [ok(b"{}", 404), ok(b'"Lobby"'), ok(b"[1]"), ok(b"[2]")]
         self.assertIsNone(self.lcu.get(PHASE))
@@ -188,16 +243,30 @@ class LcuAccessTest(unittest.TestCase):
         self.assertEqual(self.lcu.get(OTHER), [2])
 
     def test_client_restart_drops_cache_and_pool(self):
-        FakeConn.script = [ok(b'"Lobby"'), ConnectionRefusedError(), ok(b"[9]"), ok(b'"None"')]
+        FakeConn.script = [ok(b'"Lobby"'), ok(b"[9]"), ok(b'"None"')]
         self.lcu.get(PHASE)
         self.found = (50001, "tok2")
-        self.assertEqual(self.lcu.request("POST", OTHER, {}), (200, [9]))
+        real = FakeConn.connect
+
+        def connect(conn):  # the old port is gone: the command is refused before it is sent
+            if conn.port == 50000:
+                raise ConnectionRefusedError()
+            real(conn)
+
+        with mock.patch.object(FakeConn, "connect", connect):
+            self.assertEqual(self.lcu.request("POST", OTHER, {}), (200, [9]))
         self.assertEqual(self.lcu.port, 50001)
         self.assertEqual(self.lcu.get(PHASE), "None")
         self.assertEqual(FakeConn.made[-1].port, 50001)
 
 
 class DiscoverLockTest(unittest.TestCase):
+    def setUp(self):
+        # These cover the command line path; keep the Windows ctypes check out (it would see no client on CI).
+        patcher = mock.patch.object(server, "WINDOWS_FAST_SCAN", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_single_scan_for_concurrent_callers(self):
         lcu = server.LCU()
         started = threading.Event()
@@ -230,6 +299,18 @@ class DiscoverLockTest(unittest.TestCase):
                 lcu.discover()
                 self.assertEqual(lcu._discover_retry_at, 1000.0 + server.DISCOVER_RETRY_SECONDS)
 
+    def test_forced_search_skips_the_failure_cache_under_the_lock(self):
+        lcu = server.LCU()
+        with mock.patch.object(server, "client_command_lines", return_value="") as cmd, \
+                mock.patch.object(server, "lockfile_candidates", return_value=[]), \
+                mock.patch.object(server.time, "time", return_value=1000.0):
+            lcu.discover()
+            self.assertIsNone(lcu.discover(), "cached failure")
+            self.assertEqual(cmd.call_count, 1)
+            self.assertIsNone(lcu.discover(force=True))
+            self.assertEqual(cmd.call_count, 2)
+            self.assertGreater(lcu._discover_retry_at, 1000.0, "a forced search still sets the retry time")
+
     def test_phone_request_marks_demand(self):
         with mock.patch.object(server, "_demand_at", 0.0):
             server.note_api_use()
@@ -251,7 +332,18 @@ class GameLoadedMemoryTest(unittest.TestCase):
         with mock.patch.object(server, "_live_json", side_effect=live):
             self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
             self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
+            self.assertEqual(asked, ["gamestats", "eventdata"], "the running clock is counted on, not read again")
+            server._game_clock["at"] -= server.GAME_TIME_REFRESH + 5  # the refresh interval passed
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
         self.assertEqual(asked, ["gamestats", "eventdata", "gamestats"])
+
+    def test_game_clock_counts_on_between_reads(self):
+        live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
+        with mock.patch.object(server, "_live_json", side_effect=live):
+            server.game_status()
+        server._game_clock["at"] -= 12
+        with mock.patch.object(server, "_live_json", side_effect=AssertionError("no read")):
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 42})
 
     def test_next_game_asks_again(self):
         live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
@@ -265,8 +357,41 @@ class GameLoadedMemoryTest(unittest.TestCase):
         live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
         with mock.patch.object(server, "_live_json", side_effect=live):
             server.game_status()
+        server._game_clock["at"] -= server.GAME_TIME_REFRESH + 1
         with mock.patch.object(server, "_live_json", side_effect=OSError("gone")):
             self.assertFalse(server.game_status()["loaded"])
+
+
+class LiveClientTest(unittest.TestCase):
+    """The game's live data service: one kept connection instead of a new TLS connection per read."""
+
+    def setUp(self):
+        FakeConn.made, FakeConn.script = [], []
+        p = mock.patch.object(server.http.client, "HTTPSConnection", FakeConn)
+        p.start()
+        self.addCleanup(p.stop)
+        self.live = server.LiveClient()
+
+    def test_connection_is_reused(self):
+        FakeConn.script = [ok(b'{"gameTime": 1}'), ok(b'{"gameTime": 2}')]
+        self.assertEqual(self.live.get("gamestats"), {"gameTime": 1})
+        self.assertEqual(self.live.get("gamestats"), {"gameTime": 2})
+        self.assertEqual(len(FakeConn.made), 1)
+        self.assertEqual(FakeConn.made[0].port, 2999)
+
+    def test_stale_connection_retried_once_and_errors_raise_oserror(self):
+        FakeConn.script = [ok(b"1"), ok(b"2")]
+        self.live.get("x")
+        FakeConn.made[0].dead = True
+        self.assertEqual(self.live.get("x"), 2)
+        self.assertEqual(len(FakeConn.made), 2)
+        FakeConn.script = [ok(b"{}", 404)]
+        with self.assertRaises(OSError):
+            self.live.get("x")
+        FakeConn.script = [ConnectionRefusedError()]
+        self.live.close()
+        with self.assertRaises(OSError):
+            self.live.get("x")
 
 
 class ByteLruTest(unittest.TestCase):
@@ -310,6 +435,50 @@ class ByteLruTest(unittest.TestCase):
             self.assertIsNone(server.asset("/404.png"))
             self.assertIsNone(server.asset("/404.png"))
             self.assertEqual(Fake.calls, 4, "a missing image is not cached")
+
+    def test_asset_path_with_a_space_is_encoded(self):
+        seen = []
+
+        class Fake:
+            def request(self, method, path, raw=False):
+                seen.append(path)
+                return 200, b"PNG"
+
+        with mock.patch.object(server, "lcu", Fake()), \
+                mock.patch.dict(server._cache, {"icons": server.ByteLRU(100)}):
+            self.assertEqual(server.asset("/lol-game-data/assets/a b.png"), b"PNG")
+            server.asset("/lol-game-data/assets/c%20d.png")
+        self.assertEqual(seen, ["/lol-game-data/assets/a%20b.png", "/lol-game-data/assets/c%20d.png"])
+
+    def test_asset_path_check(self):
+        good = ["/lol-game-data/assets/v1/profile-icons/1.jpg", "/lol-game-data/assets/a b.png"]
+        bad = ["/lol-chat/v1/me", "/lol-game-data/assets/../x", "/lol-game-data/assets/x?y=1",
+               "/lol-game-data/assets/x\r\nHost: y", "/lol-game-data/assets/x\x00", "/lol-game-data/assets/" + "a" * 600]
+        for p in good:
+            self.assertTrue(server.valid_asset_path(p), p)
+        for p in bad:
+            self.assertFalse(server.valid_asset_path(p), p)
+
+
+class BadPathTest(unittest.TestCase):
+    """A path the HTTP library refuses is the caller's mistake: the connection is closed, the client kept."""
+
+    setUp = LcuAccessTest.setUp
+
+    def test_invalid_url_closes_the_connection_and_keeps_the_client(self):
+        FakeConn.script = [ok(b"[1]")]
+        self.lcu.request("GET", OTHER)  # one pooled connection
+        pooled = FakeConn.made[0]
+
+        def refuse(conn, method, path, body=None, headers=None):
+            raise http.client.InvalidURL("bad path")
+
+        with mock.patch.object(FakeConn, "request", refuse):
+            with self.assertRaises(ValueError):
+                self.lcu.request("GET", "/lol-game-data/assets/bad path")
+        self.assertTrue(pooled.closed, "the connection is not leaked")
+        self.assertEqual(self.lcu.port, 50000, "the client is not forgotten")
+        self.assertEqual(self.lcu._pool, [])
 
 
 if __name__ == "__main__":

@@ -50,6 +50,9 @@ RIOT_API_LAUNCH = "/product-launcher/v1/products/league_of_legends/patchlines/li
 RIOT_API_AUTH = "/rso-auth/v1/authorization"  # 200 if signed in
 FOLLOW_UP_SECONDS = 300  # keeps trying to open League via the API this long, until the Riot Client is up and signed in
 FOLLOW_UP_EVERY = 2
+# The follow-up checks often right after the launch (the Riot Client opens within seconds), then less often while it
+# waits for the player to sign in: (seconds since the launch, wait between checks).
+FOLLOW_UP_BACKOFF = ((30, FOLLOW_UP_EVERY), (90, 5), (FOLLOW_UP_SECONDS, 10))
 STAGE_WINDOW = 600  # s: the stage is reported this long after a launch
 STAGE_CACHE = 2  # s: the stage query (Riot Client API) runs no more often than this
 
@@ -273,13 +276,20 @@ class Launcher:
         self._stage_checked = now
 
     def _follow_up(self):
-        """If the Riot Client just opened or awaits sign-in: launches League via the API once signed in."""
-        tries = max(1, FOLLOW_UP_SECONDS // FOLLOW_UP_EVERY)
-        for _ in range(tries):
-            self.sleep(FOLLOW_UP_EVERY)
+        """If the Riot Client just opened or awaits sign-in: launches League via the API once signed in.
+
+        Checks every 2 s at first, then every 5 and 10 s (FOLLOW_UP_BACKOFF). The League process scan (is_running) runs
+        only once the Riot Client is signed in: League cannot run before that, and the scan is the costly part."""
+        waited = 0
+        while waited < FOLLOW_UP_SECONDS:
+            step = next(every for until, every in FOLLOW_UP_BACKOFF if waited < until)
+            self.sleep(step)
+            waited += step
+            if not self.signed_in():
+                continue
             if self.is_running():
                 return
-            if self.signed_in() and self.api_launch():
+            if self.api_launch():
                 self._stage = STAGE_LEAGUE
                 self.log("  launching the League client (via the API after the Riot Client opened)")
                 return

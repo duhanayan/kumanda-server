@@ -97,14 +97,29 @@ class KeepAwake:
             self.log("  sleep block released")
         return self.holding
 
-    def run(self, sleep, stop=None):
+    def run(self, sleep, stop=None, wake=None, interval=None):
+        """Checks the phase every `interval()` s (CHECK_EVERY by default). `wake`: a threading.Event set when the
+        phase may have changed (client event); the next check then runs at once instead of after the interval."""
         stop = stop or threading.Event()
         while not stop.is_set():
+            if wake is not None:
+                wake.clear()  # before the check: a change during it still ends the next wait
             try:
                 self.tick()
             except Exception as e:  # noqa: BLE001 - a background thread must not take the server down
                 self.log(f"sleep block: {e}")
-            sleep(CHECK_EVERY)
+            seconds = CHECK_EVERY
+            if interval is not None:
+                try:
+                    seconds = interval()
+                except Exception:  # noqa: BLE001
+                    seconds = CHECK_EVERY
+            if self.holding:
+                seconds = min(seconds, CHECK_EVERY)  # Windows: the idle timer must be reset well within a minute
+            if wake is not None:
+                wake.wait(seconds)
+            else:
+                sleep(seconds)
         if self.holding and self.backend is not None:
             self.backend.release()
 

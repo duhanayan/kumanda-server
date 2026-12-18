@@ -251,15 +251,17 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 
 | Endpoint | Returns |
 |---|---|
-| `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
+| `/api/state` | The current state that drives the app's entire screen (below). Held until it changes when the app sends `since` (see Held state requests); otherwise polled. |
+| `/api/game-version` | The connected League client's version: `{version}` (e.g. `"15.24.712.1234"`, empty if the client did not say). The app refreshes its stored game images when it changes. |
 | `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
 | `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
 | `/api/runes` | `{pages: [...], canAdd, recommended: [...]}` (in champion select). `?champion=<id>&position=<TOP…>` gives the recommendations for that champion and role on Summoner's Rift instead (Swiftplay slots, Auto mode), also outside champion select. |
 | `/api/rune-tree` | Trees for the rune editor: `[{id, name, icon, allowedSubStyles, slots: [{type, perks: [{id,name,icon,desc}]}]}]`. |
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
-| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
+| `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match (only with `KUMANDA_DEV=1`; otherwise ignored). Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
 | `/api/friends` | Friends (online first). |
+| `/api/changes` | Which social lists changed (see Change feed for the social lists). |
 | `/api/conversations` | Chats (group chats first): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` only in group chats. `icon`: the other person's profile icon in one-on-one chats (`0` in group chats and when unknown). |
 | `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
 | `/api/recent-players` | Recently played with (for invites): `[{summonerId, name, tag, championId, icon, time}]`. `icon` is the profile icon (`0` if not found). |
@@ -277,15 +279,58 @@ with caching (15 min; not-found entries aren't asked again for 1 min), and uses 
 batch request for recent players.
 | `/api/pair-info` | Pairing info: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. Works even while the client is closed. The app uses it after connecting to refresh the address list (see [Pairing via QR code](#pairing-via-qr-code)). |
 
+### Held state requests
+
+`GET /api/state?since=<rev>&wait=<seconds>` waits until the state differs from `<rev>` and then answers at once;
+after `wait` seconds (capped at 6) it answers the unchanged state. Changes in self-ticking fields (`timeInQueue`,
+`timeLeft`, `timer`, `gameTime`, `loadingSeconds`) alone do not end the wait: the app counts them down locally.
+
+- The desktop holds requests only while it listens to the League client's event stream (`live: true`). Then the app
+  sends the next request right away, with the `rev` it just got. Changes reach the phone within ~0.1 s; an unchanged
+  screen costs one request per 6 s.
+- When `live` is false (client closed, stream down) the desktop answers at once and the app polls on its own interval.
+- Old desktops ignore `since` / `wait` and send no `rev`: the app polls them as before. Old apps never send `since`.
+- The event stream only wakes waiting requests; the state is always read from the client over HTTP, as before.
+
+### Change feed for the social lists
+
+`GET /api/changes?topics=friends,chat&since=<token>&wait=<seconds>` answers
+`{"token": "...", "changed": ["chat"], "live": true}`: which of the topics changed since `<token>`. While the event
+stream is up it waits until one of them changes (at most 6 s). An empty or unknown token (for example from before a
+restart) reports every topic as changed. The app reloads only the lists that changed, so a new message or a friend
+coming online shows at once, and while `live` is true its own list timers slow down to 15 s. `live: false`: answered
+at once, the app keeps its 2.5 s timers. Old desktops answer 404 and the app polls as before. Commands from the phone
+do not mark a list as changed, except `send_message`, which marks `chat`; refused requests (wrong key, another phone)
+wake nothing.
+
+### Desktop window
+
+`GET /api/desktop/info?since=<rev>&wait=<seconds>` (local window only) waits the same way until the window's data
+changes (pair request, phone connected, League client found, phase), at most 6 s. It answers with `rev`. It holds even
+without the event stream, because pair requests and phone changes come as requests to this server.
+
+### Background loops
+
+With the event stream up, the auto mode / notification loop runs when the client reports a change, and at least every
+1 s in ready check and champion select (timed picks, Live Activity) and every 5 s otherwise; the analysis loop runs on
+a change and at least every 2 s in champion select or until the match analysis has started, every 10 s otherwise. Without the stream both run on
+their old fixed intervals (1 s and 2 s). While the League client is closed and nobody is looking (no phone request, the
+window hidden), the auto mode / notification loop checks for the client every 30 s (auto accept or auto mode on) or
+60 s (notifications only), and the keep-awake check every 60 s instead of 20 s; they wake at once when the phone or
+the window starts asking. Keep-awake also runs at once on a game phase event.
+
 ### `/api/state`
 
 ```jsonc
 {
-  "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present
+  "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present;
+                                     // also when the client closes while the state is being read (never a 503)
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
   "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
+  "rev": "3f9a1c0b7d2e",             // fingerprint of this state (see Held state requests); always present
+  "live": true,                      // the desktop listens to the client's event stream: the next request may be held
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "locale": "tr_TR",                 // the client's language (/riotclient/region-locale), null if unknown
@@ -502,7 +547,9 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `BAD_KEY` | Wrong access key | |
 | `CLIENT_NOT_FOUND` | League client not found | |
 | `CLIENT_LAUNCH_FAILED` | The League client couldn't be started (`500`, `/api/client/launch`) | |
-| `BAD_REQUEST` | Bad request | |
+| `BAD_REQUEST` | Bad request: the body is not a JSON object, or a command field is missing or has the wrong type. Any other error inside a command is `500 INTERNAL` | |
+| `BODY_TOO_LARGE` | Request body too large (`413`, POST bodies over 64 KiB; was `BAD_REQUEST` before) | |
+| `CLIENT_TIMEOUT` | Command response only: the League client did not answer in time (`status` `504`, `message` empty) | |
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
 | `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |
@@ -668,13 +715,13 @@ The endpoints below **don't require a key**:
 
 ## One phone
 
-Only one phone can be connected at a time. A remote device that sent a keyed `/api/*` request (GET endpoints and `POST /api/action`) in the last 10 s is the "connected phone"; during that time requests from any other IP get `409 {code: "PHONE_BUSY", params: {device}}` (`device`: the connected phone's name). If the connected phone sends no request for 10 s, the slot frees up. A browser on this computer (127.0.0.1) doesn't count; images (`/icon`, `/asset`) and notification registration (`/api/push/*`) are exempt from this rule. A QR-less pairing approved on the computer (`GET /api/pair-request` → `approved`) replaces the old phone.
+Only one phone can be connected at a time. A remote device that sent a keyed `/api/*` request (GET endpoints and `POST /api/action`) in the last 10 s is the "connected phone"; during that time requests from any other IP get `409 {code: "PHONE_BUSY", params: {device}}` (`device`: the connected phone's name). If the connected phone sends no request for 10 s, the slot frees up. A browser on this computer (127.0.0.1) doesn't count; images (`/icon`, `/asset`) and notification presence and unregistration (`/api/push/presence`, `/api/push/unregister`) are exempt from this rule. A device disconnected on the computer gets `409 PHONE_KICKED` on all of them, images and push included. A QR-less pairing approved on the computer (`GET /api/pair-request` → `approved`) replaces the old phone.
 
 Device name: the app sends the `X-Kumanda-Device: iPhone 11` header with every request (ASCII, at most 40 characters). Without the header, the name is guessed from the User-Agent (`iPhone`, `Android`…) and `web: true` is set.
 
 Disconnecting and takeover:
 - `POST /api/desktop/phone-disconnect` (this computer only): the connected phone drops; that IP gets `409 {code: "PHONE_KICKED"}` until it is allowed on the computer or Kumanda is restarted (or a new code is generated).
-- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
+- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. A device that was disconnected on the computer (`PHONE_KICKED`) is never approved at once: the computer always asks, even when no other phone is connected. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
 - Once allowed (`GET /api/pair-request` → `approved`), the requester becomes the connected phone and the old phone gets `PHONE_KICKED`.
 
 ## Telemetry (error reports and performance summaries)
@@ -752,7 +799,7 @@ or computer was closed (the partial summary is kept on disk every few minutes):
 - `process` (desktop): `{samples, cpu_avg, cpu_max (% of one core), rss_avg_mb, rss_max_mb}`.
 - `counters[]` (≤ 60, unique names `[a-z][a-z0-9_.]{0,47}`): `{name, n, sum?, max?}`: how often a quality event
   happened in the period, and for timings the total and longest ms. Desktop: `lcu.found`, `lcu.lost`,
-  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `cmd.unexpected`, `phone.kicked_refused`. Phone:
+  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `cmd.unexpected`, `phone.kicked_refused`, `lcu.stream_up`/`lcu.stream_down` (event stream), `state.held` (a held state request waited). Phone:
   `conn.lost`, `conn.restored` (ms down), `conn.pc_switch`, `pair.ok`, `pair.fail`, `cmd.fail`, `poll.slow` (ms).
 
 Responses: `202 {ok: true}`. `400 SCHEMA/BAD_JSON`, `413 TOO_LARGE`, `415 JSON_ONLY` are permanent (drop the batch);

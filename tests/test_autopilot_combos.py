@@ -316,6 +316,14 @@ class PlanningCombos(Base):
                 want = B if s1 == "not_owned" else A
                 self.assertEqual(sim.patches(), [(9, {"championId": want})])
 
+    def test_failed_hover_is_not_logged_and_retried_a_few_times(self):
+        self.settings({"MIDDLE": {"picks": [A]}})
+        sim = Sim(session("MIDDLE", [[act(9, "pick", in_progress=False)]], phase="PLANNING"), fail=[500] * 10)
+        for _ in range(6):
+            self.run_cs(sim)
+        self.assertEqual(len(sim.patches()), 3)
+        self.assertNotIn("champ_hovered", self.codes())
+
     def test_no_hover_without_picks_or_when_user_already_hovering(self):
         self.settings({"JUNGLE": {"bans": [A]}})
         sim = self.run_cs(Sim(session("JUNGLE", [[act(9, "pick", in_progress=False)]], phase="PLANNING")))
@@ -426,6 +434,27 @@ class SessionCombos(Base):
         with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: "ChampSelect" if p == "/lol-gameflow/v1/gameflow-phase" else Sim.get(sim, p)):
             server.autopilot_tick()
         self.assertEqual(sim.patches(), [(1, {"championId": A, "completed": True})] * 2)
+
+    def test_null_session_lists_do_not_raise(self):
+        """The client can send null actions / myTeam / theirTeam (e.g. while champ select starts)."""
+        self.settings({"MIDDLE": {"picks": [A], "bans": [B]}})
+        for field in ("actions", "myTeam", "theirTeam"):
+            with self.subTest(field=field):
+                self.reset_done()
+                server._auto_events.clear()
+                raw = session("MIDDLE", [[act(1, "pick")]])
+                raw[field] = None
+                sim = Sim(raw)
+                server.lcu = sim
+                with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: "ChampSelect"
+                                       if p == "/lol-gameflow/v1/gameflow-phase" else Sim.get(sim, p)), \
+                        mock.patch.object(server.PUSH, "active", return_value=False):
+                    server._auto["enabled"] = True
+                    server.autopilot_tick()
+                    self.assertNotIn("error", self.codes())
+                    server.my_champ_info()
+                    self.assertEqual(server.reroll()[0], 409)
+                    self.assertEqual(server.bench_swap(A)[0], 409)
 
     def test_lock_failure_is_retried_then_given_up(self):
         self.settings({"MIDDLE": {"picks": [A, B]}})
@@ -539,6 +568,27 @@ class SettingsCombos(unittest.TestCase):
                         self.assertEqual(st, status)
                         if status == 200:
                             self.assertEqual(server.load_autopilot(), server._auto)
+            finally:
+                server._auto.clear()
+                server._auto.update(saved)
+
+    def test_save_replaces_settings_in_one_step_and_writes_atomically(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "AUTO_FILE", os.path.join(d, "a.json")):
+            saved = dict(server._auto)
+            before = server._auto
+            snapshot = dict(before)
+            try:
+                st, _ = server.save_autopilot({"enabled": True, "roles": {"TOP": {"picks": [A]}}})
+                self.assertEqual(st, 200)
+                self.assertIsNot(server._auto, before, "settings are swapped, not cleared and refilled")
+                self.assertEqual(before, snapshot, "a reader holding the old settings sees them unchanged")
+                self.assertEqual(os.listdir(d), ["a.json"], "no temporary file is left")
+                with mock.patch.object(server.json, "dump", side_effect=OSError("disk full")):
+                    with self.assertRaises(OSError):
+                        server.save_autopilot({"enabled": False, "roles": {}})
+                self.assertEqual(os.listdir(d), ["a.json"])
+                self.assertTrue(server.load_autopilot()["enabled"], "the old file stays whole after a failed write")
+                self.assertTrue(server._auto["enabled"], "and the old settings stay in use")
             finally:
                 server._auto.clear()
                 server._auto.update(saved)

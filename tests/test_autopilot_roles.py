@@ -169,7 +169,7 @@ class ChampSelectTest(unittest.TestCase):
         server._auto_done.update(done)
 
     def run_cs(self, session):
-        server.lcu = FakeLCU({})
+        server.lcu = FakeLCU({"/lol-champ-select/v1/session": session})  # read again right before locking
         server._auto_champ_select(session)
         return server.lcu.calls
 
@@ -180,6 +180,13 @@ class ChampSelectTest(unittest.TestCase):
     def test_bans_from_assigned_role(self):
         calls = self.run_cs(cs_session("top", ban=True))
         self.assertIn(("PATCH", "/lol-champ-select/v1/session/actions/7", {"championId": 122, "completed": True}), calls)
+
+    def test_player_locked_on_the_pc_during_the_wait(self):
+        session = cs_session("middle")
+        done = {**session, "actions": [[{**session["actions"][0][0], "completed": True, "isInProgress": False}]]}
+        server.lcu = FakeLCU({"/lol-champ-select/v1/session": done})
+        server._auto_champ_select(session)
+        self.assertEqual([c for c in server.lcu.calls if c[0] == "PATCH"], [], "no lock over the player's own pick")
 
     def test_no_role_no_pick(self):
         self.assertEqual(self.run_cs(cs_session("")), [])

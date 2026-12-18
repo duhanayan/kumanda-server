@@ -135,6 +135,26 @@ class TakeoverRequestTest(unittest.TestCase):
         self.assertFalse(any(x["id"] == body["id"] for x in server.PAIR_REQUESTS.pending()))
         self.assertEqual(server.PAIR_REQUESTS.status(body["id"], "10.0.0.9", lambda: "K"), {"status": "approved", "key": "K"})
 
+    def test_disconnected_phone_is_not_approved_on_its_own(self):
+        reset()
+        try:
+            server.claim_phone("10.0.0.20", "iPhone 11", False)
+            server.disconnect_phone()
+            status, body = server.pair_request_create({"device": "iPhone 11"}, "10.0.0.20")
+            self.assertEqual(status, 201)
+            self.assertNotIn("approved", body, "a disconnected phone needs a decision on the computer")
+            self.assertTrue(any(x["id"] == body["id"] for x in server.PAIR_REQUESTS.pending()))
+            self.assertEqual(server.PAIR_REQUESTS.status(body["id"], "10.0.0.20", lambda: "K")["status"], "pending")
+            self.assertTrue(server.phone_kicked("10.0.0.20"))
+            # Allowed on the computer: the phone gets the key and is unblocked when it collects it.
+            server.PAIR_REQUESTS.decide(body["id"], True)
+            self.assertEqual(server.PAIR_REQUESTS.status(body["id"], "10.0.0.20", lambda: "K"),
+                             {"status": "approved", "key": "K"})
+            server.claim_phone("10.0.0.20", "iPhone 11", False, force=True)
+            self.assertFalse(server.phone_kicked("10.0.0.20"))
+        finally:
+            reset()
+
 
 if __name__ == "__main__":
     unittest.main()

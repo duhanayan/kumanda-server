@@ -6,6 +6,8 @@
   const HEADERS = { "X-Kumanda-Desktop": "1" };
   const POLL_MS = 2000;
   const HIDDEN_POLL_MS = 15000;
+  const HOLD_S = 6;  // longest wait the server may hold /api/desktop/info for (it caps this too)
+  const MIN_GAP_MS = 250;  // never more than ~4 requests a second, even if every answer comes at once
   let lastUrl = null;
   let busy = false;
 
@@ -163,17 +165,34 @@
   }
 
   let pollTimer;
+  let infoRev = "";
+  let pollSeq = 0;
 
-  // While the window is hidden (tray / menu bar) nobody sees it: poll rarely, refresh at once when shown.
+  // While the window is visible the server holds the request until something changes (HOLD_S at most), so a new
+  // pair request or the client starting shows at once; the next request goes out right away. While hidden (tray /
+  // menu bar) nobody sees it: ask rarely, without holding, and refresh at once when shown.
   async function poll() {
     clearTimeout(pollTimer);
+    const seq = ++pollSeq;
+    const hold = !document.hidden && infoRev;
+    const started = Date.now();
+    let ok = false;
     try {
-      if (!busy) render(await api("GET", "/api/desktop/info"));
+      const q = hold ? `?since=${encodeURIComponent(infoRev)}&wait=${HOLD_S}` : "";
+      const d = await api("GET", "/api/desktop/info" + q);
+      if (seq !== pollSeq) return;  // a newer poll started (window shown): its answer wins
+      infoRev = d.rev || "";
+      if (!busy) render(d);
+      ok = true;
     } catch {
+      if (seq !== pollSeq) return;
+      infoRev = "";
       $("#desk-error").textContent = t("desktop.serverError");
     }
     clearTimeout(pollTimer);
-    pollTimer = setTimeout(poll, document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+    const next = document.hidden ? HIDDEN_POLL_MS
+      : ok && infoRev ? Math.max(0, MIN_GAP_MS - (Date.now() - started)) : POLL_MS;
+    pollTimer = setTimeout(poll, next);
   }
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });

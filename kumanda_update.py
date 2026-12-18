@@ -32,6 +32,9 @@ CHECK_INTERVAL = 2 * 3600       # s between checks
 GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
 REQUEST_COOLDOWN = 5 * 60       # s: a phone may ask for an immediate check at most this often
 MAX_DOWNLOAD = 300 * 1024 * 1024
+# s: still "installing" this long after the swap script started means Kumanda did not quit (or the script could
+# not run): report an error instead of showing "installing" forever.
+INSTALL_TIMEOUT = 3 * 60
 
 # Phases where the phone is actively used: no restart while a phone is connected.
 # "Unknown": the phase couldn't be read (client busy/unreachable) - wait rather than guess.
@@ -149,15 +152,37 @@ def mac_script(pid, target, staged, args=(), env=None):
     ])
 
 
+_WIN_SPECIAL = ' \t"&|<>^()%!'
+
+
 def win_quote(arg):
-    return '"' + str(arg).replace('"', '') + '"' if any(c in str(arg) for c in ' \t"') else str(arg)
+    """One argument for a cmd.exe command line; quoted when it has a space or a character cmd treats specially."""
+    text = str(arg)
+    return '"' + text.replace('"', '') + '"' if any(c in text for c in _WIN_SPECIAL) else text
 
 
-def win_script(pid, target, staged, args=()):
+# Paths and arguments reach the update script through these environment variables. cmd.exe reads a .cmd file in the
+# console's OEM code page, so a non-ASCII path written into the file (a Turkish user name in %APPDATA%: ş, ç, ğ...)
+# would come out garbled; environment variables are passed as Unicode by Windows and expand correctly.
+WIN_ENV_STAGED = "KUMANDA_UPDATE_STAGED"
+WIN_ENV_TARGET = "KUMANDA_UPDATE_TARGET"
+WIN_ENV_ARGS = "KUMANDA_UPDATE_ARGS"
+
+
+def win_env(target, staged, args=()):
+    """Environment variables the update script reads (see win_script)."""
+    return {WIN_ENV_STAGED: str(staged), WIN_ENV_TARGET: str(target),
+            WIN_ENV_ARGS: " ".join(win_quote(a) for a in args)}
+
+
+def win_script(pid, target=None, staged=None, args=()):
     """Batch script: wait for Kumanda to quit, copy the new files over, start it again.
-    The environment (e.g. KUMANDA_DATA_DIR) is inherited from Kumanda."""
-    exe = ntpath.join(target, "Kumanda.exe")
-    args_part = "".join(" " + win_quote(a) for a in args)
+
+    The script holds only ASCII text: the install folder, the unpacked update and the arguments come from the
+    environment (win_env). Any failure (Kumanda did not quit in time, robocopy failed) still starts the
+    Kumanda.exe in the install folder, so the app never stays closed after an update attempt. The other
+    environment (e.g. KUMANDA_DATA_DIR) is inherited from Kumanda. [target], [staged] and [args] are accepted for
+    backward compatibility and not written into the script."""
     # A missing PID means Kumanda exited before the helper could open it.
     wait = (
         f"try {{ $process = [System.Diagnostics.Process]::GetProcessById({int(pid)}) }} "
@@ -167,10 +192,11 @@ def win_script(pid, target, staged, args=()):
     return "\r\n".join([
         "@echo off",
         f'"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -Command "{wait}"',
-        "if errorlevel 1 exit /b 1",
-        f'robocopy "{staged}" "{target}" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL',
-        "if errorlevel 8 exit /b 1",
-        f'start "" "{exe}"{args_part}',
+        "if errorlevel 1 goto restart",
+        f'robocopy "%{WIN_ENV_STAGED}%" "%{WIN_ENV_TARGET}%" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL',
+        ":restart",
+        # Updated or not: start the app in the install folder again (the old one if the copy failed).
+        f'start "" "%{WIN_ENV_TARGET}%\\Kumanda.exe" %{WIN_ENV_ARGS}%',
         'del "%~f0"',
         "",
     ])
@@ -232,6 +258,7 @@ class Updater:
         self.progress = None   # download progress 0..100, None if unknown / not downloading
         self.on_requested = on_requested  # called once when a phone-requested update starts (show the window)
         self._last_request = None  # monotonic time of the last phone request (rate limit)
+        self._installing_at = None  # monotonic time the swap script was started
         self._lock = threading.Lock()
         self._checking = threading.Lock()  # one check (and download) at a time
         self._stop = threading.Event()
@@ -239,6 +266,7 @@ class Updater:
     def status(self):
         """For the desktop window and the phone. `progress` (0..100) only while downloading and only if the
         server told the size; `requested`: the connected phone asked for this update."""
+        self._expire_install()
         return {"state": self.state, "version": self.version,
                 "progress": self.progress if self.state == "downloading" else None,
                 "requested": bool(self.requested)}
@@ -392,6 +420,17 @@ class Updater:
                 self.state, self.error = "error", f"{type(e).__name__}: {e}"
 
     # --- install ---
+    def _expire_install(self, now=None):
+        """"installing" for longer than INSTALL_TIMEOUT: the app did not quit, so the swap never ran."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if (self.state == "installing" and self._installing_at is not None
+                    and now - self._installing_at > INSTALL_TIMEOUT):
+                self.state, self.error = "error", "install did not finish"
+                self._installing_at = None
+                self.requested = False
+                self.log("  update: install did not finish, giving up for now")
+
     def try_install(self):
         """Ready and allowed now -> start the swap script and quit Kumanda. Returns True if started."""
         if self.state != "ready" or self.staged is None:
@@ -407,6 +446,19 @@ class Updater:
             if self.state != "ready":
                 return False
             self.state = "installing"
+            self._installing_at = time.monotonic()
+        try:
+            self._start_script(target)
+        except Exception:
+            with self._lock:
+                self.state, self._installing_at = "error", None  # the script did not start: not "installing"
+            raise
+        self.log(f"  update: installing {self.version}, Kumanda will restart")
+        if self.quit_app is not None:
+            self.quit_app()
+        return True
+
+    def _start_script(self, target):
         args = relaunch_args(self.argv, bool(self.window_hidden()))
         os.makedirs(self.dir, exist_ok=True)
         if self.platform == "darwin":
@@ -418,16 +470,13 @@ class Updater:
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
         else:
             script = os.path.join(self.dir, "apply.cmd")
-            with open(script, "w", encoding="utf-8", newline="") as f:
-                f.write(win_script(os.getpid(), target, self.staged, args))
+            with open(script, "w", encoding="ascii", newline="") as f:
+                f.write(win_script(os.getpid()))
             # DETACHED_PROCESS overrides CREATE_NO_WINDOW when both are set.
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
             subprocess.Popen(["cmd.exe", "/d", "/c", script], creationflags=flags, close_fds=True,
+                             env={**os.environ, **win_env(target, self.staged, args)},
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.log(f"  update: installing {self.version}, Kumanda will restart")
-        if self.quit_app is not None:
-            self.quit_app()
-        return True
 
     # --- background loop ---
     def start(self, first_delay=FIRST_CHECK_DELAY):
@@ -444,13 +493,13 @@ class Updater:
         next_check = 0.0
         while not self._stop.is_set():
             now = time.monotonic()
+            self._expire_install(now)
             if now >= next_check and self.state not in ("ready", "installing"):
                 self.check()
                 next_check = now + CHECK_INTERVAL
             if self.state == "ready":
                 try:
-                    if self.try_install():
-                        return
+                    self.try_install()  # on success Kumanda quits; if it does not, _expire_install reports it
                 except Exception as e:  # noqa: BLE001
                     self.state, self.error = "error", f"{type(e).__name__}: {e}"
                     _report(e, "install")

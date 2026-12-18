@@ -163,7 +163,7 @@ class StateTest(SlotBase):
         lcu = self.use([slot("MIDDLE", 103, 14, 4), slot("TOP")])
         lcu.routes["/lol-game-data/assets/v1/perks.json"] = [{"id": 8112, "name": "Electrocute", "iconPath": "/e.png"}]
         lcu.routes["/lol-game-data/assets/v1/perkstyles.json"] = {"styles": [{"id": 8300, "name": "Inspiration", "iconPath": "/i.png"}]}
-        server._cache.pop("perks", None)
+        server.forget_static_data()
         self.assertEqual(server.quickplay_rune(PERKS), {"keystone": "Electrocute", "keystoneIcon": "/e.png", "secondaryIcon": "/i.png"})
         for bad in ["", "x", "[]", '{"perkIds": "nope"}']:
             with self.subTest(bad=bad):

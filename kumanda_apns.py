@@ -248,14 +248,39 @@ class ApnsConfig:
         self._lock = threading.Lock()
         self._key = None  # loaded private key (cache)
         self._key_src = None
+        # The auto mode loop asks "is push configured?" every second: the file is parsed again only when it changes
+        # (modification time / size), and is_set() is kept for SET_RECHECK s.
+        self._read_cache = None  # (signature, dict)
+        self._set_cache = None   # (signature, monotonic time, bool)
+
+    SET_RECHECK = 30.0  # s
+
+    def _signature(self):
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
 
     def read(self):
+        sig = self._signature()
+        if sig is None:
+            return {}
+        hit = self._read_cache
+        if hit is not None and hit[0] == sig:
+            return dict(hit[1])
         try:
             with open(self.path, encoding="utf-8") as f:
                 d = json.load(f)
-            return d if isinstance(d, dict) else {}
+            d = d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             return {}
+        self._read_cache = (sig, d)
+        return dict(d)
+
+    def _forget_reads(self):
+        self._read_cache = None
+        self._set_cache = None
 
     def key_path(self, cfg=None):
         cfg = self.read() if cfg is None else cfg
@@ -271,8 +296,14 @@ class ApnsConfig:
         return {"keyId": cfg.get("keyId"), "teamId": cfg.get("teamId"), "hasKey": bool(self.key_path(cfg))}
 
     def is_set(self):
+        sig, now = self._signature(), time.monotonic()
+        hit = self._set_cache
+        if hit is not None and hit[0] == sig and 0 <= now - hit[1] < self.SET_RECHECK:
+            return hit[2]
         s = self.summary()
-        return bool(s["keyId"] and s["teamId"] and s["hasKey"])
+        value = bool(s["keyId"] and s["teamId"] and s["hasKey"])
+        self._set_cache = (sig, now, value)
+        return value
 
     def credentials(self):
         """(private_key, key_id, team_id) or None. Read once unless the key file changes."""
@@ -311,6 +342,7 @@ class ApnsConfig:
             raise ConfigError("PUSH_NEED_KEY_FILE")
         cfg = {"keyId": key_id, "teamId": team_id, "keyPath": os.path.join(self.data_dir, KEY_COPY_NAME)}
         _private_write(self.path, json.dumps(cfg, indent=2).encode())
+        self._forget_reads()
         with self._lock:
             self._key = None
         return self.summary()
@@ -329,6 +361,7 @@ class ApnsConfig:
                 os.remove(os.path.join(self.data_dir, name))
             except OSError:
                 pass
+        self._forget_reads()
         with self._lock:
             self._key = None
 

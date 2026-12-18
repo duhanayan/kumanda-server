@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 import kumanda_update as ku
@@ -94,14 +95,47 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(ku.relaunch_args(["--port", "9000"], True), ["--port", "9000", "--background"])
 
     def test_windows_script_waits_copies_and_restarts(self):
-        s = ku.win_script(456, r"C:\Kumanda", r"C:\Data\update\1.4.1\Kumanda", ["--background"])
+        s = ku.win_script(456)
         self.assertIn("GetProcessById(456)", s)
         self.assertIn("WaitForExit(60000)", s)
         self.assertNotIn("tasklist", s)
-        self.assertIn(r'robocopy "C:\Data\update\1.4.1\Kumanda" "C:\Kumanda" /E', s)
-        self.assertIn(r'start "" "C:\Kumanda\Kumanda.exe" --background', s)
+        self.assertIn('robocopy "%KUMANDA_UPDATE_STAGED%" "%KUMANDA_UPDATE_TARGET%" /E', s)
+        self.assertIn('start "" "%KUMANDA_UPDATE_TARGET%\\Kumanda.exe" %KUMANDA_UPDATE_ARGS%', s)
         self.assertNotIn("/MIR", s)  # never delete files in the install folder
         self.assertIn("\r\n", s)
+        env = ku.win_env(r"C:\Kumanda", r"C:\Data\update\1.4.1\Kumanda", ["--background", "--port", "9 9"])
+        self.assertEqual(env["KUMANDA_UPDATE_TARGET"], r"C:\Kumanda")
+        self.assertEqual(env["KUMANDA_UPDATE_STAGED"], r"C:\Data\update\1.4.1\Kumanda")
+        self.assertEqual(env["KUMANDA_UPDATE_ARGS"], '--background --port "9 9"')
+
+    def test_windows_script_is_ascii_for_a_non_ascii_user_folder(self):
+        # cmd.exe reads the .cmd file in the OEM code page: a Turkish user name written into it would be garbled.
+        target = r"C:\Users\Şükrü Çağlı\AppData\Local\Kumanda"
+        staged = r"C:\Users\Şükrü Çağlı\AppData\Roaming\Kumanda\update\1.4.1\Kumanda"
+        script = ku.win_script(456, target, staged, ["--data-dir", r"C:\Users\Öykü\d"])
+        script.encode("ascii")  # raises if any non-ASCII character got into the file
+        self.assertNotIn("Şükrü", script)
+        env = ku.win_env(target, staged, ["--data-dir", r"C:\Users\Öykü\d"])
+        self.assertEqual(env["KUMANDA_UPDATE_TARGET"], target)
+        self.assertIn("Öykü", env["KUMANDA_UPDATE_ARGS"])
+
+    def test_windows_script_restarts_the_app_on_any_failure(self):
+        lines = ku.win_script(456).split("\r\n")
+        # The wait failing (Kumanda did not quit) skips the copy but still restarts.
+        wait_check = lines.index("if errorlevel 1 goto restart")
+        robocopy = next(i for i, ln in enumerate(lines) if ln.startswith("robocopy"))
+        label = lines.index(":restart")
+        start = next(i for i, ln in enumerate(lines) if ln.startswith('start ""'))
+        self.assertLess(wait_check, robocopy)
+        self.assertLess(robocopy, label)
+        self.assertLess(label, start)
+        # No early exit anywhere: a failed robocopy falls through to the restart too.
+        self.assertFalse([ln for ln in lines if "exit" in ln.lower() and "powershell" not in ln.lower()])
+
+    def test_args_with_cmd_special_characters_are_quoted(self):
+        self.assertEqual(ku.win_quote("a&b"), '"a&b"')
+        self.assertEqual(ku.win_quote("plain"), "plain")
+        self.assertEqual(ku.win_quote("100%"), '"100%"')
 
     def test_mac_bundle_path(self):
         self.assertEqual(ku.mac_bundle_path("/X/Kumanda.app/Contents/MacOS/Kumanda").rsplit("/", 1)[-1], "Kumanda.app")
@@ -219,6 +253,40 @@ class DownloadTest(unittest.TestCase):
         self.assertFalse(u.try_install())
         self.assertEqual(u.state, "ready")
         self.assertEqual(quits, [])
+
+    def test_windows_install_passes_paths_through_the_environment(self):
+        u = self.updater(windows_zip(), quit_app=lambda: None)
+        u.check()
+        with mock.patch.object(ku.subprocess, "Popen") as popen, \
+                mock.patch.object(ku.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, create=True), \
+                mock.patch.object(ku.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            self.assertTrue(u.try_install())
+        env = popen.call_args.kwargs["env"]
+        self.assertEqual(env["KUMANDA_UPDATE_TARGET"], self.install)
+        self.assertEqual(env["KUMANDA_UPDATE_STAGED"], u.staged)
+        with open(os.path.join(u.dir, "apply.cmd"), "rb") as f:
+            f.read().decode("ascii")
+
+    def test_installing_times_out_to_error(self):
+        u = self.updater(windows_zip(), quit_app=lambda: None)  # quitting does nothing: the app keeps running
+        u.check()
+        with mock.patch.object(ku.subprocess, "Popen"), \
+                mock.patch.object(ku.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, create=True), \
+                mock.patch.object(ku.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            self.assertTrue(u.try_install())
+        self.assertEqual(u.status()["state"], "installing")
+        u._expire_install(now=u._installing_at + ku.INSTALL_TIMEOUT + 1)
+        self.assertEqual(u.status()["state"], "error")
+
+    def test_script_start_failure_is_not_left_installing(self):
+        u = self.updater(windows_zip(), quit_app=lambda: None)
+        u.check()
+        with mock.patch.object(ku.subprocess, "Popen", side_effect=OSError("denied")), \
+                mock.patch.object(ku.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, create=True), \
+                mock.patch.object(ku.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            with self.assertRaises(OSError):
+                u.try_install()
+        self.assertEqual(u.state, "error")
 
     def test_start_clears_leftovers_of_an_earlier_update(self):
         u = self.updater(windows_zip())

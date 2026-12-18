@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -54,16 +55,108 @@ class HandlerErrorTest(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertEqual(body["code"], "INTERNAL")
 
+    def test_internal_lookup_error_is_500_not_400(self):
+        for exc in (KeyError("id"), TypeError("x"), ValueError("y")):
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(server, "DATA_DIR", self.tmp.name), \
+                    mock.patch.object(server, "do_action", side_effect=exc):
+                status, body = self.request("/api/action", {"type": "accept"})
+                self.assertEqual((status, body["code"]), (500, "INTERNAL"))
+        with open(os.path.join(self.tmp.name, "error.log"), encoding="utf-8") as f:
+            self.assertIn("KeyError", f.read())
+
+    def test_malformed_field_is_still_400(self):
+        status, body = self.request("/api/action", {"type": "hover", "actionId": "x", "championId": 1})
+        self.assertEqual((status, body["code"]), (400, "BAD_REQUEST"))
+        status, body = self.request("/api/action", {"type": "lock", "championId": 1})
+        self.assertEqual((status, body["code"]), (400, "BAD_REQUEST"))
+
     def test_action_receives_body(self):
         with mock.patch.object(server, "do_action", return_value=(200, {})) as act:
             status, body = self.request("/api/action", {"type": "accept"})
         self.assertEqual((status, body["ok"]), (200, True))
         act.assert_called_once_with({"type": "accept"})
 
+    def test_too_large_body_has_its_own_code(self):
+        with mock.patch.object(server.Handler, "MAX_BODY", 100):
+            status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 200})
+        self.assertEqual((status, body["code"]), (413, "BODY_TOO_LARGE"))
+
+    def test_past_match_analysis_only_in_dev_mode(self):
+        with mock.patch.object(server, "analysis_state", return_value={"status": "idle"}) as state, \
+                mock.patch.object(server, "dev_mode", return_value=False):
+            self.assertEqual(self.request("/api/analysis?test=123")[0], 200)
+            state.assert_called_once_with(None)
+        with mock.patch.object(server, "analysis_state", return_value={"status": "idle"}) as state, \
+                mock.patch.object(server, "dev_mode", return_value=True):
+            self.request("/api/analysis?test=123")
+            state.assert_called_once_with("123")
+
     def test_rejected_post_still_answers(self):
         status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 2000}, key="wrong")
         self.assertEqual(status, 401)
         self.assertEqual(body["code"], "BAD_KEY")
+
+    @staticmethod
+    def settle(done, limit=0.3):
+        """The handler wakes waiters after the reply is written: give its thread a moment to finish."""
+        end = time.monotonic() + limit
+        while time.monotonic() < end and not done():
+            time.sleep(0.01)
+        time.sleep(0.05)
+
+    def test_posts_wake_only_the_topics_they_can_change(self):
+        cases = [
+            ("wrong key", "/api/action", {"type": "accept"}, "wrong", []),
+            ("command", "/api/action", {"type": "accept"}, None, [("state", "desktop")]),
+            ("chat message", "/api/action", {"type": "send_message", "conversationId": "c", "body": "hi"}, None,
+             [("state", "desktop", "chat")]),
+            ("unknown path", "/api/nothing", {"x": 1}, None, []),
+        ]
+        for name, path, body, key, want in cases:
+            with self.subTest(name), mock.patch.object(server, "notify_change") as wake, \
+                    mock.patch.object(server, "do_action", return_value=(200, {})):
+                self.request(path, body, key=key)
+                self.settle(lambda: len(wake.call_args_list) >= len(want))
+                self.assertEqual([c.args for c in wake.call_args_list], want)
+
+    def test_kicked_phone_wakes_nothing(self):
+        server._kicked.add("127.0.0.2")
+        try:
+            with mock.patch.object(server, "notify_change") as wake, \
+                    mock.patch.object(server, "phone_kicked", return_value=True):
+                status, body = self.request("/api/action", {"type": "accept"})
+                self.settle(lambda: False)
+            self.assertEqual((status, body["code"]), (409, "PHONE_KICKED"))
+            wake.assert_not_called()
+        finally:
+            server._kicked.discard("127.0.0.2")
+
+    def test_kicked_phone_gets_no_images_or_push_updates(self):
+        with mock.patch.object(server, "phone_kicked", return_value=True), \
+                mock.patch.object(server, "asset", return_value=b"PNG"), \
+                mock.patch.object(server, "champion_icon", return_value=b"PNG"):
+            for path, body in (("/asset?p=/lol-game-data/assets/x.png", None), ("/icon/1", None),
+                               ("/api/push/presence", {"token": "ab" * 32, "appState": "foreground"}),
+                               ("/api/push/unregister", {"token": "ab" * 32})):
+                with self.subTest(path=path):
+                    status, body = self.request(path, body)
+                    self.assertEqual((status, body["code"]), (409, "PHONE_KICKED"))
+
+    def test_desktop_page_is_not_served_to_the_network_under_other_spellings(self):
+        def get(path):
+            try:
+                with urllib.request.urlopen(self.base + path, timeout=5) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        with mock.patch.object(server.Handler, "_from_local", lambda self: False):
+            for path in ("/desktop.html", "/./desktop.html", "/i18n/../desktop.html", "/fonts/../desktop.js",
+                         "//desktop.css"):
+                with self.subTest(path=path):
+                    self.assertEqual(get(path), 404)
+            self.assertEqual(get("/style.css"), 200, "shared files stay public")
+        self.assertEqual(get("/./desktop.html"), 200, "this computer still gets it")
 
 
 class PairRequestWindowTest(unittest.TestCase):

@@ -9,6 +9,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -314,6 +315,34 @@ class SenderTest(unittest.TestCase):
         self.assertTrue(s.submit(note))
         self.assertTrue(done.wait(5))
         self.assertTrue(got[0]["ok"])
+
+
+class ConfigReadCacheTest(unittest.TestCase):
+    def test_config_file_is_parsed_only_when_it_changes(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = apns.ApnsConfig(d)
+            self.assertEqual(cfg.read(), {})
+            with open(cfg.path, "w") as f:
+                json.dump({"keyId": "A"}, f)
+            with mock.patch("builtins.open", wraps=open) as opened:
+                self.assertEqual(cfg.read(), {"keyId": "A"})
+                self.assertEqual(cfg.read(), {"keyId": "A"})
+                self.assertEqual(opened.call_count, 1)
+            with open(cfg.path, "w") as f:
+                json.dump({"keyId": "BB"}, f)
+            self.assertEqual(cfg.read(), {"keyId": "BB"}, "a change is seen")
+            cfg.read()["keyId"] = "changed by a caller"
+            self.assertEqual(cfg.read(), {"keyId": "BB"})
+
+    def test_is_set_is_kept_for_a_while_and_dropped_on_clear(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = apns.ApnsConfig(d)
+            with mock.patch.object(cfg, "summary", return_value={"keyId": "A", "teamId": "B", "hasKey": True}) as summ:
+                self.assertTrue(cfg.is_set())
+                self.assertTrue(cfg.is_set())
+                self.assertEqual(summ.call_count, 1)
+            cfg.clear()
+            self.assertFalse(cfg.is_set())
 
 
 if __name__ == "__main__":

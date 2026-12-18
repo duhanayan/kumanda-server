@@ -25,7 +25,8 @@ a = Analysis(
     # server imports are not dynamic, but kumanda_desktop imports server inside a function.
     # httpx/h2/cryptography: notifications (kumanda_apns imports them on the first send).
     hiddenimports=["server", "kumanda_update", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
-                   "kumanda_apns", "kumanda_discovery", "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
+                   "kumanda_apns", "kumanda_discovery", "kumanda_winproc",
+                   "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
                    "cryptography.hazmat.primitives.asymmetric.ec", "kumanda_tray"]
                   # Tray: pystray on Windows (backend chosen at runtime), PyObjC on macOS.
                   + (["kumanda_tray_win", "pystray._win32", "PIL.Image"] if sys.platform == "win32" else [])
@@ -48,6 +49,15 @@ exe = EXE(
 )
 
 coll = COLLECT(exe, a.binaries, a.datas, name="Kumanda", upx=False)
+
+if sys.platform == "win32":
+    # Explorer marks every file it extracts from a downloaded zip as "from the internet" (Zone.Identifier), and
+    # .NET Framework then refuses to load pythonnet's Python.Runtime.dll and the WebView2 assemblies: the window
+    # cannot open. Kumanda removes the marks at start, but under Program Files a normal user may not change the files.
+    # This config, read by .NET for Kumanda.exe, lets it load marked assemblies, so no admin rights are needed.
+    with open(os.path.join(DISTPATH, "Kumanda", "Kumanda.exe.config"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <runtime>\n'
+                '    <loadFromRemoteSources enabled="true"/>\n  </runtime>\n</configuration>\n')
 
 if sys.platform == "darwin":
     app = BUNDLE(

@@ -13,8 +13,9 @@ Three verdicts:
 Pure functions work through `get(path)` (tests pass a fake client); timing lives in `Checker`.
 """
 import threading
+import time
 
-FIRST_DELAY = 2.5  # s: lets the client update its state
+FIRST_DELAY = 2.5  # s: lets the client update its state (upper limit when the client's events are available)
 SECOND_DELAY = 3.0  # s: one more look if the first missed it (the client sometimes updates late)
 
 LOBBY = "/lol-lobby/v2/lobby"
@@ -301,6 +302,20 @@ _CHECKS = {
 
 CHECKED = frozenset(_CHECKS)
 
+# Client resources whose change shows a command's result: with the event stream, the first look happens at the first
+# such event (FIRST_DELAY at most) instead of always after FIRST_DELAY.
+_LOBBY_EVENTS = ("/lol-lobby/",)
+_CHAMP_SELECT_EVENTS = ("/lol-champ-select/",)
+EVENT_PREFIXES = {
+    "create_lobby": _LOBBY_EVENTS, "leave_lobby": _LOBBY_EVENTS, "positions": _LOBBY_EVENTS,
+    "search_start": ("/lol-lobby/v2/lobby/matchmaking/", "/lol-matchmaking/", "/lol-gameflow/"),
+    "search_cancel": ("/lol-lobby/v2/lobby/matchmaking/", "/lol-matchmaking/", "/lol-gameflow/"),
+    "accept": ("/lol-matchmaking/",), "decline": ("/lol-matchmaking/",),
+    "rune_page": ("/lol-perks/",), "apply_runes": ("/lol-perks/",),
+    "invite": _LOBBY_EVENTS, "invite_answer": _LOBBY_EVENTS, "custom_switch_team": _LOBBY_EVENTS,
+    "member_kick": _LOBBY_EVENTS, "member_promote": _LOBBY_EVENTS, "member_invite": _LOBBY_EVENTS,
+}
+
 
 class Checker:
     """Checks in the background after a command; calls [report] if both looks miss the result.
@@ -309,12 +324,15 @@ class Checker:
     (e.g. two hovers in a row: only the last one matters).
     """
 
-    def __init__(self, get, report, first=FIRST_DELAY, second=SECOND_DELAY, timer=threading.Timer):
+    def __init__(self, get, report, first=FIRST_DELAY, second=SECOND_DELAY, timer=threading.Timer, wait_event=None):
         self.get = get
         self.report = report
         self.first = first
         self.second = second
         self.timer = timer
+        # wait_event(prefixes, timeout): waits for a client event (sleeps `timeout` without the event stream).
+        # Given: the first look runs at the command's first relevant event, FIRST_DELAY at the latest.
+        self.wait_event = wait_event
         self._lock = threading.Lock()
         self._seq = {}
 
@@ -333,10 +351,21 @@ class Checker:
         with self._lock:
             seq = self._seq.get(t, 0) + 1
             self._seq[t] = seq
+        if self.wait_event is not None:
+            threading.Thread(target=self._run_on_event, args=(a, before, seq), name="outcome", daemon=True).start()
+            return
         self._start(self.first, a, before, seq, retry=True)
 
-    def _start(self, delay, a, before, seq, retry):
-        timer = self.timer(delay, self._run, args=(a, before, seq, retry))
+    def _run_on_event(self, a, before, seq):
+        t0 = time.monotonic()
+        try:
+            self.wait_event(EVENT_PREFIXES.get(a.get("type"), _LOBBY_EVENTS + _CHAMP_SELECT_EVENTS), self.first)
+        except Exception:  # noqa: BLE001 - fall back to the fixed wait
+            time.sleep(max(0.0, self.first - (time.monotonic() - t0)))
+        self._run(a, before, seq, retry=True, waited=time.monotonic() - t0)
+
+    def _start(self, delay, a, before, seq, retry, waited=None):
+        timer = self.timer(delay, self._run, args=(a, before, seq, retry, waited))
         timer.daemon = True
         timer.start()
 
@@ -344,7 +373,8 @@ class Checker:
         with self._lock:
             return self._seq.get(t) == seq
 
-    def _run(self, a, before, seq, retry):
+    def _run(self, a, before, seq, retry, waited=None):
+        """`waited`: seconds already waited before the first look (default: the fixed first delay)."""
         t = a.get("type")
         if not self._current(t, seq):
             return
@@ -355,8 +385,9 @@ class Checker:
         if not result or result[0] != BAD:
             return
         if retry:
-            self._start(self.second, a, before, seq, retry=False)
+            self._start(self.second, a, before, seq, retry=False, waited=self.first if waited is None else waited)
             return
         if self._current(t, seq):
             _, expected, observed = result
-            self.report(str(t), expected, observed, int((self.first + self.second) * 1000))
+            first = self.first if waited is None else waited
+            self.report(str(t), expected, observed, int((first + self.second) * 1000))

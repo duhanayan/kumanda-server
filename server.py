@@ -17,6 +17,7 @@ Desktop app (window + QR): python3 kumanda_desktop.py
 import base64
 import codecs
 import contextvars
+import hashlib
 import http.client
 import io
 import json
@@ -29,8 +30,6 @@ import subprocess
 import threading
 import sys
 import time
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -39,9 +38,11 @@ import kumanda_awake as awake_mod
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
+import kumanda_lcu_events as lcu_events
 import kumanda_log as difflog
 import kumanda_outcome as outcome
 import kumanda_telemetry as telemetry
+import kumanda_winproc as winproc
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -170,8 +171,72 @@ def lockfile_candidates():
     return [os.path.join(d, "lockfile") for d in _client_exe_dirs] + LOCKFILE_FALLBACKS
 
 
+def read_lockfile(path):
+    """(pid, port, password) from a client lockfile (name:pid:port:password:protocol), or None.
+    pid is None when that field is not a number (the port and password are still usable)."""
+    try:
+        with open(path) as f:
+            parts = f.read().strip().split(":")
+        if len(parts) < 4:
+            return None
+        pid = int(parts[1]) if parts[1].strip().isdigit() else None
+        return pid, int(parts[2]), parts[3]
+    except (OSError, ValueError):
+        return None
+
+
+# Windows: look at the process list with ctypes first (kumanda_winproc) instead of starting PowerShell. Tests patch it.
+WINDOWS_FAST_SCAN = sys.platform.startswith("win")
+_CLIENT_NOT_RUNNING = object()  # the process list was read and has no League client
+_CLIENT_EXES = ("leagueclientux.exe", "leagueclient.exe")
+
+
+def windows_fast_find():
+    """Finds the client without PowerShell. Returns (port, password), _CLIENT_NOT_RUNNING, or None when unsure.
+
+    1. A Toolhelp32 snapshot lists processes; with no LeagueClientUx.exe / LeagueClient.exe the client is closed.
+    2. With one running, the lockfile next to its executable gives port and password. Its pid must belong to a
+       running League process (LeagueClient.exe writes it; it is also LeagueClientUx.exe's parent), so a stale
+       lockfile from a crash is not trusted.
+    None means "fall back to the PowerShell command line read": any error, no lockfile, or a pid that does not match."""
+    try:
+        procs = winproc.list_processes()
+        if not procs:
+            return None
+        league = [(pid, ppid, (name or "").lower()) for pid, ppid, name in procs
+                  if (name or "").lower() in _CLIENT_EXES]
+        if not league:
+            return _CLIENT_NOT_RUNNING
+        alive = {pid for pid, _, _ in league}
+        alive.update(ppid for _, ppid, name in league if name == "leagueclientux.exe")
+        dirs = []
+        for pid, _, _ in sorted(league, key=lambda p: p[2] != "leagueclientux.exe"):  # Ux first
+            exe = winproc.image_path(pid)
+            folder = os.path.dirname(exe) if isinstance(exe, str) and exe else ""
+            if folder and folder not in dirs:
+                dirs.append(folder)
+        for folder in reversed(dirs):
+            if folder not in _client_exe_dirs:
+                _client_exe_dirs.insert(0, folder)
+        paths_seen = set()
+        for path in [os.path.join(d, "lockfile") for d in dirs] + lockfile_candidates():
+            if path in paths_seen:
+                continue
+            paths_seen.add(path)
+            info = read_lockfile(path)
+            if info and info[0] in alive and 0 < info[1] < 65536 and info[2]:
+                return info[1], info[2]
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 class LCUOffline(Exception):
     """The client is closed or was not found."""
+
+
+class _NotSent(ConnectionError):
+    """Connecting to the client failed: the request never left this computer, so even a command may be retried."""
 
 
 def _json(raw):
@@ -195,8 +260,46 @@ def err(code, message, **params):
     return body
 
 
-# The process scan (PowerShell on Windows) is costly while the client is closed: when nobody is looking (phone not
-# polling, window hidden) background loops trigger it at this interval. While someone looks, DISCOVER_RETRY_SECONDS.
+class BadInput(ValueError):
+    """A phone command has a missing or malformed field: answered 400 BAD_REQUEST. Any other error inside a
+    command is a bug and goes to the 500 path (error.log, error report)."""
+
+
+_REQUIRED = object()
+
+
+def _int_arg(a, key, default=_REQUIRED):
+    """Integer field of a phone command; BadInput if missing (and no default) or not a number."""
+    v = a.get(key, default) if isinstance(a, dict) else default
+    if v is _REQUIRED:
+        raise BadInput(f"missing {key}")
+    if isinstance(v, bool):
+        raise BadInput(f"invalid {key}")
+    try:
+        return int(v)
+    except (TypeError, ValueError, OverflowError):
+        raise BadInput(f"invalid {key}") from None
+
+
+def _str_arg(a, key, default=None):
+    """Text field of a phone command (or [default] when missing); BadInput for another type (lists, objects)."""
+    v = a.get(key, default) if isinstance(a, dict) else default
+    if v is not None and not isinstance(v, str):
+        raise BadInput(f"invalid {key}")
+    return v
+
+
+def _int_list_arg(a, key):
+    """List of integers field of a phone command; BadInput if missing or malformed."""
+    v = a.get(key) if isinstance(a, dict) else None
+    if not isinstance(v, list):
+        raise BadInput(f"invalid {key}")
+    return [_int_arg({"x": x}, "x") for x in v]
+
+
+# The process scan is costly while the client is closed (PowerShell on Windows when the cheap ctypes check is unsure):
+# when nobody is looking (phone not polling, window hidden) background loops trigger it at this interval. While
+# someone looks, DISCOVER_RETRY_SECONDS.
 DISCOVER_IDLE_RETRY_SECONDS = 10
 DEMAND_WINDOW = 8  # s: "someone is looking" if the phone or a visible window asked within this time
 _demand_at = 0.0
@@ -206,6 +309,18 @@ def note_demand():
     """The phone or the visible desktop window just asked: notice a starting client quickly."""
     global _demand_at
     _demand_at = time.time()
+
+
+def someone_looking(now=None):
+    """Did the phone or the visible window ask within DEMAND_WINDOW?"""
+    return 0 <= (now or time.time()) - _demand_at < DEMAND_WINDOW
+
+
+# While the client is closed and nobody is looking, background loops that only need to notice the client starting
+# check this rarely (each check can mean a process scan). Auto accept / auto mode keep a shorter wait: a match can be
+# found soon after the client starts.
+OFFLINE_IDLE_WAIT = 60.0      # s: keep awake, notification-only auto loop
+OFFLINE_AUTO_WAIT = 30.0      # s: auto accept or auto mode on
 
 
 # Several loops (phone polling, auto mode, analysis, window) ask for the same data; selected GET paths are cached
@@ -221,6 +336,22 @@ LCU_CACHE_TTL = {
     "/lol-leaver-buster/v1/notifications": 10,
     "/lol-player-behavior/v1/ban": 10,
 }
+# With the client's event stream up, these are kept longer: an event for the resource (or one of LCU_INVALIDATE's
+# prefixes) drops the entry at once, so the TTL is only a safety net for a missed event. Without the stream only
+# LCU_CACHE_TTL applies (paths missing there are not cached at all), as before.
+LCU_EVENT_TTL = {
+    "/lol-summoner/v1/current-summoner": 300,
+    "/lol-perks/v1/pages": 30,
+    "/lol-champions/v1/owned-champions-minimal": 60,
+    "/lol-chat/v1/conversations": 30,
+    "/lol-lobby/v2/received-invitations": 30,
+    "/lol-lobby/v2/lobby/matchmaking/search-state": 30,
+}
+# Cached path -> event uri prefixes that make it stale (default: events under the path itself).
+LCU_INVALIDATE = {
+    "/lol-perks/v1/pages": ("/lol-perks/",),
+    "/lol-champions/v1/owned-champions-minimal": ("/lol-champions/", "/lol-inventory/"),
+}
 LCU_POOL_MAX = 4        # number of idle connections kept
 LCU_POOL_IDLE = 20      # s: connections idle longer than this are not reused
 
@@ -232,6 +363,7 @@ class LCU:
         self._discover_lock = threading.Lock()
         self._found = None  # (port, password, time): fresh result, so concurrent threads do not rescan
         self.auth = None
+        self.token = None  # remoting password of the found client (the event stream logs in with it)
         # The client uses a self-signed certificate, so verification is off.
         # Safe because we only connect to 127.0.0.1.
         self.ctx = ssl.create_default_context()
@@ -241,36 +373,48 @@ class LCU:
         self._pool_lock = threading.Lock()
         self._get_cache = {}  # (path, raw) -> (time, status, body)
         self._get_lock = threading.Lock()
+        # Bumped whenever the cache is cleared: a read that started before a command does not store its (older) answer.
+        self._cache_gen = 0
+        self._client_id = None  # (port, password) of the last client connected to
+        # Called (without arguments) when a different client process is found (new port or password): a client
+        # restart, a patch or another account. Static data kept from the old client is dropped there.
+        self.on_new_client = None
+        # Returns True while the client's event stream is up (events then invalidate cached reads: LCU_EVENT_TTL).
+        self.live = lambda: False
 
-    def discover(self):
-        """Finds port and password from the running client's command line (macOS: ps, Windows: PowerShell).
+    def discover(self, force=False):
+        """Finds port and password of the running client. macOS/Linux: the `ps` command line. Windows: a ctypes
+        process list and the client's lockfile first (windows_fast_find), the PowerShell command line read only
+        when that is unsure.
 
         A failed search is cached for a few seconds so the process list is not scanned on every request while the
         client is closed. One scan at a time: a thread arriving during a scan does not start a second process; it
-        waits and shares the result."""
+        waits and shares the result. force: skip the cached failure (a fresh scan unless one just finished)."""
         with self._discover_lock:
             now = time.time()
             if self._found and 0 <= now - self._found[2] < 1:
                 return self._found[0], self._found[1]
-            if now < self._discover_retry_at:
+            if now < self._discover_retry_at and not force:
                 return None
-            found = parse_client_args(client_command_lines())
-            if not found:
-                for path in lockfile_candidates():
-                    try:
-                        with open(path) as f:
-                            parts = f.read().strip().split(":")  # name:pid:port:password:protocol
-                        if len(parts) >= 4:
-                            found = int(parts[2]), parts[3]
+            fast = windows_fast_find() if WINDOWS_FAST_SCAN else None
+            if fast is _CLIENT_NOT_RUNNING:
+                found = None
+            elif fast:
+                found = fast
+            else:
+                found = parse_client_args(client_command_lines())
+                if not found:
+                    for path in lockfile_candidates():
+                        info = read_lockfile(path)  # name:pid:port:password:protocol
+                        if info:
+                            found = info[1], info[2]
                             break
-                    except (OSError, ValueError):
-                        pass
             now = time.time()  # the scan can take seconds
             if found and not self._found:
                 telemetry.count("lcu.found")
                 telemetry.trail("conn", "lcu found")
             self._found = (found[0], found[1], now) if found else None
-            watched = 0 <= now - _demand_at < DEMAND_WINDOW
+            watched = someone_looking(now)
             self._discover_retry_at = 0 if found else now + (
                 DISCOVER_RETRY_SECONDS if watched else DISCOVER_IDLE_RETRY_SECONDS)
             return found
@@ -282,6 +426,7 @@ class LCU:
             telemetry.trail("conn", "lcu lost")
             telemetry.set_system("league", None)
         self.port = None
+        self.token = None
         self._found = None
         with self._pool_lock:
             pool, self._pool = self._pool, []
@@ -292,6 +437,7 @@ class LCU:
                 pass
         with self._get_lock:
             self._get_cache.clear()
+            self._cache_gen += 1
 
     def _take(self, port):
         """A fresh pooled connection to this port (or None)."""
@@ -334,10 +480,10 @@ class LCU:
                 conn = http.client.HTTPSConnection("127.0.0.1", port, context=self.ctx, timeout=timeout)
                 try:
                     conn.connect()
-                except TimeoutError as e:
+                except (OSError, http.client.HTTPException) as e:
                     # A timeout while connecting means "unreachable", not "slow answer" (as it always did).
                     conn.close()
-                    raise ConnectionError("connect timeout") from e
+                    raise _NotSent(f"connect failed: {type(e).__name__}") from e
             try:
                 if conn.sock is not None:
                     conn.sock.settimeout(timeout)
@@ -347,12 +493,18 @@ class LCU:
             except TimeoutError:
                 conn.close()
                 raise
+            except http.client.InvalidURL:
+                conn.close()  # a bad path from the caller, not a broken connection
+                raise
             except (OSError, http.client.HTTPException):
                 conn.close()
                 if pooled:
                     # The client closed the idle connection: retry the GET once on a new connection.
                     conn, pooled = None, False
                     continue
+                raise
+            except BaseException:
+                conn.close()  # any other error: never leave a half-used connection open (or in the pool)
                 raise
             if reuse and not r.will_close:
                 self._give(port, conn)
@@ -362,7 +514,7 @@ class LCU:
 
     def request(self, method, path, body=None, raw=False, timeout=5):
         """Sends a request to the client. Returns (status_code, data)."""
-        ttl = LCU_CACHE_TTL.get(path) if method == "GET" else None
+        ttl = self._ttl(path) if method == "GET" else None
         if ttl:
             with self._get_lock:
                 hit = self._get_cache.get((path, raw))
@@ -374,19 +526,29 @@ class LCU:
                 if not found:
                     raise LCUOffline()
                 self.port, token = found
+                self.token = token
                 self.auth = "Basic " + base64.b64encode(f"riot:{token}".encode()).decode()
+                if self._client_id != (self.port, token):
+                    self._client_id = (self.port, token)
+                    if self.on_new_client is not None:
+                        self.on_new_client()
             port = self.port
             data = json.dumps(body).encode() if body is not None else None
+            gen = self._cache_gen
             t0 = time.monotonic()
             try:
                 status, content = self._exchange(port, method, path, data, timeout)
+            except http.client.InvalidURL as e:
+                raise ValueError(f"invalid client path: {e}") from None  # the client is fine; do not forget it
             except TimeoutError:
                 # The client is up but slow (e.g. waiting for data from Riot's servers).
                 _note_lcu(method, path, t0, 504, timeout=True)
                 return 504, None
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as e:
                 self._forget()
-                if attempt == 0:
+                # A read is always safe to repeat. A command only if it was never sent (the connection failed): once
+                # it may have reached the client, sending it again could run it twice (two lobby joins, two invites).
+                if attempt == 0 and (method == "GET" or isinstance(e, _NotSent)):
                     continue
                 raise LCUOffline()
             if status == 401 and attempt == 0:
@@ -395,13 +557,35 @@ class LCU:
                 continue
             _note_lcu(method, path, t0, status)
             if method != "GET":
-                with self._get_lock:
-                    self._get_cache.clear()  # the command changed state: the next read must be fresh
+                self.clear_cache()  # the command changed state: the next read must be fresh
             elif ttl and 200 <= status < 300:
                 with self._get_lock:
-                    self._get_cache[(path, raw)] = (time.monotonic(), status, content)
+                    if gen == self._cache_gen:
+                        self._get_cache[(path, raw)] = (time.monotonic(), status, content)
             return status, (content if raw else _json(content))
         raise LCUOffline()
+
+    def clear_cache(self):
+        """Drops cached reads (and any read still in flight will not store its answer)."""
+        with self._get_lock:
+            self._get_cache.clear()
+            self._cache_gen += 1
+
+    def _ttl(self, path):
+        if self.live():
+            ttl = LCU_EVENT_TTL.get(path)
+            if ttl:
+                return ttl
+        return LCU_CACHE_TTL.get(path)
+
+    def invalidate(self, uri):
+        """The client reported a change of [uri]: drop cached reads it affects (and do not store reads in flight)."""
+        with self._get_lock:
+            stale = [k for k in self._get_cache if uri.startswith(LCU_INVALIDATE.get(k[0], (k[0],)))]
+            for k in stale:
+                del self._get_cache[k]
+            if stale or any(uri.startswith(LCU_INVALIDATE.get(p, (p,))) for p in (*LCU_CACHE_TTL, *LCU_EVENT_TTL)):
+                self._cache_gen += 1
 
     def get(self, path, timeout=5):
         status, data = self.request("GET", path, timeout=timeout)
@@ -472,22 +656,73 @@ class ByteLRU:
         return key in self._items
 
 
+# Static client data (champions, queues, spells, runes, locale, chat id): {key: value}. Only non-empty values are
+# kept; it is dropped when another client process is found (restart, patch, other account). Images live in "icons".
 _cache = {"champions": None, "queues": None, "icons": ByteLRU(ICON_CACHE_BYTES)}
-_cache_lock = threading.Lock()
+_cache_lock = threading.Lock()  # guards the dicts below; never held during a client request
+_static_locks = {}   # key -> Lock: one fetch per key at a time, other keys are not blocked
+_static_misses = {}  # key -> (monotonic time, empty value): an empty read is retried after STATIC_MISS_TTL
+_static_gen = [0]    # bumped on forget_static_data: a fetch that started before it does not store its result
+STATIC_MISS_TTL = 5.0  # s: the client answers empty while it starts; ask again soon, not on every request
+
+
+def static_data(key, fetch):
+    """Cached `fetch()` result for [key]. The fetch runs outside the shared lock (a slow client read for one key
+    does not stall the others) and once at a time per key. Empty results are not kept (only for STATIC_MISS_TTL)."""
+    value = _cache.get(key)
+    if value:
+        return value
+    with _cache_lock:
+        lock = _static_locks.setdefault(key, threading.Lock())
+    with lock:
+        value = _cache.get(key)
+        if value:
+            return value
+        miss = _static_misses.get(key)
+        if miss and key not in _cache and 0 <= time.monotonic() - miss[0] < STATIC_MISS_TTL:
+            return miss[1]
+        gen = _static_gen[0]
+        value = fetch()
+        with _cache_lock:
+            if gen == _static_gen[0]:
+                if value:
+                    _cache[key] = value
+                    _static_misses.pop(key, None)
+                else:
+                    _static_misses[key] = (time.monotonic(), value)
+        return value
+
+
+def forget_static_data():
+    """Another client process was found: champions, queues, spells, runes, locale and the chat id may differ."""
+    with _cache_lock:
+        _static_gen[0] += 1
+        for key in [k for k in _cache if k != "icons"]:
+            _cache.pop(key, None)
+        _cache.update(champions=None, queues=None)
+        _static_misses.clear()
+    _qp_owned.update(at=0.0, ids=[])
+
+
+lcu.on_new_client = forget_static_data
 
 
 def champions():
-    with _cache_lock:
-        if _cache["champions"] is None:
-            data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
-            # Suggestions the client uses in its own role filter (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
-            pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
-            items = [{"id": c["id"], "name": c["name"],
-                      "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
-                     for c in data if 0 < c.get("id", -1) < 10000]
-            if items:
-                _cache["champions"] = sorted(items, key=lambda c: c["name"])
-        return _cache["champions"] or []
+    def fetch():
+        data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
+        # Suggestions the client uses in its own role filter (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
+        pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
+        items = [{"id": c["id"], "name": c["name"],
+                  "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
+                 for c in data if 0 < c.get("id", -1) < 10000]
+        return sorted(items, key=lambda c: c["name"])
+    return static_data("champions", fetch) or []
+
+
+def game_version():
+    """The connected League client's version, e.g. "15.24.712.1234". The phone refreshes its stored game images when
+    it changes (a patch may redraw icons). A patch restarts the client, which clears this cache."""
+    return static_data("game_version", lambda: str((lcu.get("/system/v1/builds") or {}).get("version") or ""))
 
 
 # Mode groups: language independent code -> fallback name (web/app translate the code themselves)
@@ -603,39 +838,37 @@ def queue_group(q):
 
 
 def queues():
-    with _cache_lock:
-        if _cache["queues"] is None:
-            data = lcu.get("/lol-game-queues/v1/queues") or []
-            items = []
-            for q in data:
-                if q.get("queueAvailability") != "Available":
-                    continue
-                if q.get("category") not in ("PvP", "VersusAi"):
-                    continue  # "Custom" queues are built separately from presets
-                mode = (q.get("gameMode") or "").upper()
-                qtype = (q.get("type") or "").upper()
-                name = q.get("description") or q.get("name") or q.get("shortName")
-                # Skip tutorial and Clash (needs registration) modes and unnamed ones (incl. TFT tutorial)
-                if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
-                        or "Clash" in name):
-                    continue
-                group = queue_group(q)
-                # mapId/gameMode: the "arena" group also collects event modes (e.g. 18v18 "Arena 3x6" on
-                # Summoner's Rift); the app picks map and subtitle from these. Old apps ignore them.
-                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
-                              "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
-                              "gameMode": mode or None})
+    def fetch():
+        data = lcu.get("/lol-game-queues/v1/queues") or []
+        items = []
+        for q in data:
+            if q.get("queueAvailability") != "Available":
+                continue
+            if q.get("category") not in ("PvP", "VersusAi"):
+                continue  # "Custom" queues are built separately from presets
+            mode = (q.get("gameMode") or "").upper()
+            qtype = (q.get("type") or "").upper()
+            name = q.get("description") or q.get("name") or q.get("shortName")
+            # Skip tutorial and Clash (needs registration) modes and unnamed ones (incl. TFT tutorial)
+            if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
+                    or "Clash" in name):
+                continue
+            group = queue_group(q)
+            # mapId/gameMode: the "arena" group also collects event modes (e.g. 18v18 "Arena 3x6" on
+            # Summoner's Rift); the app picks map and subtitle from these. Old apps ignore them.
+            items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
+                          "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
+                          "gameMode": mode or None})
 
-            def order(q):
-                return (
-                    GROUP_ORDER.index(q["groupCode"]),
-                    QUEUE_ORDER.index(q["id"]) if q["id"] in QUEUE_ORDER else 99,
-                    q["name"],
-                )
+        def order(q):
+            return (
+                GROUP_ORDER.index(q["groupCode"]),
+                QUEUE_ORDER.index(q["id"]) if q["id"] in QUEUE_ORDER else 99,
+                q["name"],
+            )
 
-            if items:
-                _cache["queues"] = sorted(items, key=order)
-        return _cache["queues"] or []
+        return sorted(items, key=order)
+    return static_data("queues", fetch) or []
 
 
 # Language of the requesting phone (X-Kumanda-Lang header or ?lang=); mode names are given in it.
@@ -668,15 +901,14 @@ def mode_list():
 
 def all_queue_names():
     """Names of all queues (custom included) in the client language: {id: name}"""
-    with _cache_lock:
-        if not _cache.get("queue_names"):
-            names = {}
-            for q in lcu.get("/lol-game-queues/v1/queues") or []:
-                n = q.get("description") or q.get("name") or q.get("shortName")
-                if n and isinstance(q.get("id"), int):
-                    names[q["id"]] = n
-            _cache["queue_names"] = names
-        return _cache["queue_names"]
+    def fetch():
+        names = {}
+        for q in lcu.get("/lol-game-queues/v1/queues") or []:
+            n = q.get("description") or q.get("name") or q.get("shortName")
+            if n and isinstance(q.get("id"), int):
+                names[q["id"]] = n
+        return names
+    return static_data("queue_names", fetch)
 
 
 def queue_label(queue_id):
@@ -708,11 +940,19 @@ def custom_label(gc):
     return CUSTOM_NAMES[code], code
 
 
-def custom_name(gc):
-    return custom_label(gc)[0]
-
-
 _names = {}
+NAMES_MAX = 1000  # lookup caches keep at most this many entries (the oldest written go first)
+
+
+def _remember(cache, key, value, cap=NAMES_MAX):
+    """cache[key] = value, dropping the oldest entries above `cap` (a long session sees many players)."""
+    cache.pop(key, None)
+    cache[key] = value
+    while len(cache) > cap:
+        try:
+            del cache[next(iter(cache))]
+        except (StopIteration, KeyError, RuntimeError):  # emptied or changed by another thread meanwhile
+            break
 
 
 def member_name(m):
@@ -728,8 +968,9 @@ def member_name(m):
         found = s.get("gameName") or s.get("displayName")
         if not found:
             return "?"  # Do not cache; try again later.
-        _names[puuid] = found
-    return _names[puuid]
+        _remember(_names, puuid, found)
+        return found
+    return _names.get(puuid) or "?"
 
 
 # ---------------------------------------------------------------------------
@@ -739,6 +980,7 @@ SUMMONER_TTL = 15 * 60  # the profile icon can change; refresh now and then
 _summoners = {}  # ("puuid", p) | ("id", sid) -> (time, {name, tag, icon, puuid, summonerId})
 _summoner_misses = {}  # missing key -> time (so we do not ask again on every request)
 SUMMONER_MISS_TTL = 60
+SUMMONERS_MAX = 2000  # entries (one player is usually two: by puuid and by id)
 
 
 def _summoner_info(s):
@@ -751,10 +993,14 @@ def _remember_summoner(s):
     info = _summoner_info(s)
     now = time.time()
     if info["puuid"]:
-        _summoners[("puuid", info["puuid"])] = (now, info)
+        _remember(_summoners, ("puuid", info["puuid"]), (now, info), SUMMONERS_MAX)
     if info["summonerId"]:
-        _summoners[("id", info["summonerId"])] = (now, info)
+        _remember(_summoners, ("id", info["summonerId"]), (now, info), SUMMONERS_MAX)
     return info
+
+
+def _missed(key):
+    _remember(_summoner_misses, key, time.time(), SUMMONERS_MAX)
 
 
 def _cached_summoner(key):
@@ -779,7 +1025,7 @@ def summoner_by_puuid(puuid, timeout=5):
         if isinstance(s, dict) and s.get("puuid"):
             info = _remember_summoner(s)
         else:
-            _summoner_misses[key] = time.time()
+            _missed(key)
     return info
 
 
@@ -794,7 +1040,7 @@ def summoner_by_id(sid, timeout=5):
         if isinstance(s, dict) and (s.get("puuid") or s.get("summonerId")):
             info = _remember_summoner(s)
         else:
-            _summoner_misses[key] = time.time()
+            _missed(key)
     return info
 
 
@@ -816,7 +1062,7 @@ def summoners_by_ids(ids, timeout=5):
                 out[s["summonerId"]] = _remember_summoner(s)
         for sid in chunk:
             if sid not in out:
-                _summoner_misses[("id", sid)] = time.time()
+                _missed(("id", sid))
     return out
 
 
@@ -850,10 +1096,7 @@ def current_map():
 
 
 def all_spells():
-    with _cache_lock:
-        if "spells" not in _cache:
-            _cache["spells"] = lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []
-        return _cache["spells"]
+    return static_data("spells", lambda: lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or [])
 
 
 def spells_for_mode(mode):
@@ -866,25 +1109,22 @@ def spells_for_mode(mode):
 
 def perk_info():
     """Rune and rune tree names/icons: {id: {name, icon}}"""
-    with _cache_lock:
-        if "perks" not in _cache:
-            info = {}
-            for p in lcu.get("/lol-game-data/assets/v1/perks.json") or []:
-                info[p["id"]] = {"name": p.get("name", ""), "icon": p.get("iconPath", "")}
-            styles = (lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
-            for s in styles:
-                info[s["id"]] = {"name": s.get("name", ""), "icon": s.get("iconPath", "")}
-            if info:
-                _cache["perks"] = info
-            return info
-        return _cache["perks"]
+    def fetch():
+        info = {}
+        for p in lcu.get("/lol-game-data/assets/v1/perks.json") or []:
+            info[p["id"]] = {"name": p.get("name", ""), "icon": p.get("iconPath", "")}
+        styles = (lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
+        for s in styles:
+            info[s["id"]] = {"name": s.get("name", ""), "icon": s.get("iconPath", "")}
+        return info
+    return static_data("perks", fetch)
 
 
 def my_champ_info():
     """Our own champion, role and spells in champ select."""
-    s = lcu.get("/lol-champ-select/v1/session") or {}
+    s = champ_select_session() or {}
     me = s.get("localPlayerCellId")
-    for p in s.get("myTeam", []):
+    for p in s["myTeam"] if s else []:
         if p.get("cellId") == me:
             return {
                 "championId": p.get("championId") or p.get("championPickIntent") or 0,
@@ -965,9 +1205,10 @@ def _plain(text):
 
 def rune_tree():
     """All trees for the rune editor: keystone, rows and stat shards."""
-    with _cache_lock:
-        if "tree" in _cache:
-            return _cache["tree"]
+    return static_data("tree", _fetch_rune_tree)
+
+
+def _fetch_rune_tree():
     perks = {p["id"]: p for p in lcu.get("/lol-perks/v1/perks") or []}
     styles = []
     for s in lcu.get("/lol-perks/v1/styles") or []:
@@ -986,9 +1227,6 @@ def rune_tree():
             "id": s["id"], "name": s.get("name", ""), "icon": s.get("iconPath", ""),
             "allowedSubStyles": s.get("allowedSubStyles", []), "slots": slots,
         })
-    if styles:
-        with _cache_lock:
-            _cache["tree"] = styles
     return styles
 
 
@@ -1015,8 +1253,8 @@ def validate_page(primary, sub, ids):
 
 def save_page(a):
     """Saves the rune page built in the editor and makes it current."""
-    primary, sub = int(a["primaryStyleId"]), int(a["subStyleId"])
-    ids = [int(x) for x in a["selectedPerkIds"]]
+    primary, sub = _int_arg(a, "primaryStyleId"), _int_arg(a, "subStyleId")
+    ids = _int_list_arg(a, "selectedPerkIds")
     if not validate_page(primary, sub, ids):
         return 400, err("RUNES_INVALID", "Rune selection is incomplete or invalid")
     name = (str(a.get("name") or "").strip() or KUMANDA_PAGE)[:40]
@@ -1030,7 +1268,7 @@ def save_page(a):
         status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
         page_id = data.get("id") if isinstance(data, dict) else None
     else:
-        page_id = int(target)
+        page_id = _int_arg(a, "pageId")
         page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p["id"] == page_id), None)
         if not page or not page.get("isEditable"):
             return 400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")
@@ -1038,7 +1276,9 @@ def save_page(a):
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:
-        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        status, data = lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        if not 200 <= status < 300:
+            return status, data  # saved, but the client did not make it the current page
     return 200, {"message": None}
 
 
@@ -1084,7 +1324,7 @@ def _apply_to_custom_page(a, champ, r, perks):
     target = next((p for p in pages if p.get("isEditable") and not p.get("isTemporary")
                    and p.get("name", "").startswith(KUMANDA_PAGE)), None)
     if not target and a.get("overwritePageId") is not None:
-        target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
+        target = next((p for p in pages if p["id"] == _int_arg(a, "overwritePageId") and p.get("isEditable")), None)
         if not target:
             return None, (400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")), None
     if target:
@@ -1102,7 +1342,7 @@ def apply_recommended(a):
         return 400, err("PICK_CHAMPION_FIRST", "Pick a champion first")
     mode, map_id = current_map()
     recs = recommended_pages(me["championId"], me["position"], map_id)
-    idx = int(a.get("index", 0))
+    idx = _int_arg(a, "index", 0)
     if not 0 <= idx < len(recs):
         return 400, err("RECOMMENDATION_NOT_FOUND", "Recommendation not found")
     r = recs[idx]
@@ -1121,7 +1361,9 @@ def apply_recommended(a):
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:
-        lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        status, data = lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
+        if not 200 <= status < 300:
+            return status, data
 
     # Also apply the recommended spells (if valid in this mode) and verify the result.
     body = Err(message=None)
@@ -1136,6 +1378,10 @@ def _spell_note(code, text, **params):
     return {"code": code, "text": text, "params": params}
 
 
+SPELLS_SETTLE = 0.4  # s: longest wait for the client to show new spells
+CHAMP_SELECT_SESSION = "/lol-champ-select/v1/session"
+
+
 def apply_spells(ids, mode):
     """Sets the spells and verifies by reading them back from the client.
     Result: None (ok) or {code, text (fallback), params}."""
@@ -1148,12 +1394,19 @@ def apply_spells(ids, mode):
                            spell1=s1, spell2=s2)
     last = None
     for attempt in range(2):
-        status, data = lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
-                                   {"spell1Id": s1, "spell2Id": s2})
-        time.sleep(0.4)
-        me = my_champ_info() or {}
-        if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
-            return None
+        # Read back as soon as the client reports the session changed (at most SPELLS_SETTLE s; without the event
+        # stream after SPELLS_SETTLE, as before).
+        with EventWaiter((CHAMP_SELECT_SESSION,)) as w:
+            status, data = lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
+                                       {"spell1Id": s1, "spell2Id": s2})
+            deadline = time.monotonic() + SPELLS_SETTLE
+            while True:
+                w.wait(deadline - time.monotonic())
+                me = my_champ_info() or {}
+                if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
+                    return None
+                if time.monotonic() >= deadline:
+                    break
         last = f"{status} {(data or {}).get('message') if isinstance(data, dict) else ''}".strip()
         print(f"  could not set spells (attempt {attempt + 1}): client {last}, current spells "
               f"{me.get('spell1')}/{me.get('spell2')}")
@@ -1235,29 +1488,51 @@ def recent_games(puuid, count=20):
     return out[:count]
 
 
+_FAILED = object()  # a part of a player's data raised an unexpected error
+
+
+def _part(fn, *args, **kw):
+    """One part of a player's data; an unexpected error (a strange client answer) costs only that part.
+    LCUOffline still ends the whole fetch."""
+    try:
+        return fn(*args, **kw)
+    except LCUOffline:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"  analysis: {getattr(fn, '__name__', 'read')} failed: {type(e).__name__}: {e}")
+        return _FAILED
+
+
 def _fetch_raw(puuid):
     """The player's champion independent raw data. `complete`: every part was fetched (only then cached)."""
-    summ = summoner_by_puuid(puuid, timeout=ANALYSIS_TIMEOUT) or {}
-    rank = rank_info(puuid)
-    games = recent_games(puuid)
-    mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
-    return {"summoner": summ, "rank": rank, "games": games or [], "mastery": mastery or [],
-            "complete": games is not None and mastery is not None}
+    summ = _part(summoner_by_puuid, puuid, timeout=ANALYSIS_TIMEOUT)
+    rank = _part(rank_info, puuid)
+    games = _part(recent_games, puuid)
+    mastery = _part(lcu.get, f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
+    failed = any(x is _FAILED for x in (summ, rank, games, mastery))
+    summ, rank, games, mastery = (None if x is _FAILED else x for x in (summ, rank, games, mastery))
+    return {"summoner": summ or {}, "rank": rank, "games": games or [],
+            "mastery": mastery if isinstance(mastery, list) else [],
+            "complete": not failed and games is not None and mastery is not None}
 
 
 def _load_raw(puuid):
+    raw = None
     try:
         raw = _fetch_raw(puuid)
     except LCUOffline:
-        raw = None
-    with _raw_lock:
-        _player_inflight.pop(puuid, None)
-        if raw and raw["complete"]:
-            now = time.time()
-            # Expired entries are dropped here (else every player ever met would stay in memory).
-            for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
-                del _player_raw[old]
-            _player_raw[puuid] = (now, raw)
+        pass
+    except Exception as e:  # noqa: BLE001 - the Future must finish and leave _player_inflight in any case
+        print(f"  analysis: player data failed: {type(e).__name__}: {e}")
+    finally:
+        with _raw_lock:
+            _player_inflight.pop(puuid, None)
+            if raw and raw["complete"]:
+                now = time.time()
+                # Expired entries are dropped here (else every player ever met would stay in memory).
+                for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
+                    del _player_raw[old]
+                _player_raw[puuid] = (now, raw)
     return raw
 
 
@@ -1519,17 +1794,91 @@ def _partial_data():
 
 
 _live = {"key": None, "players": None}
-_last_bans = {"mine": [], "theirs": [], "time": 0}
+_last_bans = {"mine": [], "theirs": [], "time": 0, "game": None}
+BANS_MAX_AGE = 20 * 60  # s: bans without a game id are shown only this long after champ select
+
+
+def record_bans(s):
+    """Bans of a (normalized) champ select session split by team, kept for the game's analysis."""
+    my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
+    mine, theirs = [], []
+    for group in s.get("actions", []):
+        for a in group:
+            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
+                (mine if a.get("actorCellId") in my_cells else theirs).append(a["championId"])
+    _last_bans.update(mine=mine, theirs=theirs, time=time.time(), game=s.get("gameId") or None)
+
+
+def bans_for(key):
+    """Bans recorded for the game [key] (gameflow gameId); None if they belong to another game."""
+    game = _last_bans.get("game")
+    if game is not None and key is not None:
+        if str(game) != str(key):
+            return None
+    elif time.time() - _last_bans["time"] >= BANS_MAX_AGE:
+        return None
+    return _last_bans["mine"], _last_bans["theirs"]
+
+
+class LiveClient:
+    """The game's live data service (https://127.0.0.1:2999/liveclientdata, up while a match runs). One connection is
+    kept and reused, so the state rebuilds in game do not open a new TLS connection every time."""
+
+    def __init__(self, port=2999):
+        self.port = port
+        self._conn = None
+        self._lock = threading.Lock()
+
+    def get(self, path, timeout=1):
+        """JSON of /liveclientdata/<path>. OSError if the service is not reachable or answers an error."""
+        with self._lock:
+            for attempt in range(2):
+                conn, reused = self._conn, self._conn is not None
+                self._conn = None
+                if conn is None:
+                    conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=lcu.ctx, timeout=timeout)
+                try:
+                    if conn.sock is not None:
+                        conn.sock.settimeout(timeout)
+                    conn.request("GET", f"/liveclientdata/{path}", headers={"Accept": "application/json"})
+                    r = conn.getresponse()
+                    body = r.read()
+                except TimeoutError:
+                    conn.close()
+                    raise
+                except (OSError, http.client.HTTPException) as e:
+                    conn.close()
+                    if reused and attempt == 0:
+                        continue  # the kept connection went stale (a new match): once more on a new one
+                    raise OSError(f"live data: {type(e).__name__}") from e
+                except BaseException:
+                    conn.close()
+                    raise
+                if r.will_close:
+                    conn.close()
+                else:
+                    self._conn = conn
+                if r.status != 200:
+                    raise OSError(f"live data: HTTP {r.status}")
+                return json.loads(body)
+        raise OSError("live data: unreachable")
+
+    def close(self):
+        with self._lock:
+            conn, self._conn = self._conn, None
+        if conn is not None:
+            conn.close()
+
+
+LIVE_CLIENT = LiveClient()
 
 
 def live_client_players():
     """Live game data (on port 2999 once the game has loaded): spells and runes
     of all players, bots included."""
     try:
-        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/playerlist",
-                                    context=lcu.ctx, timeout=2) as r:
-            data = json.load(r)
-            return data if isinstance(data, list) else None
+        data = LIVE_CLIENT.get("playerlist", timeout=2)
+        return data if isinstance(data, list) else None
     except (OSError, ValueError):
         return None
 
@@ -1537,9 +1886,9 @@ def live_client_players():
 def enrich_analysis(data, key):
     """Adds live spell/rune info, bots and bans to a finished analysis."""
     out = {**data, "teams": [{**t, "players": [dict(p) for p in t["players"]]} for t in data["teams"]]}
-    if time.time() - _last_bans["time"] < 20 * 60:
-        out["teams"][0]["bans"] = _last_bans["mine"]
-        out["teams"][1]["bans"] = _last_bans["theirs"]
+    bans = bans_for(key)
+    if bans and len(out["teams"]) >= 2:
+        out["teams"][0]["bans"], out["teams"][1]["bans"] = bans
 
     if _live["key"] != key:
         pl = live_client_players()
@@ -1632,15 +1981,17 @@ def analysis_tick():
     phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2)
     if phase == "ChampSelect":
         _analysis_auto["phase"] = phase
-        s = lcu.get("/lol-champ-select/v1/session") or {}
+        s = champ_select_session() or {}
+        if s:
+            record_bans(s)  # the analysis shows this game's bans even if the phone never opened champ select
         # Only my team: enemy ids are hidden in champ select (Riot rule), they come at game start.
         for p in s.get("myTeam") or []:
             if p.get("puuid"):
                 player_raw(p["puuid"])
     elif phase in ("GameStart", "InProgress", "Reconnect"):
         if _analysis_auto["phase"] != "game" and not is_tft_mode(current_game_mode()):
-            if analysis_state().get("status") in ("loading", "ready"):
-                _analysis_auto["phase"] = "game"
+            started = analysis_state().get("status") in ("loading", "ready")
+            _analysis_auto["phase"] = "game" if started else phase  # not yet: try again soon
     else:
         _analysis_auto["phase"] = phase
 
@@ -1654,9 +2005,20 @@ def _note_league_version():
     telemetry.set_system("league", str(data.get("version") or ""))
 
 
+ANALYSIS_BUSY_PHASES = ("ChampSelect", "GameStart", "InProgress", "Reconnect")
+
+
+def analysis_wait_timeout():
+    return 2 if _analysis_auto.get("phase") in ANALYSIS_BUSY_PHASES else 10
+
+
 def analysis_loop():
+    seqs = None
     while True:
-        time.sleep(2)
+        # With the stream: on a change, else every 2 s in champ select and while waiting for the game's players, and
+        # every 10 s otherwise (also once the match analysis started: only a phase change matters then, and it comes
+        # as an event). Without the stream: every 2 s (the loop_wait fallback), as before.
+        seqs = loop_wait(2, analysis_wait_timeout(), seqs=seqs)
         try:
             _note_league_version()
             analysis_tick()
@@ -1680,10 +2042,7 @@ GROUP_CHAT_CODES = {"championSelect": "champ_select", "customGame": "lobby", "lo
 
 
 def my_chat_id():
-    with _cache_lock:
-        if "chat_me" not in _cache:
-            _cache["chat_me"] = (lcu.get("/lol-chat/v1/me") or {}).get("pid")
-        return _cache["chat_me"]
+    return static_data("chat_me", lambda: (lcu.get("/lol-chat/v1/me") or {}).get("pid"))
 
 
 def friends_state():
@@ -1778,11 +2137,6 @@ def parse_notice(text):
         if m:
             return re.sub(pattern, repl, text), {"code": code, "name": m.group(1) if m.groups() else ""}
     return text, None
-
-
-def translate_notice(text):
-    """Normalizes client notices to fallback text (unknown ones stay as they are)."""
-    return parse_notice(text)[0]
 
 
 def mark_read(conv_id):
@@ -1921,19 +2275,36 @@ def load_autopilot():
         return autopilot.defaults()
 
 
+# Current settings. Replaced as a whole (never changed in place) so the auto mode thread always sees either the old
+# or the new settings, never a half-updated dict.
 _auto = load_autopilot()
+_auto_save_lock = threading.Lock()
+
+
+def write_json_atomic(path, data):
+    """Writes JSON next to [path] and moves it into place: a crash mid-write never leaves a broken file."""
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def save_autopilot(a):
     """Validates and saves settings from the phone."""
+    global _auto
     try:
         new = autopilot.validate(a)
     except autopilot.InvalidSettings as e:
         return 400, err(e.code, e.text)
-    _auto.clear()
-    _auto.update(new)
-    with open(AUTO_FILE, "w") as f:
-        json.dump(_auto, f)
+    except (TypeError, ValueError, AttributeError):
+        raise BadInput("invalid settings") from None
+    with _auto_save_lock:
+        write_json_atomic(AUTO_FILE, new)  # first: a failed write keeps the old settings in use and on disk
+        _auto = new
     if new["enabled"]:
         auto_log("Auto mode enabled", "autopilot_enabled")
     else:
@@ -1945,6 +2316,7 @@ def auto_log(text, code, **params):
     """Auto mode log entry: fallback `text` + language independent `code`/`params`."""
     _auto_events.appendleft({"time": time.strftime("%H:%M:%S"), "text": text, "code": code, "params": params})
     print(f"  auto: {text}")
+    notify_change("state")  # the phone shows the last entry (autopilot.last)
 
 
 def champ_name_of(cid):
@@ -2028,8 +2400,14 @@ def _auto_champ_select(s):
         _auto_done["intent"] = True
         cid = None if my_intent else first_available(pick_ids, "pickable")
         if cid:
-            lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
-            auto_log(f"{champ_name_of(cid)} hovered", "champ_hovered", championId=cid, champion=champ_name_of(cid))
+            st, _ = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
+            if 200 <= st < 300:
+                auto_log(f"{champ_name_of(cid)} hovered", "champ_hovered", championId=cid, champion=champ_name_of(cid))
+            else:
+                # Not hovered: try again on the next tick, a few times at most (planning is short).
+                tries = _auto_done["tries"]["hover"] = _auto_done["tries"].get("hover", 0) + 1
+                _auto_done["intent"] = tries >= MAX_LOCK_TRIES
+                print(f"  auto: hover {cid} failed ({st}), try {tries}")
 
     # 2) My turn: ban or pick from the role's list
     if not planning:
@@ -2050,6 +2428,12 @@ def _auto_champ_select(s):
                              "no_champion_left", kind=kind)
                     continue
                 time.sleep(1.5)  # short wait so the client UI can catch up
+                # The player may have locked or banned on the PC meanwhile: look again before acting.
+                fresh = champ_select_session() or {}
+                now_a = next((x for g in fresh.get("actions", []) for x in g if x.get("id") == a["id"]), None)
+                if now_a is None or now_a.get("completed") or not now_a.get("isInProgress"):
+                    _auto_done["actions"].add(a["id"])
+                    continue
                 st, d = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{a['id']}",
                                     {"championId": cid, "completed": True})
                 ok_text, fail_text = ("banned", "ban failed") if kind == "ban" else ("locked", "lock failed")
@@ -2138,8 +2522,9 @@ def autopilot_tick():
     wants notifications. Notification events are detected from the same snapshot before automation acts;
     sending is queued and does not block this loop. Auto accept is independent of auto mode (champ select
     automation)."""
-    auto_on = bool(_auto.get("enabled"))
-    accept_on = bool(_auto.get("autoAccept"))
+    settings = _auto  # one consistent snapshot for this tick (a save replaces _auto as a whole)
+    auto_on = bool(settings.get("enabled"))
+    accept_on = bool(settings.get("autoAccept"))
     push_on = PUSH.active()
     activity_on = push_on and PUSH.activity_wanted()
     if not push_on:
@@ -2150,7 +2535,9 @@ def autopilot_tick():
         return
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+        _auto_phase["last"] = phase
     except LCUOffline:
+        _auto_phase["last"] = None
         _push_detector.update(None)
         if activity_on:
             change = _activity.update(None)  # client closed: end the activity
@@ -2162,9 +2549,9 @@ def autopilot_tick():
     if phase == "ReadyCheck" and (push_on or accept_on):
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
     elif phase == "ChampSelect" and (push_on or auto_on):
-        session = lcu.get("/lol-champ-select/v1/session")
+        session = champ_select_session()
     if push_on:
-        for ev in _push_detector.update(phase, rc, session, _auto):
+        for ev in _push_detector.update(phase, rc, session, settings):
             PUSH.notify(ev)
     if activity_on:
         _activity_tick(phase, rc, session)
@@ -2183,13 +2570,42 @@ def autopilot_tick():
         _auto_reset()  # dodge / new queue: the next select starts clean (even if the session id repeats or is empty)
 
 
+# With the event stream up the loop runs when the client reports a change, and at least this often (timed work:
+# auto mode picks, the Live Activity). Without the stream it runs every second, as before.
+AUTO_TIMED_PHASES = ("ReadyCheck", "ChampSelect")
+AUTO_TIMED_TICK = 1.0  # s
+AUTO_IDLE_TICK = 5.0   # s
+_auto_phase = {"last": None}  # phase seen by the last tick
+
+
+def autopilot_offline_wait():
+    """Seconds to wait after a tick found no client: longer while nobody looks (each try can mean a process scan);
+    0 (normal timing) if someone is looking or the client is known."""
+    if lcu.port is not None or someone_looking():
+        return 0
+    return OFFLINE_AUTO_WAIT if _auto.get("enabled") or _auto.get("autoAccept") else OFFLINE_IDLE_WAIT
+
+
 def autopilot_loop():
+    seqs = None
+    offline = False
     while True:
-        time.sleep(1)
+        backoff = autopilot_offline_wait() if offline else 0
+        if backoff:
+            # Woken early when the event stream comes up or the phone / window starts asking (they find the client).
+            seqs = _seqs(("state",))
+            end = time.monotonic() + backoff
+            while time.monotonic() < end and not someone_looking() and lcu.port is None:
+                if wait_topics(("state",), seqs, min(5.0, end - time.monotonic())):
+                    break
+        else:
+            timeout = AUTO_TIMED_TICK if _auto_phase["last"] in AUTO_TIMED_PHASES else AUTO_IDLE_TICK
+            seqs = loop_wait(1, timeout, seqs=seqs)
+        offline = False
         try:
             autopilot_tick()
         except LCUOffline:
-            pass
+            offline = True
         except Exception as e:  # automation must never take the server down
             auto_log(f"Error: {e}", "error", error=str(e))
             time.sleep(3)
@@ -2225,12 +2641,22 @@ def set_skin(skin_id):
     return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin_id})
 
 
+ASSET_PREFIX = "/lol-game-data/assets/"
+
+
+def valid_asset_path(p):
+    """Only game images: the asset prefix, no parent folders, no query, no control characters."""
+    return (isinstance(p, str) and p.startswith(ASSET_PREFIX) and len(p) <= 512 and ".." not in p
+            and "?" not in p and "#" not in p and not any(ord(c) < 0x21 or ord(c) == 0x7F for c in p.replace(" ", "")))
+
+
 def asset(path):
     """Forwards client game images (spell/rune icons) to the phone."""
     icons = _cache["icons"]
     data = icons.get(path)
     if data is None:
-        status, data = lcu.request("GET", path, raw=True)
+        # A space (some image names have one) is sent encoded; other characters as the client gave them.
+        status, data = lcu.request("GET", quote(path, safe="/:@-._~!$&'()*+,;=%"), raw=True)
         if status != 200:
             return None
         icons.put(path, data)
@@ -2276,10 +2702,18 @@ DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 _last_snapshot = None
 
 
+def dev_mode():
+    """KUMANDA_DEV=1: developer extras (raw champ select recording, test analysis of a past game)."""
+    return os.environ.get("KUMANDA_DEV") == "1"
+
+
 def record_snapshot(s, extra):
-    """Writes raw champ select data to a local file (only when it changes).
-    So that problems can be checked against real data instead of guesses."""
+    """Developers only (KUMANDA_DEV=1): writes raw champ select data to a local file (only when it changes), so
+    problems can be checked against real data instead of guesses. Off for everyone else: the raw session carries
+    teammates' names."""
     global _last_snapshot
+    if not dev_mode():
+        return
     key = json.dumps({
         "timer": (s.get("timer") or {}).get("phase"),
         "actions": s.get("actions"),
@@ -2410,7 +2844,7 @@ def bench_swap(champion_id):
     """Swaps your champion with one on the bench (ARAM).
 
     Sent to the client only while the bench is on and the champion is on the bench now."""
-    s = lcu.get("/lol-champ-select/v1/session")
+    s = champ_select_session()
     bench = bench_state(s) if s else None
     if bench is None or champion_id not in {b["championId"] for b in bench}:
         return 409, err("BENCH_CHAMPION_UNAVAILABLE", "This champion is not on the bench", championId=champion_id)
@@ -2419,7 +2853,7 @@ def bench_swap(champion_id):
 
 def reroll():
     """Rerolls the champion (ARAM); only if the client allows it and rerolls are left."""
-    s = lcu.get("/lol-champ-select/v1/session")
+    s = champ_select_session()
     if not s or rerolls_remaining(s) <= 0:
         return 409, err("REROLL_NOT_ALLOWED", "No rerolls left")
     return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
@@ -2435,11 +2869,17 @@ def _normalized_session(s):
             "myTeam": players(s.get("myTeam")), "theirTeam": players(s.get("theirTeam"))}
 
 
-def champ_select_state():
+def champ_select_session():
+    """The champ select session with null or broken list fields replaced (see _normalized_session); None outside
+    champ select."""
     s = lcu.get("/lol-champ-select/v1/session")
+    return _normalized_session(s) if isinstance(s, dict) and s else None
+
+
+def champ_select_state():
+    s = champ_select_session()
     if not s:
         return None
-    s = _normalized_session(s)
     me = s.get("localPlayerCellId")
     timer = s["timer"]
     planning = timer.get("phase") == "PLANNING"
@@ -2536,14 +2976,7 @@ def champ_select_state():
     record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source,
                         "subset": subset})
 
-    # Keep bans split by team: shown in the analysis once the game starts.
-    my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
-    mine_b, theirs_b = [], []
-    for group in s.get("actions", []):
-        for a in group:
-            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
-                (mine_b if a.get("actorCellId") in my_cells else theirs_b).append(a["championId"])
-    _last_bans.update(mine=mine_b, theirs=theirs_b, time=time.time())
+    record_bans(s)  # split by team: shown in the analysis once the game starts
     qid = s.get("queueId")
     qname, qcode, qparams = queue_label(qid) if qid and qid > 0 else ("", None, None)
 
@@ -2586,19 +3019,24 @@ def champ_select_state():
 
 _loading_since = None  # when the loading screen started (on entering the game phase)
 _game_loaded = False   # game start seen once in this match: no more event list requests
-LIVE_API = "https://127.0.0.1:2999/liveclientdata"
+# Once the game runs, its clock is read from the live data service only this often; in between it is counted on from
+# the last read (the phone counts the game time itself, it only needs a starting point).
+GAME_TIME_REFRESH = 30.0  # s
+_game_clock = {"time": None, "at": 0.0}
 
 
 def _live_json(path):
-    with urllib.request.urlopen(f"{LIVE_API}/{path}", context=lcu.ctx, timeout=1) as r:
-        return json.load(r)
+    return LIVE_CLIENT.get(path, timeout=1)
 
 
 def reset_loading_timer():
     """Resets the timer for the next loading screen after leaving the game phase."""
     global _loading_since, _game_loaded
+    if _loading_since is not None or _game_loaded:
+        LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
     _loading_since = None
     _game_loaded = False
+    _game_clock.update(time=None, at=0.0)
 
 
 def game_started(events, game_time):
@@ -2625,6 +3063,8 @@ def game_status():
     now = time.time()
     if _loading_since is None:
         _loading_since = now
+    if _game_loaded and _game_clock["time"] is not None and 0 <= now - _game_clock["at"] < GAME_TIME_REFRESH:
+        return {"loaded": True, "gameTime": int(_game_clock["time"] + now - _game_clock["at"])}
     game_time, events = 0.0, None
     try:
         game_time = float(_live_json("gamestats").get("gameTime") or 0)
@@ -2640,6 +3080,7 @@ def game_status():
         return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
     if _game_loaded or game_started(events, game_time):
         _game_loaded = True
+        _game_clock.update(time=game_time, at=now)
         return {"loaded": True, "gameTime": int(game_time)}
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
@@ -2660,11 +3101,8 @@ def server_version():
 
 
 def client_locale():
-    """The client's locale (e.g. "tr_TR"). Fetched once and kept."""
-    with _cache_lock:
-        if not _cache.get("locale"):
-            _cache["locale"] = (lcu.get("/riotclient/region-locale") or {}).get("locale") or None
-        return _cache["locale"]
+    """The client's locale (e.g. "tr_TR"). Fetched once per client and kept."""
+    return static_data("locale", lambda: (lcu.get("/riotclient/region-locale") or {}).get("locale") or None)
 
 
 BOT_DIFFICULTIES = ("RSINTRO", "RSBEGINNER", "RSINTERMEDIATE")
@@ -2679,7 +3117,7 @@ def available_bots():
 BOT_LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
 
 
-def _default_bot_position(team, taken):
+def _default_bot_position(taken):
     """First free role in the team for a bot without one; Middle if all are taken.
     The client rejects an empty role (400 BAD_JSON_FORMAT)."""
     return next((lane for lane in BOT_LANES if lane not in taken), "MIDDLE")
@@ -2696,12 +3134,12 @@ def _bot_params(a):
     diff = a.get("difficulty") or "RSINTERMEDIATE"
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
-        raise ValueError("invalid bot settings")
+        raise BadInput("invalid bot settings")
     position = str(a.get("position") or "").upper()
     if position not in BOT_LANES:
-        position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
+        position = _default_bot_position(_team_bot_positions(team, a.get("botUuid") or ""))
     # The client's LolLobbyLobbyBotParams shape; the role cannot be empty
-    return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
+    return {"championId": _int_arg(a, "championId"), "botDifficulty": diff, "teamId": team,
             "position": position, "botUuid": a.get("botUuid") or ""}
 
 
@@ -2710,17 +3148,17 @@ def bot_add(a):
 
 
 def _required_id(a, key):
-    """Required id field (text or number) -> text. ValueError (400) if missing, empty or another type."""
-    v = a[key]
+    """Required id field (text or number) -> text. BadInput (400) if missing, empty or another type."""
+    v = a.get(key)
     if isinstance(v, bool) or not isinstance(v, (str, int)) or str(v) == "":
-        raise ValueError(f"invalid {key}")
+        raise BadInput(f"invalid {key}")
     return str(v)
 
 
 def bot_remove(a):
     uuid, team = quote(_required_id(a, "botUuid"), safe=""), str(a.get("team") or "100")
     if team not in ("100", "200"):
-        raise ValueError("invalid team")
+        raise BadInput("invalid team")
     name = quote(str(a.get("internalName") or ""), safe="")
     # Bots have an empty summonerInternalName; try the paths the client accepts in turn
     status, data = 404, None
@@ -2838,18 +3276,29 @@ def lobby_members(lb, gc, is_custom):
     return out
 
 
+def _disconnected_state():
+    difflog.note_phase(None)
+    st = {"connected": False}
+    # If League was launched from the phone: Riot Client starting / waiting for sign-in / League starting.
+    stage = LAUNCHER.stage()
+    if stage:
+        st["launch"] = {"stage": stage}
+    return st
+
+
 def build_state():
     try:
         phase = difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase"))
     except LCUOffline:
-        difflog.note_phase(None)
-        st = {"connected": False}
-        # If League was launched from the phone: Riot Client starting / waiting for sign-in / League starting.
-        stage = LAUNCHER.stage()
-        if stage:
-            st["launch"] = {"stage": stage}
-        return st
+        return _disconnected_state()
+    try:
+        return _build_connected_state(phase)
+    except LCUOffline:
+        # The client closed while the state was being read: the same answer as a closed client (not a 503).
+        return _disconnected_state()
 
+
+def _build_connected_state(phase):
     LAUNCHER.reset_stage()
     st = {"connected": True, "phase": phase or "None",
           "locale": client_locale(),
@@ -3039,7 +3488,9 @@ def set_quickplay_slot(a):
 
     If the other slot has the same role the two slots swap roles (as the client does); the same champion
     cannot be in both slots. A changed slot gets the client's recommended runes and role-fitting spells."""
-    index = a["index"]  # KeyError if missing -> 400 BAD_REQUEST
+    index = a.get("index")
+    if index is None:
+        raise BadInput("missing index")
     if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < QP_SLOT_COUNT:
         return 400, err("INVALID_SLOT", "Invalid slot")
     pos = a.get("position")
@@ -3144,19 +3595,21 @@ def start_custom():
     The client may accept the request with 2xx and not start (e.g. tournament draft with an empty enemy team):
     the phase stays Lobby and the phone would wait thinking it started. If the phase does not change soon, an
     error is returned. If the phase cannot be read (client not answering) no verdict; the reply is passed on."""
-    status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
-    if status >= 400:
-        return status, data
-    stuck = isinstance(data, dict) and data.get("success") is False
-    deadline = time.monotonic() + CUSTOM_START_WAIT
-    while not stuck:
-        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
-        if phase != "Lobby":
-            return status, data  # started (or the phase could not be read)
-        if time.monotonic() >= deadline:
-            stuck = True
-            break
-        time.sleep(0.25)
+    with EventWaiter(("/lol-gameflow/v1/gameflow-phase",)) as w:
+        status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
+        if status >= 400:
+            return status, data
+        stuck = isinstance(data, dict) and data.get("success") is False
+        deadline = time.monotonic() + CUSTOM_START_WAIT
+        while not stuck:
+            phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+            if phase != "Lobby":
+                return status, data  # started (or the phase could not be read)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                stuck = True
+                break
+            w.wait(remaining, fallback=0.25)  # the phase event; without the stream the old 0.25 s polling
     return 409, err("CUSTOM_START_FAILED", "The client did not start the game. Check that both teams are ready.")
 
 
@@ -3242,9 +3695,9 @@ MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
 
 def lobby_member_action(a):
     """The leader kicks another lobby player, gives them the lead, or grants/revokes their invite permission."""
-    sid = int(a["summonerId"])
+    sid = _int_arg(a, "summonerId")
     if a["type"] == "member_invite":
-        op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(a.get("op"))
+        op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(_str_arg(a, "op"))
         if not op:
             return 400, err("INVALID_OP", "Invalid operation")
     else:
@@ -3267,9 +3720,9 @@ def lobby_member_action(a):
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
-        return lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": int(a["queueId"])})
+        return lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": _int_arg(a, "queueId")})
     if t == "create_custom":
-        p = CUSTOM_PRESETS.get(a.get("preset"))
+        p = CUSTOM_PRESETS.get(_str_arg(a, "preset"))
         if not p:
             return 400, err("UNKNOWN_CUSTOM_MODE", "Unknown custom mode")
         pick = a.get("pickType") or "blind"
@@ -3285,7 +3738,7 @@ def do_action(a):
     if t == "quit_champselect":
         return quit_champ_select()
     if t == "positions":
-        p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
+        p1, p2 = _str_arg(a, "first", "UNSELECTED"), _str_arg(a, "second", "UNSELECTED")
         if p1 not in POSITIONS or p2 not in POSITIONS:
             return 400, err("INVALID_POSITION", "Invalid role")
         return lcu.request(
@@ -3304,10 +3757,10 @@ def do_action(a):
     if t == "decline":
         return lcu.request("POST", "/lol-matchmaking/v1/ready-check/decline")
     if t == "hover":
-        aid, cid = int(a["actionId"]), int(a["championId"])
+        aid, cid = _int_arg(a, "actionId"), _int_arg(a, "championId")
         return lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{aid}", {"championId": cid})
     if t == "lock":
-        aid, cid = int(a["actionId"]), int(a["championId"])
+        aid, cid = _int_arg(a, "actionId"), _int_arg(a, "championId")
         # Note: ".../actions/{id}/complete" returns 204 and does nothing.
         # Sending the champion and "completed" in one request works.
         return lcu.request(
@@ -3315,11 +3768,11 @@ def do_action(a):
             {"championId": cid, "completed": True},
         )
     if t == "bench_swap":
-        return bench_swap(int(a["championId"]))
+        return bench_swap(_int_arg(a, "championId"))
     if t == "reroll":
         return reroll()
     if t == "spells":
-        s1, s2 = int(a["spell1"]), int(a["spell2"])
+        s1, s2 = _int_arg(a, "spell1"), _int_arg(a, "spell2")
         mode, _ = current_map()
         allowed = {s["id"] for s in spells_for_mode(mode)}
         if s1 not in allowed or s2 not in allowed or s1 == s2:
@@ -3327,13 +3780,13 @@ def do_action(a):
         return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
                            {"spell1Id": s1, "spell2Id": s2})
     if t == "rune_page":
-        return lcu.request("PUT", "/lol-perks/v1/currentpage", int(a["pageId"]))
+        return lcu.request("PUT", "/lol-perks/v1/currentpage", _int_arg(a, "pageId"))
     if t == "apply_runes":
         return apply_recommended(a)
     if t == "save_page":
         return save_page(a)
     if t == "skin":
-        return set_skin(int(a["skinId"]))
+        return set_skin(_int_arg(a, "skinId"))
     if t == "bot_add":
         return bot_add(a)
     if t == "bot_remove":
@@ -3345,18 +3798,18 @@ def do_action(a):
     if t == "send_message":
         body = a.get("body")
         if body is not None and not isinstance(body, str):
-            raise ValueError("invalid message")
+            raise BadInput("invalid message")
         return send_message(_required_id(a, "conversationId"), body, bool(a.get("group")))
     if t == "invite":
-        return invite(int(a["summonerId"]))
+        return invite(_int_arg(a, "summonerId"))
     if t == "invite_answer":
-        op = a.get("op")
+        op = _str_arg(a, "op")
         if op not in ("accept", "decline"):
             return 400, err("INVALID_OP", "Invalid operation")
         inv = quote(_required_id(a, "invitationId"), safe="")
         return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{inv}/{op}")
     if t == "swap":
-        kind, op, sid = a.get("kind"), a.get("op"), int(a["id"])
+        kind, op, sid = _str_arg(a, "kind"), _str_arg(a, "op"), _int_arg(a, "id")
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
             return 400, err("INVALID_SWAP", "Invalid swap request")
         return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
@@ -3475,11 +3928,6 @@ def connected_phone(now=None):
         return {"name": _phone["name"], "web": _phone["web"]}
 
 
-def note_phone(ip, now=None):
-    """Backward compatibility (tests): records an unnamed phone."""
-    claim_phone(ip, now=now)
-
-
 def phone_count(now=None):
     return 1 if connected_phone(now) else 0
 
@@ -3529,15 +3977,288 @@ def push_presence(body):
 
 def _client_running():
     """Is the League client (LCU) running now? Skips the failed search cache."""
-    lcu._discover_retry_at = 0
-    return lcu.discover() is not None
+    return lcu.discover(force=True) is not None
 
 
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
 # Keep the computer from sleeping when idle while in queue / champ select / game.
+# --- Event stream: changes reach the phone, the window and the background loops at once ---
+# The client's event stream (kumanda_lcu_events) only WAKES waiters; data is always read over HTTP as before (event
+# data can differ from a fresh read). Events are sorted into topics; each waiter waits for its own topics:
+# - "state": GET /api/state?since=<rev> waits until the phone state differs from <rev> (or STATE_HOLD_MAX passes);
+#   the app then asks again at once. The auto mode / notification loop and the analysis loop wait on it too.
+# - "friends", "chat": GET /api/changes tells the app which list changed; the app then reloads only that list.
+# - "desktop": the desktop window's GET /api/desktop/info?since=<rev> (pair requests, phone, client found).
+# Without the stream (client closed, old client, error) phone requests answer at once and every loop runs on its old
+# fixed interval, exactly as before. An accepted POST to this server wakes "state" and "desktop" (a command may have
+# changed something the client reports late or never, e.g. auto mode settings); a chat message also wakes "chat".
+# Refused POSTs (wrong key, another phone) wake nothing.
+STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts as connected
+STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (in game: the client sends none for the match)
+STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
+TOPICS = ("state", "friends", "chat", "desktop")
+# Events by topic. Everything else (patcher, clash, hovercards...) is ignored. TOPIC_SKIP: events of a prefix that do
+# not change that topic (the phone state reads conversations for unread counts, never messages: a new message also
+# updates its conversation).
+TOPIC_PREFIXES = {
+    "state": (
+        "/lol-gameflow/", "/lol-lobby/", "/lol-lobby-team-builder/", "/lol-champ-select/", "/lol-matchmaking/",
+        "/lol-chat/v1/conversations", "/lol-end-of-game/", "/lol-pre-end-of-game/", "/lol-leaver-buster/",
+        "/lol-player-behavior/", "/lol-summoner/v1/current-summoner", "/lol-perks/", "/lol-champ-select-legacy/",
+    ),
+    "friends": ("/lol-chat/v1/friends", "/lol-chat/v1/friend-groups", "/lol-chat/v1/friend-requests"),
+    "chat": ("/lol-chat/v1/conversations",),
+    "desktop": ("/lol-gameflow/v1/gameflow-phase", "/lol-summoner/v1/current-summoner"),
+}
+TOPIC_SKIP = {"state": re.compile(r"^/lol-chat/v1/conversations/[^/]+/messages")}
+# Resources the client updates every second only because a counter ticks (time in queue, ready check timer, penalty
+# countdown). Their event data is read and the topic is woken only when something else in it changed.
+TICKING_URIS = ("/lol-matchmaking/v1/search", "/lol-matchmaking/v1/ready-check",
+                "/lol-lobby/v2/lobby/matchmaking/search-state", "/lol-lobby-team-builder/v1/matchmaking")
+TICKING_KEYS = {"timeInQueue", "timer", "penaltyTimeRemaining"}
+_ticking_seen = {}  # uri -> fingerprint of the last event without its ticking fields
+# Fields that tick every second on their own; the app counts them down locally. A change only in these does not
+# end a wait (it would answer every second for nothing). In game the client sends no events for the match itself;
+# the game screen changes (loaded, player cards) are found by the STATE_RECHECK rebuild.
+# "seconds": the penalty countdowns (queue lockout, low priority, ban); the app counts them down too, and the penalty
+# ending removes its whole entry, which is a real change.
+VOLATILE_STATE_KEYS = {"timeInQueue", "timeLeft", "timer", "gameTime", "loadingSeconds", "seconds"}
+_change = threading.Condition()
+_topic_seq = dict.fromkeys(TOPICS, 0)
+BOOT_ID = secrets.token_hex(3)  # change tokens from before a restart never match
+
+
+def notify_change(*topics):
+    """Something changed: wake waiters of these topics (all topics if none given)."""
+    with _change:
+        for t in topics or TOPICS:
+            _topic_seq[t] += 1
+        _change.notify_all()
+
+
+def _seqs(topics):
+    with _change:
+        return tuple(_topic_seq[t] for t in topics)
+
+
+def wait_topics(topics, seqs, timeout):
+    """Waits until one of `topics` moves past `seqs` (or `timeout`); True if something changed."""
+    with _change:
+        return _change.wait_for(lambda: tuple(_topic_seq[t] for t in topics) != tuple(seqs), timeout=timeout)
+
+
+def _without_ticking(v):
+    if isinstance(v, dict):
+        return {k: _without_ticking(x) for k, x in v.items() if k not in TICKING_KEYS}
+    if isinstance(v, list):
+        return [_without_ticking(x) for x in v]
+    return v
+
+
+def _on_lcu_event(uri, event_type, data):
+    lcu.invalidate(uri)  # before waking anyone: their next read must not come from the short cache
+    if uri == "/lol-gameflow/v1/gameflow-phase":
+        _awake_wake.set()
+    if _event_waiters:
+        with _event_waiters_lock:
+            waiters = list(_event_waiters)
+        for w in waiters:
+            w.notify(uri)
+    if uri in TICKING_URIS:
+        mark = json.dumps([event_type, _without_ticking(data)], sort_keys=True, default=str)
+        if _ticking_seen.get(uri) == mark:
+            return  # only a counter moved
+        _ticking_seen[uri] = mark
+    hit = [t for t, prefixes in TOPIC_PREFIXES.items()
+           if uri.startswith(prefixes) and not (t in TOPIC_SKIP and TOPIC_SKIP[t].match(uri))]
+    if hit:
+        notify_change(*hit)
+
+
+def _on_stream_state(connected):
+    _ticking_seen.clear()
+    lcu.clear_cache()  # events may have been missed, and cache lifetimes change with the stream
+    telemetry.count("lcu.stream_up" if connected else "lcu.stream_down")
+    telemetry.trail("conn", "event stream " + ("up" if connected else "down"))
+    notify_change()  # waiting requests answer now: without the stream the app goes back to its own interval
+
+
+# with_data=False: only each event's uri is read (events only wake waiters; the data is read over HTTP).
+EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
+                                _on_lcu_event, _on_stream_state, log=print, with_data=False, data_for=TICKING_URIS)
+lcu.live = lambda: EVENTS.connected
+
+
+def loop_wait(fallback, timeout, topics=("state",), seqs=None):
+    """Background loops: with the stream up, wait for an event of `topics` (at most `timeout` s, so time based work
+    still runs); without it, sleep `fallback` s as before (`timeout` is not used then). Returns the topic counters
+    to pass next time."""
+    if EVENTS.connected and seqs is not None:
+        if wait_topics(topics, seqs, timeout):
+            time.sleep(STATE_SETTLE)
+    else:
+        time.sleep(fallback)
+    return _seqs(topics)
+
+
+_event_waiters = set()
+_event_waiters_lock = threading.Lock()
+
+
+class EventWaiter:
+    """Waits for a client event under one of `prefixes`, with a fixed wait as the upper limit. Enter it before sending
+    the command whose effect is awaited, so an early event is not missed:
+
+        with EventWaiter(("/lol-gameflow/v1/gameflow-phase",)) as w:
+            lcu.request("POST", ...)
+            w.wait(3.0, fallback=0.25)
+
+    Without the event stream wait() sleeps `fallback` (default: `timeout`), the fixed wait used before."""
+
+    def __init__(self, prefixes):
+        self.prefixes = tuple(prefixes)
+        self._event = threading.Event()
+
+    def __enter__(self):
+        with _event_waiters_lock:
+            _event_waiters.add(self)
+        return self
+
+    def __exit__(self, *exc):
+        with _event_waiters_lock:
+            _event_waiters.discard(self)
+
+    def notify(self, uri):
+        if uri.startswith(self.prefixes):
+            self._event.set()
+
+    def wait(self, timeout, fallback=None):
+        """True if a matching event came (it is consumed), False after the time limit or without the stream."""
+        if timeout <= 0:
+            return False
+        if not EVENTS.connected:
+            time.sleep(timeout if fallback is None else min(fallback, timeout))
+            return False
+        hit = self._event.wait(timeout)
+        self._event.clear()
+        return hit
+
+
+def wait_for_event(prefixes, timeout):
+    """Waits for the next client event under `prefixes` (at most `timeout` s; without the stream: sleeps `timeout`)."""
+    with EventWaiter(prefixes) as w:
+        return w.wait(timeout)
+
+
+def _without_volatile(v):
+    if isinstance(v, dict):
+        return {k: _without_volatile(x) for k, x in v.items() if k not in VOLATILE_STATE_KEYS}
+    if isinstance(v, list):
+        return [_without_volatile(x) for x in v]
+    return v
+
+
+def state_rev(st):
+    """Short fingerprint of the state without the self-ticking fields."""
+    raw = json.dumps(_without_volatile(st), sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(raw.encode()).hexdigest()[:12]
+
+
+def phone_state():
+    st = build_state()
+    st["serverName"] = SERVER_NAME
+    st["serverVersion"] = server_version()
+    st["minAppVersion"] = MIN_APP_VERSION
+    st["desktopUpdate"] = desktop_update_status()
+    return st
+
+
+GAME_PHASES = ("GameStart", "InProgress", "Reconnect")
+
+
+def phone_state_recheck(st):
+    """How often a held phone state is rebuilt without an event. With the stream up and outside a game every change
+    arrives as an event (or a request to this server), so it is rebuilt only when the hold ends; in game (the client
+    sends no events for the match itself) and without the stream every STATE_RECHECK s."""
+    if EVENTS.connected and st.get("phase") not in GAME_PHASES:
+        return None
+    return STATE_RECHECK
+
+
+def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.monotonic,
+                       recheck=lambda st: STATE_RECHECK):
+    """`build()` result and its rev, held until the rev differs from `since` (at most `wait` s, capped at
+    STATE_HOLD_MAX). live_only: hold only while the event stream is up. recheck(result): seconds between rebuilds
+    without an event (None: only at the end of the hold). Returns (result, rev, held)."""
+    deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
+    held = False
+    while True:
+        seqs = _seqs((topic,))
+        st = build()
+        rev = state_rev(st)
+        remaining = deadline - clock()
+        if not since or rev != since or remaining <= 0 or (live_only and not EVENTS.connected):
+            return st, rev, held
+        held = True
+        every = recheck(st)
+        wait_topics((topic,), seqs, remaining if every is None else min(remaining, every))
+        if EVENTS.connected:
+            time.sleep(STATE_SETTLE)
+
+
+def wait_for_state(since, wait, clock=time.monotonic):
+    """The phone state, held until it differs from `since` while the event stream is up (at most `wait` s,
+    capped at STATE_HOLD_MAX). Adds `rev` (fingerprint) and `live` (true: the next request may wait again)."""
+    st, rev, held = hold_until_changed(phone_state, since, wait, "state", clock=clock, recheck=phone_state_recheck)
+    if held:
+        telemetry.count("state.held")
+    st["rev"] = rev
+    st["live"] = EVENTS.connected
+    return st
+
+
+def change_token(topics):
+    return BOOT_ID + "." + ".".join(str(n) for n in _seqs(topics))
+
+
+def wait_for_changes(topics, since, wait, clock=time.monotonic):
+    """GET /api/changes: which of `topics` changed since the token `since` (held up to `wait` s while the stream is
+    up). Answers {"token", "changed": [...], "live"}; an unknown or old token reports every topic as changed."""
+    topics = [t for t in dict.fromkeys(topics) if t in ("friends", "chat")]
+    if not topics:
+        return {"token": "", "changed": [], "live": EVENTS.connected}
+    prefix = BOOT_ID + "."
+    parts = since[len(prefix):].split(".") if since.startswith(prefix) else []
+    try:
+        old = tuple(int(x) for x in parts) if len(parts) == len(topics) else None
+    except ValueError:
+        old = None
+    if old is not None and old == _seqs(topics) and EVENTS.connected:
+        deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
+        while EVENTS.connected and _seqs(topics) == old:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                break
+            wait_topics(topics, old, remaining)
+        if EVENTS.connected and _seqs(topics) != old:
+            time.sleep(STATE_SETTLE)
+    now = _seqs(topics)
+    changed = [t for i, t in enumerate(topics) if old is None or now[i] != old[i]]
+    return {"token": change_token(topics), "changed": changed, "live": EVENTS.connected}
+
+
 KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
                                  backend=awake_mod.default_backend())
+_awake_wake = threading.Event()  # set on a game phase event: keep-awake checks at once
+
+
+def keep_awake_interval():
+    """Keep-awake check interval: the usual 20 s while the client is known or someone looks, else 60 s (with the
+    client closed each check can mean a process scan)."""
+    if lcu.port is not None or someone_looking():
+        return awake_mod.CHECK_EVERY
+    return OFFLINE_IDLE_WAIT
 
 
 def client_launch():
@@ -3618,7 +4339,7 @@ def push_ui_visible():
     Normal users have no Apple developer key; the section means nothing to them. Visible if a key is
     already set up or the app runs with KUMANDA_DEV=1.
     """
-    return PUSH.config.is_set() or os.environ.get("KUMANDA_DEV") == "1"
+    return PUSH.config.is_set() or dev_mode()
 
 
 # ---------------------------------------------------------------------------
@@ -3714,18 +4435,21 @@ def other_phone_connected(ip, now=None):
 def pair_request_create(body, ip, authed=False):
     """Pair request. Approved at once if no other phone is connected (the phone gets the key on its first poll);
     otherwise the computer asks, and if allowed the old phone is disconnected. No code comparison.
+    A device disconnected on the computer ("Disconnect" or replaced by another phone) is never approved on its own:
+    the computer always asks, so a disconnect cannot be undone from the phone.
     [authed]: the request came with the right access key (a paired phone)."""
     created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
     if not created:
         return 429, err("PAIR_BUSY", "Too many pending pair requests")
     rid, code = created
     device = pair_request_device(rid)
-    if not other_phone_connected(ip):
+    if not other_phone_connected(ip) and not phone_kicked(ip):
         PAIR_REQUESTS.decide(rid, True)
         print(f"  pairing: {device} connected (no other phone was connected)")
         return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL,
                      "takeover": authed, "approved": True}
-    print(f"  pairing: {device} wants to connect (replacing the connected phone)")
+    print(f"  pairing: {device} wants to connect"
+          + (" (was disconnected on this computer)" if phone_kicked(ip) else " (replacing the connected phone)"))
     if on_pair_request is not None:
         try:
             on_pair_request()
@@ -3753,6 +4477,12 @@ CONTENT_TYPES = {
 
 
 ERROR_LOG_MAX = 256 * 1024
+
+
+def is_desktop_file(rel):
+    """Is the web folder file [rel] (relative, resolved) part of the desktop window page (this computer only)?"""
+    name = rel.replace("\\", "/").lower().rstrip(". ")
+    return name in DESKTOP_FILES
 
 
 def log_handler_error(method, path):
@@ -3800,12 +4530,18 @@ class Handler(BaseHTTPRequestHandler):
         # Compare bytes: as str, non-ASCII characters made compare_digest raise TypeError (500)
         return bool(key) and secrets.compare_digest(key.encode("utf-8", "replace"), ACCESS_KEY.encode("utf-8"))
 
+    def _not_kicked(self):
+        """A device disconnected on the computer gets nothing (409 PHONE_KICKED), not even images."""
+        if phone_kicked(self.client_address[0]):
+            telemetry.count("phone.kicked_refused")
+            self._send(409, err("PHONE_KICKED", "Disconnected from the computer"))
+            return False
+        return True
+
     def _phone_ok(self):
         """One phone rule; sends 409 and returns False if another phone is connected."""
         ip = self.client_address[0]
-        if phone_kicked(ip):
-            telemetry.count("phone.kicked_refused")
-            self._send(409, err("PHONE_KICKED", "Disconnected from the computer"))
+        if not self._not_kicked():
             return False
         name, web = device_from_headers(self.headers)
         busy = claim_phone(ip, name, web)
@@ -3838,12 +4574,23 @@ class Handler(BaseHTTPRequestHandler):
     def _desktop(self, method, path):
         if not self._desktop_ok():
             return self._send(403, err("LOCAL_ONLY", "Only available from this computer"))
+        if method == "POST":
+            self._wake = ("state", "desktop")
         if path.startswith("/api/desktop/push"):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
             if self.headers.get("X-Kumanda-Visible") == "1":
                 note_demand()  # window visible: update the status line quickly if the client starts
-            return self._send(200, desktop_info())
+            q = parse_qs(urlparse(self.path).query)
+            since = (q.get("since") or [""])[0][:40]
+            try:
+                wait = float((q.get("wait") or ["0"])[0])
+            except ValueError:
+                wait = 0.0
+            # The window is local: hold even without the event stream (pair requests come as POSTs and wake it).
+            info, rev, _ = hold_until_changed(desktop_info, since, wait, "desktop", live_only=False)
+            info["rev"] = rev
+            return self._send(200, info)
         if method == "POST" and path == "/api/desktop/pair-decide":
             try:
                 body = self._json_body()
@@ -3921,9 +4668,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, err("BAD_REQUEST", "Bad request"))
         if length > self.MAX_BODY:
             self.close_connection = True
-            return self._send(413, err("BAD_REQUEST", "Bad request"))
+            return self._send(413, err("BODY_TOO_LARGE", "Request body too large"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
-        self._guarded(self._do_post)
+        self._wake = ()  # topics to wake after this request; set once the request is accepted
+        try:
+            self._guarded(self._do_post)
+        finally:
+            if self._wake:
+                notify_change(*self._wake)  # a command may have changed the state (also desktop-side ones)
 
     def _guarded(self, handler):
         """Unexpected error in an endpoint: send 500 instead of dropping the connection, and write
@@ -3962,23 +4714,25 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
                 return self._send(401, err("BAD_KEY", "Wrong access key"))
-            if u.path.startswith("/api/") and not self._phone_ok():
+            if not (self._phone_ok() if u.path.startswith("/api/") else self._not_kicked()):
                 return
             try:
                 if u.path == "/api/state":
                     note_api_use()
-                    st = build_state()
-                    st["serverName"] = SERVER_NAME
-                    st["serverVersion"] = server_version()
-                    st["minAppVersion"] = MIN_APP_VERSION
-                    st["desktopUpdate"] = desktop_update_status()
-                    return self._send(200, st)
+                    since = (qs.get("since") or [""])[0][:40]
+                    try:
+                        wait = float((qs.get("wait") or ["0"])[0])
+                    except ValueError:
+                        wait = 0.0
+                    return self._send(200, wait_for_state(since, wait))
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
                 if u.path == "/api/pair-info":
                     return self._send(200, pairing.pair_info(SERVER_NAME, lan_hosts(), PORT))
                 if u.path == "/api/champions":
                     return self._send(200, champions())
+                if u.path == "/api/game-version":
+                    return self._send(200, {"version": game_version()})
                 if u.path == "/api/queues":
                     return self._send(200, mode_list())
                 if u.path == "/api/spells":
@@ -4001,6 +4755,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, available_bots())
                 if u.path == "/api/recent-players":
                     return self._send(200, recent_players())
+                if u.path == "/api/changes":
+                    # ?topics=friends,chat&since=<token>&wait=6: which lists changed (see wait_for_changes)
+                    try:
+                        wait = float((qs.get("wait") or ["0"])[0])
+                    except ValueError:
+                        wait = 0.0
+                    topics = (qs.get("topics") or [""])[0].split(",")
+                    return self._send(200, wait_for_changes(topics, (qs.get("since") or [""])[0][:80], wait))
                 if u.path == "/api/friends":
                     return self._send(200, friends_state())
                 if u.path == "/api/conversations":
@@ -4015,12 +4777,13 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/rune-tree":
                     return self._send(200, rune_tree())
                 if u.path == "/api/analysis":
-                    test = qs.get("test", [""])[0]
+                    # ?test=<gameId>: analysis of a past match, for development only (it starts a full analysis).
+                    test = qs.get("test", [""])[0] if dev_mode() else ""
                     return self._send(200, analysis_state(test if test.isdigit() else None))
                 if u.path == "/asset":
                     p = qs.get("p", [""])[0]
                     # Allow only game images, not the client's other endpoints.
-                    if not p.startswith("/lol-game-data/assets/") or ".." in p or "?" in p:
+                    if not valid_asset_path(p):
                         return self._send(400, err("INVALID_PATH", "Invalid path"))
                     data = asset(p)
                     if data is None:
@@ -4041,10 +4804,13 @@ class Handler(BaseHTTPRequestHandler):
         # files it uses. The root is a short page pointing to the app, replacing the removed browser UI.
         # Nothing secret here, no key needed.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
-        if rel in DESKTOP_FILES and not self._from_local():
+        root = os.path.realpath(WEB_DIR)
+        path = os.path.realpath(os.path.join(root, rel))
+        if not path.startswith(root + os.sep) or not os.path.isfile(path):
             return self._send(404, b"Not found", "text/plain")
-        path = os.path.realpath(os.path.join(WEB_DIR, rel))
-        if not path.startswith(os.path.realpath(WEB_DIR) + os.sep) or not os.path.isfile(path):
+        # Checked on the resolved name ("/./desktop.html", "/i18n/../desktop.html" and other spellings, and a
+        # different case on case-insensitive disks, all reach the same file).
+        if is_desktop_file(os.path.relpath(path, root)) and not self._from_local():
             return self._send(404, b"Not found", "text/plain")
         with open(path, "rb") as f:
             data = f.read()
@@ -4060,15 +4826,19 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body(max_len=4096)
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Bad request"))
+            self._wake = ("desktop",)  # the window shows the request at once
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
                           "/api/client/launch", "/api/update/check"):
             return self._send(404, err("NOT_FOUND", "Not found"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Wrong access key"))
-        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
-                and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check"):
+            if not self._phone_ok():
+                return
+        elif not self._not_kicked():  # push presence / unregister: no busy check, but a disconnected phone is refused
             return
+        self._wake = ("state", "desktop")
         if u.path == "/api/update/check":
             return self._send(*desktop_update_request())  # body not read: no address/version is taken from the phone
         if u.path == "/api/client/launch":
@@ -4081,11 +4851,16 @@ class Handler(BaseHTTPRequestHandler):
             fn = {"/api/push/register": push_register, "/api/push/presence": push_presence}.get(u.path, push_unregister)
             return self._send(*fn(body))
         t0 = time.monotonic()
-        body = {}
         try:
             body = json.loads(self._raw_body or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
+        except ValueError:  # UnicodeDecodeError and JSONDecodeError are ValueErrors too
+            _note_command({}, 400, "BAD_REQUEST", t0)
+            return self._send(400, {"ok": False, "message": "Bad request", "code": "BAD_REQUEST"})
+        try:
+            if body.get("type") == "send_message":
+                self._wake = ("state", "desktop", "chat")
             before = OUTCOME.before(body) if _outcome_wanted() else None
             status, data = do_action(body)
             if 200 <= status < 300 and _outcome_wanted():
@@ -4093,18 +4868,24 @@ class Handler(BaseHTTPRequestHandler):
         except LCUOffline:
             _note_command(body, 503, "CLIENT_NOT_FOUND", t0)
             return self._send(503, {"ok": False, "message": "League client not found", "code": "CLIENT_NOT_FOUND"})
-        except (KeyError, ValueError, TypeError):
-            _note_command(body if isinstance(body, dict) else {}, 400, "BAD_REQUEST", t0)
+        except BadInput:
+            # Only a malformed field is the phone's fault; any other error goes to _guarded (500, error.log, report).
+            _note_command(body, 400, "BAD_REQUEST", t0)
             return self._send(400, {"ok": False, "message": "Bad request", "code": "BAD_REQUEST"})
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None
         spells_note = data.get("spells") if isinstance(data, dict) else None
-        _note_command(body, status, data.get("code") if isinstance(data, Err) else None, t0,
+        _note_command(body, status, data.get("code") if isinstance(data, Err)
+                      else "CLIENT_TIMEOUT" if status == 504 and data is None else None, t0,
                       lcu_message=None if ok or isinstance(data, Err) else message)
         print(f"  command: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
                # Set only for messages made by this server; None for client (LCU) messages
                "code": data.get("code") if isinstance(data, Err) else None}
+        if status == 504 and data is None:
+            # LCU.request's own answer when the client did not reply in time. The message stays empty so app versions
+            # that do not know the code keep showing their generic error.
+            res["code"] = "CLIENT_TIMEOUT"
         if ok and isinstance(data, dict) and "botsMissing" in data:
             res["botsMissing"] = data["botsMissing"]  # change_pick_type: number of bots that could not be added back
         if isinstance(data, Err):
@@ -4132,7 +4913,7 @@ def _report_unexpected(name, expected, observed, after_ms):
                              "expected": expected, "observed": observed, "after_ms": after_ms})
 
 
-OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpected(*a))
+OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpected(*a), wait_event=wait_for_event)
 
 
 def _note_command(body, status, code, t0, lcu_message=None):
@@ -4186,7 +4967,10 @@ def make_server(port=None, host="0.0.0.0", background=True):
         _autopilot_started = True
         threading.Thread(target=autopilot_loop, name="autopilot", daemon=True).start()
         threading.Thread(target=analysis_loop, name="analysis", daemon=True).start()
-        threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
+        threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,),
+                         kwargs={"wake": _awake_wake, "interval": keep_awake_interval},
+                         name="keep-awake", daemon=True).start()
+        threading.Thread(target=EVENTS.run, name="lcu-events", daemon=True).start()
     return server
 
 
