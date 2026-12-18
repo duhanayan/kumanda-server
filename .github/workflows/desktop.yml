@@ -143,6 +143,7 @@ jobs:
           if (Get-Item $dll -Stream Zone.Identifier -ErrorAction SilentlyContinue) { Write-Error "Installed files carry the download mark"; exit 1 }
           New-Item "$app\.write-test" -ItemType File | Out-Null; Remove-Item "$app\.write-test"  # the updater needs this
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\League Remote.lnk")) { Write-Error "No Start menu shortcut"; exit 1 }
+          if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\League Remote.lnk") { Write-Error "Setup made a desktop icon"; exit 1 }
           $code = Run "$app\Kumanda.exe" "--self-test `"$PWD\selftest-installed.json`""
           Get-Content selftest-installed.json -ErrorAction SilentlyContinue
           if ($code -ne 0) { Write-Error "Installed app self-test failed ($code)"; exit 1 }
