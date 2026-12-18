@@ -336,6 +336,22 @@ LCU_CACHE_TTL = {
     "/lol-leaver-buster/v1/notifications": 10,
     "/lol-player-behavior/v1/ban": 10,
 }
+# With the client's event stream up, these are kept longer: an event for the resource (or one of LCU_INVALIDATE's
+# prefixes) drops the entry at once, so the TTL is only a safety net for a missed event. Without the stream only
+# LCU_CACHE_TTL applies (paths missing there are not cached at all), as before.
+LCU_EVENT_TTL = {
+    "/lol-summoner/v1/current-summoner": 300,
+    "/lol-perks/v1/pages": 30,
+    "/lol-champions/v1/owned-champions-minimal": 60,
+    "/lol-chat/v1/conversations": 30,
+    "/lol-lobby/v2/received-invitations": 30,
+    "/lol-lobby/v2/lobby/matchmaking/search-state": 30,
+}
+# Cached path -> event uri prefixes that make it stale (default: events under the path itself).
+LCU_INVALIDATE = {
+    "/lol-perks/v1/pages": ("/lol-perks/",),
+    "/lol-champions/v1/owned-champions-minimal": ("/lol-champions/", "/lol-inventory/"),
+}
 LCU_POOL_MAX = 4        # number of idle connections kept
 LCU_POOL_IDLE = 20      # s: connections idle longer than this are not reused
 
@@ -363,6 +379,8 @@ class LCU:
         # Called (without arguments) when a different client process is found (new port or password): a client
         # restart, a patch or another account. Static data kept from the old client is dropped there.
         self.on_new_client = None
+        # Returns True while the client's event stream is up (events then invalidate cached reads: LCU_EVENT_TTL).
+        self.live = lambda: False
 
     def discover(self):
         """Finds port and password of the running client. macOS/Linux: the `ps` command line. Windows: a ctypes
@@ -496,7 +514,7 @@ class LCU:
 
     def request(self, method, path, body=None, raw=False, timeout=5):
         """Sends a request to the client. Returns (status_code, data)."""
-        ttl = LCU_CACHE_TTL.get(path) if method == "GET" else None
+        ttl = self._ttl(path) if method == "GET" else None
         if ttl:
             with self._get_lock:
                 hit = self._get_cache.get((path, raw))
@@ -552,6 +570,22 @@ class LCU:
         with self._get_lock:
             self._get_cache.clear()
             self._cache_gen += 1
+
+    def _ttl(self, path):
+        if self.live():
+            ttl = LCU_EVENT_TTL.get(path)
+            if ttl:
+                return ttl
+        return LCU_CACHE_TTL.get(path)
+
+    def invalidate(self, uri):
+        """The client reported a change of [uri]: drop cached reads it affects (and do not store reads in flight)."""
+        with self._get_lock:
+            stale = [k for k in self._get_cache if uri.startswith(LCU_INVALIDATE.get(k[0], (k[0],)))]
+            for k in stale:
+                del self._get_cache[k]
+            if stale or any(uri.startswith(LCU_INVALIDATE.get(p, (p,))) for p in (*LCU_CACHE_TTL, *LCU_EVENT_TTL)):
+                self._cache_gen += 1
 
     def get(self, path, timeout=5):
         status, data = self.request("GET", path, timeout=timeout)
@@ -3977,6 +4011,7 @@ def _without_ticking(v):
 
 
 def _on_lcu_event(uri, event_type, data):
+    lcu.invalidate(uri)  # before waking anyone: their next read must not come from the short cache
     if uri == "/lol-gameflow/v1/gameflow-phase":
         _awake_wake.set()
     if uri in TICKING_URIS:
@@ -3992,6 +4027,7 @@ def _on_lcu_event(uri, event_type, data):
 
 def _on_stream_state(connected):
     _ticking_seen.clear()
+    lcu.clear_cache()  # events may have been missed, and cache lifetimes change with the stream
     telemetry.count("lcu.stream_up" if connected else "lcu.stream_down")
     telemetry.trail("conn", "event stream " + ("up" if connected else "down"))
     notify_change()  # waiting requests answer now: without the stream the app goes back to its own interval
@@ -4000,6 +4036,7 @@ def _on_stream_state(connected):
 # with_data=False: only each event's uri is read (events only wake waiters; the data is read over HTTP).
 EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
                                 _on_lcu_event, _on_stream_state, log=print, with_data=False, data_for=TICKING_URIS)
+lcu.live = lambda: EVENTS.connected
 
 
 def loop_wait(fallback, timeout, topics=("state",), seqs=None):

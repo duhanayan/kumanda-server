@@ -215,6 +215,26 @@ class LcuAccessTest(unittest.TestCase):
             self.assertEqual(self.lcu.get(PHASE), "Lobby")
         self.assertEqual(self.lcu.get(PHASE), "Matchmaking", "the in-flight answer was not cached")
 
+    def test_event_drops_the_cached_read(self):
+        FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.lcu.invalidate("/lol-gameflow/v1/gameflow-phase")
+        self.assertEqual(self.lcu.get(PHASE), "Matchmaking", "an event within the 0.3 s window is not hidden")
+
+    def test_event_invalidated_paths_are_cached_only_with_the_stream(self):
+        pages = "/lol-perks/v1/pages"
+        FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
+        self.assertEqual(self.lcu.get(pages), [1])
+        self.assertEqual(self.lcu.get(pages), [2], "without the stream: not cached, as before")
+        self.lcu.live = lambda: True
+        FakeConn.script = [ok(b"[3]"), ok(b"[4]"), ok(b"[5]")]
+        self.assertEqual(self.lcu.get(pages), [3])
+        self.assertEqual(self.lcu.get(pages), [3], "with the stream: kept until the client reports a change")
+        self.lcu.invalidate("/lol-perks/v1/currentpage")
+        self.assertEqual(self.lcu.get(pages), [4])
+        self.lcu.invalidate("/lol-chat/v1/friends/x")
+        self.assertEqual(self.lcu.get(pages), [4], "an unrelated event changes nothing")
+
     def test_errors_and_unlisted_paths_not_cached(self):
         FakeConn.script = [ok(b"{}", 404), ok(b'"Lobby"'), ok(b"[1]"), ok(b"[2]")]
         self.assertIsNone(self.lcu.get(PHASE))
