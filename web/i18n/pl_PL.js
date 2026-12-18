@@ -39,6 +39,8 @@ I18N.register("pl_PL", {
   "desktop.languageAuto": "Automatycznie ({lang})",
   "desktop.qrUnavailable": "Nie udało się utworzyć kodu QR. Wpisz adres i kod ręcznie.",
   "desktop.serverError": "Brak połączenia z serwerem",
+  "desktop.settings.title": "Ustawienia",
+  "desktop.settings.back": "Wstecz",
   "desktop.diag.title": "Diagnostyka",
   "desktop.diag.errors": "Wysyłaj raporty o błędach",
   "desktop.diag.errorsHelp": "Awarie i błędy, bez danych osobowych. Pomagają nam szybciej naprawiać problemy.",

@@ -310,7 +310,9 @@
   async function diagRefresh() {
     try {
       const d = await api("GET", "/api/desktop/telemetry");
-      $("#diag").hidden = !d.active;
+      // Kaynaktan çalışan kopya rapor göndermez: seçenekler görünür ama değiştirilemez.
+      $("#diag-errors").disabled = !d.active;
+      $("#diag-perf").disabled = !d.active;
       $("#diag-errors").checked = !!d.errors;
       $("#diag-perf").checked = !!d.perf;
     } catch { /* eski sunucu: bölüm gizli kalır */ }
@@ -412,6 +414,17 @@
     $("#push-test").onclick = pushTest;
     $("#push").addEventListener("toggle", () => { if ($("#push").open) pushRefresh(); });
     pushLoop();
+    const showSettings = (open) => {
+      $("#home-page").hidden = open;
+      $("#settings-page").hidden = !open;
+      $("#btn-settings").setAttribute("aria-pressed", open ? "true" : "false");
+      if (open) diagRefresh();
+    };
+    $("#btn-settings").onclick = () => showSettings($("#settings-page").hidden);
+    $("#btn-settings-back").onclick = () => showSettings(false);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("#settings-page").hidden) showSettings(false);
+    });
     $("#diag-errors").onchange = (e) => diagSet("errors", e.target.checked);
     $("#diag-perf").onchange = (e) => diagSet("perf", e.target.checked);
     diagRefresh();

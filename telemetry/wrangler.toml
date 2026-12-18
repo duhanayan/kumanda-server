@@ -13,8 +13,8 @@ crons = ["17 3 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "league-remote-telemetry"
-# Filled in by the owner after `npx wrangler d1 create league-remote-telemetry` (README → Deploy).
-database_id = "00000000-0000-0000-0000-000000000000"
+# Created 2026-12-17 with `npx wrangler d1 create league-remote-telemetry` (region EEUR). Not a secret.
+database_id = "6ae51651-9f1a-4a10-97fe-a8d40150a357"
 migrations_dir = "migrations"
 
 # Per-IP limit: 30 requests per 60 s (counted per Cloudflare location). namespace_id is any account-unique number.
@@ -25,7 +25,7 @@ simple = { limit = 30, period = 60 }
 
 [vars]
 INGEST = "on"            # "off" = kill switch: every client gets 503 + Retry-After: 1 day
-DAILY_POSTS = "60"       # accepted requests per install per day (errors + perf)
+DAILY_POSTS = "200"      # accepted requests per install per day (errors + hourly perf)
 GITHUB_ISSUES = "off"    # "on" + GITHUB_TOKEN secret = one issue per error group (README → GitHub issues)
 GITHUB_REPO = "duhanayan/kumanda-server"
 GITHUB_MIN_COUNT = "3"

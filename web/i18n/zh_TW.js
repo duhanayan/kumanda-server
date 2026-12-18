@@ -39,6 +39,8 @@ I18N.register("zh_TW", {
   "desktop.languageAuto": "自動({lang})",
   "desktop.qrUnavailable": "無法產生 QR 碼。請手動輸入位址和存取碼。",
   "desktop.serverError": "無法連線到伺服器",
+  "desktop.settings.title": "設定",
+  "desktop.settings.back": "返回",
   "desktop.diag.title": "診斷",
   "desktop.diag.errors": "傳送錯誤報告",
   "desktop.diag.errorsHelp": "當機與錯誤資訊，已移除個人資料。幫助我們更快修正問題。",

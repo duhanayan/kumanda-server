@@ -39,6 +39,8 @@ I18N.register("ar_AE", {
   "desktop.languageAuto": "تلقائي ({lang})",
   "desktop.qrUnavailable": "تعذّر إنشاء رمز QR. أدخل العنوان والرمز يدويًا.",
   "desktop.serverError": "تعذّر الوصول إلى الخادم",
+  "desktop.settings.title": "الإعدادات",
+  "desktop.settings.back": "رجوع",
   "desktop.diag.title": "التشخيص",
   "desktop.diag.errors": "إرسال تقارير الأخطاء",
   "desktop.diag.errorsHelp": "الأعطال والأخطاء بعد إزالة البيانات الشخصية. تساعدنا على إصلاح المشكلات أسرع.",

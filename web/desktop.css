@@ -135,3 +135,19 @@ body.desk {
 .update-track.flow i { width: 35%; animation: update-flow 1.4s ease-in-out infinite; }
 @keyframes update-flow { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) { .update-track.flow i { animation: none; width: 100%; opacity: 0.5; } }
+
+/* Başlık araçları: dil seçimi + ayarlar */
+.head-tools { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--gold-soft);
+}
+.icon-btn:hover, .icon-btn[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-hi); }
+.icon-btn:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+/* Ayarlar sayfası */
+.desk-main.settings-page { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 16px; align-content: start; }
+.desk-main.settings-page[hidden] { display: none; }
+.settings-head { display: flex; align-items: center; gap: 14px; }
+.settings-head h2 { font-family: var(--serif); font-size: 22px; color: var(--gold-soft); letter-spacing: 0.04em; }
+.diag h3 { color: var(--muted); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
+.diag input:disabled + span { opacity: 0.5; }

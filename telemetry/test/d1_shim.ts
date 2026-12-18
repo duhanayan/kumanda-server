@@ -4,7 +4,9 @@ import type { D1Database, D1PreparedStatement } from "../src/store.ts";
 
 export function memoryD1(): D1Database & { raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:");
-  raw.exec(Deno.readTextFileSync(new URL("../migrations/0001_init.sql", import.meta.url)));
+  for (const m of ["0001_init.sql", "0002_system_counters.sql"]) {
+    raw.exec(Deno.readTextFileSync(new URL(`../migrations/${m}`, import.meta.url)));
+  }
   const stmt = (sql: string, args: unknown[] = []): D1PreparedStatement & { exec(): Record<string, unknown>[] } => {
     const exec = () => raw.prepare(sql).all(...(args as never[])) as Record<string, unknown>[];
     return {

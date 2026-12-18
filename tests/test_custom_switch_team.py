@@ -10,7 +10,8 @@ os.environ.setdefault("KUMANDA_DATA_DIR", tempfile.mkdtemp())
 
 import server  # noqa: E402
 
-SWITCH = ("POST", "/lol-lobby/v1/lobby/custom/switch-teams", None)
+TO_BLUE = ("POST", "/lol-lobby/v2/lobby/team/TEAM1", None)
+TO_RED = ("POST", "/lol-lobby/v2/lobby/team/TEAM2", None)
 
 
 class FakeLCU:
@@ -45,10 +46,12 @@ class SwitchTeamTest(unittest.TestCase):
             return server.do_action({"type": "custom_switch_team"})
 
     def test_switches_from_either_team(self):
-        for lobby in (custom([player(1, me=True)], [player(2)]), custom([player(2)], [player(1, me=True), bot(3)])):
+        # The client's own "join team" button posts the target team by name (TEAM1 blue, TEAM2 red).
+        for lobby, call in ((custom([player(1, me=True)], [player(2)]), TO_RED),
+                            (custom([player(2)], [player(1, me=True), bot(3)]), TO_BLUE)):
             fake = FakeLCU(lobby)
             self.assertEqual(self.run_action(fake)[0], 204)
-            self.assertEqual(fake.calls, [SWITCH])
+            self.assertEqual(fake.calls, [call])
 
     def test_other_team_full(self):
         red = [player(2), player(3), bot(4), bot(5), bot(6)]
@@ -66,10 +69,21 @@ class SwitchTeamTest(unittest.TestCase):
         st, d = self.run_action(FakeLCU(None))
         self.assertEqual((st, d["code"]), (409, "NOT_IN_LOBBY"))
 
-    def test_unknown_own_team_is_left_to_client(self):
+    def test_unknown_own_team_joins_the_first_team_with_room(self):
         fake = FakeLCU(custom([player(2)], [player(3)]))
         self.assertEqual(self.run_action(fake)[0], 204)
-        self.assertEqual(fake.calls, [SWITCH])
+        self.assertEqual(fake.calls, [TO_BLUE])
+        fake = FakeLCU(custom([player(n) for n in range(2, 7)], [player(7)]))
+        self.run_action(fake)
+        self.assertEqual(fake.calls, [TO_RED])
+        fake = FakeLCU(custom([player(n) for n in range(2, 7)], [player(n) for n in range(7, 12)]))
+        self.assertEqual(self.run_action(fake)[1]["code"], "TEAM_FULL")
+        self.assertEqual(fake.calls, [])
+
+    def test_no_old_unknown_path(self):
+        fake = FakeLCU(custom([player(1, me=True)], []))
+        self.run_action(fake)
+        self.assertNotIn("switch-teams", fake.calls[0][1])
 
 
 if __name__ == "__main__":
