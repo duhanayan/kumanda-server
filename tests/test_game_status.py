@@ -48,5 +48,32 @@ class GameStatusTest(unittest.TestCase):
         self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 12})
 
 
+    def test_a_new_match_starts_over(self):
+        # A game process left from an earlier match answered with its own clock on the kept connection.
+        closed = []
+        orig_close = server.LIVE_CLIENT.close
+        server.LIVE_CLIENT.close = lambda: closed.append(True)
+        self.addCleanup(setattr, server.LIVE_CLIENT, "close", orig_close)
+        server._live_json = lambda path: (
+            {"gameTime": 6410.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}
+        )
+        self.assertEqual(server.game_status(111), {"loaded": True, "gameTime": 6410})
+        self.assertEqual(server.game_status(111), {"loaded": True, "gameTime": 6410}, "same match: clock kept")
+        self.assertEqual(closed, [])
+        server._live_json = lambda path: {"gameTime": 0.0} if path == "gamestats" else {"Events": []}
+        st = server.game_status(222)
+        self.assertEqual(closed, [True], "the kept connection to the old match is dropped")
+        self.assertFalse(st["loaded"])
+        self.assertLess(st["loadingSeconds"], 2, "the loading timer starts with the new match")
+
+    def test_unknown_match_id_keeps_the_match(self):
+        server._live_json = lambda path: (
+            {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}
+        )
+        server.game_status(111)
+        self.assertEqual(server.game_status(None), {"loaded": True, "gameTime": 30})
+        self.assertEqual(server._game_id, 111)
+
+
 if __name__ == "__main__":
     unittest.main()
