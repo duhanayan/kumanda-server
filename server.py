@@ -3023,6 +3023,7 @@ _game_loaded = False   # game start seen once in this match: no more event list 
 # the last read (the phone counts the game time itself, it only needs a starting point).
 GAME_TIME_REFRESH = 30.0  # s
 _game_clock = {"time": None, "at": 0.0}
+_game_id = None  # the match the values above belong to (gameflow session gameId)
 
 
 def _live_json(path):
@@ -3031,12 +3032,13 @@ def _live_json(path):
 
 def reset_loading_timer():
     """Resets the timer for the next loading screen after leaving the game phase."""
-    global _loading_since, _game_loaded
+    global _loading_since, _game_loaded, _game_id
     if _loading_since is not None or _game_loaded:
         LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
     _loading_since = None
     _game_loaded = False
     _game_clock.update(time=None, at=0.0)
+    _game_id = None
 
 
 def game_started(events, game_time):
@@ -3047,19 +3049,29 @@ def game_started(events, game_time):
     return game_time >= 2
 
 
-def current_game_mode():
-    """Mode of the game being played/set up (e.g. "CLASSIC", "TFT"); "" if unknown."""
-    gs = lcu.get("/lol-gameflow/v1/session") or {}
+def current_game_mode(session=None):
+    """Mode of the game being played/set up (e.g. "CLASSIC", "TFT"); "" if unknown. [session]: an already read
+    gameflow session."""
+    gs = session if session is not None else (lcu.get("/lol-gameflow/v1/session") or {})
     q = (gs.get("gameData") or {}).get("queue") or {}
     return str(q.get("gameMode") or (gs.get("map") or {}).get("gameMode") or "")
 
 
-def game_status():
-    """Loading screen or game?
+def game_status(game_id=None):
+    """Loading screen or game? [game_id]: the gameflow session's match id.
+
+    A new match id starts over: the loading timer, the clock and the kept connection to the live data service. The
+    state is rebuilt out of the game only when something asks for it, so without this a match right after another
+    could inherit the old loading timer; and a game process left running from an earlier match (seen 2026-12-18: a
+    game that never rendered kept going for two hours) answered on the kept connection with its own clock.
 
     Note: no local source gives the loading percentage (Riot does not share it); instead
     the time spent on the loading screen (`loadingSeconds`) is sent."""
-    global _loading_since, _game_loaded
+    global _loading_since, _game_loaded, _game_id
+    if game_id and game_id != _game_id:
+        if _game_id is not None:
+            reset_loading_timer()
+        _game_id = game_id
     now = time.time()
     if _loading_since is None:
         _loading_since = now
@@ -3389,8 +3401,9 @@ def _build_connected_state(phase):
         st["champSelect"] = champ_select_state()
 
     if phase in ("GameStart", "InProgress", "Reconnect"):
-        st["game"] = game_status()
-        st["game"]["tft"] = is_tft_mode(current_game_mode())
+        session = lcu.get("/lol-gameflow/v1/session") or {}
+        st["game"] = game_status((session.get("gameData") or {}).get("gameId"))
+        st["game"]["tft"] = is_tft_mode(current_game_mode(session))
     else:
         reset_loading_timer()
 
