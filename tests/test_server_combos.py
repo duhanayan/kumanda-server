@@ -164,6 +164,7 @@ class Base(unittest.TestCase):
         for k in ("queue_names", "spells", "perks", "tree"):
             server._cache.pop(k, None)
         server._mode_features.update(key=None, value=None)
+        server._static_misses.clear()  # a short "empty answer" memory must not leak into the next test
 
     def use(self, routes=None, **kw):
         self.reset_caches()

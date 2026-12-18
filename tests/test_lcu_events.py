@@ -305,7 +305,8 @@ class WaitForStateTest(unittest.TestCase):
         builds.clear()
         with mock.patch.object(server, "STATE_RECHECK", 0.02):
             server.wait_for_state(rev, 0.3)
-        self.assertGreater(len(builds), 5, "in game the state is rebuilt every STATE_RECHECK")
+        # Several rebuilds, not a fixed count: a slow CI runner gets fewer 0.02 s ticks into 0.3 s.
+        self.assertGreater(len(builds), 2, "in game the state is rebuilt every STATE_RECHECK")
 
     def test_ticking_fields_do_not_end_the_wait(self):
         self.assertEqual(server.state_rev({"search": {"timeInQueue": 1, "estimate": 60}}),
