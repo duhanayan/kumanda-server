@@ -1455,7 +1455,7 @@ class AuthCombosTest(HttpBase):
                         status, body = self.call("GET", "/api/desktop/info", headers=h, key=None)
                         ok = ip == "127.0.0.1" and host in ("127.0.0.1", "localhost", "[::1]") and header == "1"
                         if ok:
-                            self.assertEqual((status, body), (200, {"desktop": True}))
+                            self.assertEqual((status, {k: v for k, v in body.items() if k != "rev"}), (200, {"desktop": True}))
                         else:
                             self.assertEqual((status, body["code"]), (403, "LOCAL_ONLY"))
 

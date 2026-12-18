@@ -1659,9 +1659,15 @@ def _note_league_version():
     telemetry.set_system("league", str(data.get("version") or ""))
 
 
+ANALYSIS_BUSY_PHASES = ("ChampSelect", "GameStart", "InProgress", "Reconnect")
+
+
 def analysis_loop():
+    seqs = None
     while True:
-        time.sleep(2)
+        # With the stream: on a phase change, else every 2 s in champ select / game and every 10 s otherwise.
+        timeout = 2 if _analysis_auto.get("phase") in ANALYSIS_BUSY_PHASES + ("game",) else 10
+        seqs = loop_wait(2, timeout, seqs=seqs)
         try:
             _note_league_version()
             analysis_tick()
@@ -2155,7 +2161,9 @@ def autopilot_tick():
         return
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+        _auto_phase["last"] = phase
     except LCUOffline:
+        _auto_phase["last"] = None
         _push_detector.update(None)
         if activity_on:
             change = _activity.update(None)  # client closed: end the activity
@@ -2188,9 +2196,19 @@ def autopilot_tick():
         _auto_reset()  # dodge / new queue: the next select starts clean (even if the session id repeats or is empty)
 
 
+# With the event stream up the loop runs when the client reports a change, and at least this often (timed work:
+# auto mode picks, the Live Activity). Without the stream it runs every second, as before.
+AUTO_TIMED_PHASES = ("ReadyCheck", "ChampSelect")
+AUTO_TIMED_TICK = 1.0  # s
+AUTO_IDLE_TICK = 5.0   # s
+_auto_phase = {"last": None}  # phase seen by the last tick
+
+
 def autopilot_loop():
+    seqs = None
     while True:
-        time.sleep(1)
+        timeout = AUTO_TIMED_TICK if _auto_phase["last"] in AUTO_TIMED_PHASES else AUTO_IDLE_TICK
+        seqs = loop_wait(1, timeout, seqs=seqs)
         try:
             autopilot_tick()
         except LCUOffline:
@@ -3541,40 +3559,62 @@ def _client_running():
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
 # Keep the computer from sleeping when idle while in queue / champ select / game.
-# --- Event stream: the phone sees changes at once ---
-# The client's event stream (kumanda_lcu_events) only wakes waiting phone requests; the state itself is always read
-# over HTTP as before (event data can differ from a fresh read). While the stream is up, GET /api/state?since=<rev>
-# waits until the state differs from <rev> (or STATE_HOLD_MAX passes) instead of answering an unchanged state;
-# the app then asks again at once. Without the stream (client closed, old client, error) it answers at once
-# and the app polls on its own interval, exactly as before.
+# --- Event stream: changes reach the phone, the window and the background loops at once ---
+# The client's event stream (kumanda_lcu_events) only WAKES waiters; data is always read over HTTP as before (event
+# data can differ from a fresh read). Events are sorted into topics; each waiter waits for its own topics:
+# - "state": GET /api/state?since=<rev> waits until the phone state differs from <rev> (or STATE_HOLD_MAX passes);
+#   the app then asks again at once. The auto mode / notification loop and the analysis loop wait on it too.
+# - "friends", "chat": GET /api/changes tells the app which list changed; the app then reloads only that list.
+# - "desktop": the desktop window's GET /api/desktop/info?since=<rev> (pair requests, phone, client found).
+# Without the stream (client closed, old client, error) phone requests answer at once and every loop runs on its old
+# fixed interval, exactly as before. Every POST to this server wakes every topic.
 STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts as connected
 STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (desktop-side changes, missed events)
 STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
-# Events that can change what the phone shows. Everything else (patcher, clash, hovercards...) is ignored.
-WAKE_PREFIXES = (
-    "/lol-gameflow/", "/lol-lobby/", "/lol-lobby-team-builder/", "/lol-champ-select/", "/lol-matchmaking/",
-    "/lol-chat/v1/conversations", "/lol-end-of-game/", "/lol-pre-end-of-game/", "/lol-leaver-buster/",
-    "/lol-player-behavior/", "/lol-summoner/v1/current-summoner", "/lol-perks/", "/lol-champ-select-legacy/",
-)
+TOPICS = ("state", "friends", "chat", "desktop")
+# Events by topic. Everything else (patcher, clash, hovercards...) is ignored.
+TOPIC_PREFIXES = {
+    "state": (
+        "/lol-gameflow/", "/lol-lobby/", "/lol-lobby-team-builder/", "/lol-champ-select/", "/lol-matchmaking/",
+        "/lol-chat/v1/conversations", "/lol-end-of-game/", "/lol-pre-end-of-game/", "/lol-leaver-buster/",
+        "/lol-player-behavior/", "/lol-summoner/v1/current-summoner", "/lol-perks/", "/lol-champ-select-legacy/",
+    ),
+    "friends": ("/lol-chat/v1/friends", "/lol-chat/v1/friend-groups", "/lol-chat/v1/friend-requests"),
+    "chat": ("/lol-chat/v1/conversations",),
+    "desktop": ("/lol-gameflow/v1/gameflow-phase", "/lol-summoner/v1/current-summoner"),
+}
 # Fields that tick every second on their own; the app counts them down locally. A change only in these does not
 # end a wait (it would answer every second for nothing). In game the client sends no events for the match itself;
 # the game screen changes (loaded, player cards) are found by the STATE_RECHECK rebuild.
 VOLATILE_STATE_KEYS = {"timeInQueue", "timeLeft", "timer", "gameTime", "loadingSeconds"}
 _change = threading.Condition()
-_change_seq = 0
+_topic_seq = dict.fromkeys(TOPICS, 0)
+BOOT_ID = secrets.token_hex(3)  # change tokens from before a restart never match
 
 
-def notify_change():
-    """Something the phone may show changed: wake waiting state requests."""
-    global _change_seq
+def notify_change(*topics):
+    """Something changed: wake waiters of these topics (all topics if none given)."""
     with _change:
-        _change_seq += 1
+        for t in topics or TOPICS:
+            _topic_seq[t] += 1
         _change.notify_all()
 
 
+def _seqs(topics):
+    with _change:
+        return tuple(_topic_seq[t] for t in topics)
+
+
+def wait_topics(topics, seqs, timeout):
+    """Waits until one of `topics` moves past `seqs` (or `timeout`); True if something changed."""
+    with _change:
+        return _change.wait_for(lambda: tuple(_topic_seq[t] for t in topics) != tuple(seqs), timeout=timeout)
+
+
 def _on_lcu_event(uri, _event_type, _data):
-    if uri.startswith(WAKE_PREFIXES):
-        notify_change()
+    hit = [t for t, prefixes in TOPIC_PREFIXES.items() if uri.startswith(prefixes)]
+    if hit:
+        notify_change(*hit)
 
 
 def _on_stream_state(connected):
@@ -3585,6 +3625,17 @@ def _on_stream_state(connected):
 
 EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
                                 _on_lcu_event, _on_stream_state, log=print)
+
+
+def loop_wait(fallback, timeout, topics=("state",), seqs=None):
+    """Background loops: with the stream up, wait for an event of `topics` (at most `timeout` s, so time based work
+    still runs); without it, sleep `fallback` s as before. Returns the topic counters to pass next time."""
+    if EVENTS.connected and seqs is not None:
+        if wait_topics(topics, seqs, timeout):
+            time.sleep(STATE_SETTLE)
+    else:
+        time.sleep(fallback)
+    return _seqs(topics)
 
 
 def _without_volatile(v):
@@ -3610,29 +3661,63 @@ def phone_state():
     return st
 
 
-def wait_for_state(since, wait, clock=time.monotonic):
-    """The phone state, held until it differs from `since` while the event stream is up (at most `wait` s,
-    capped at STATE_HOLD_MAX). Adds `rev` (fingerprint) and `live` (true: the next request may wait again)."""
+def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.monotonic):
+    """`build()` result and its rev, held until the rev differs from `since` (at most `wait` s, capped at
+    STATE_HOLD_MAX). live_only: hold only while the event stream is up. Returns (result, rev, held)."""
     deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
     held = False
     while True:
-        with _change:
-            seq = _change_seq
-        st = phone_state()
+        seqs = _seqs((topic,))
+        st = build()
         rev = state_rev(st)
         remaining = deadline - clock()
-        if not since or rev != since or remaining <= 0 or not EVENTS.connected:
-            break
+        if not since or rev != since or remaining <= 0 or (live_only and not EVENTS.connected):
+            return st, rev, held
         held = True
-        with _change:
-            _change.wait_for(lambda: _change_seq != seq, timeout=min(remaining, STATE_RECHECK))
+        wait_topics((topic,), seqs, min(remaining, STATE_RECHECK))
         if EVENTS.connected:
             time.sleep(STATE_SETTLE)
+
+
+def wait_for_state(since, wait, clock=time.monotonic):
+    """The phone state, held until it differs from `since` while the event stream is up (at most `wait` s,
+    capped at STATE_HOLD_MAX). Adds `rev` (fingerprint) and `live` (true: the next request may wait again)."""
+    st, rev, held = hold_until_changed(phone_state, since, wait, "state", clock=clock)
     if held:
         telemetry.count("state.held")
     st["rev"] = rev
     st["live"] = EVENTS.connected
     return st
+
+
+def change_token(topics):
+    return BOOT_ID + "." + ".".join(str(n) for n in _seqs(topics))
+
+
+def wait_for_changes(topics, since, wait, clock=time.monotonic):
+    """GET /api/changes: which of `topics` changed since the token `since` (held up to `wait` s while the stream is
+    up). Answers {"token", "changed": [...], "live"}; an unknown or old token reports every topic as changed."""
+    topics = [t for t in dict.fromkeys(topics) if t in ("friends", "chat")]
+    if not topics:
+        return {"token": "", "changed": [], "live": EVENTS.connected}
+    prefix = BOOT_ID + "."
+    parts = since[len(prefix):].split(".") if since.startswith(prefix) else []
+    try:
+        old = tuple(int(x) for x in parts) if len(parts) == len(topics) else None
+    except ValueError:
+        old = None
+    if old is not None and old == _seqs(topics) and EVENTS.connected:
+        deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
+        while EVENTS.connected and _seqs(topics) == old:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                break
+            wait_topics(topics, old, remaining)
+        if EVENTS.connected and _seqs(topics) != old:
+            time.sleep(STATE_SETTLE)
+    now = _seqs(topics)
+    changed = [t for i, t in enumerate(topics) if old is None or now[i] != old[i]]
+    return {"token": change_token(topics), "changed": changed, "live": EVENTS.connected}
 
 
 KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
@@ -3942,7 +4027,16 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/desktop/info":
             if self.headers.get("X-Kumanda-Visible") == "1":
                 note_demand()  # window visible: update the status line quickly if the client starts
-            return self._send(200, desktop_info())
+            q = parse_qs(urlparse(self.path).query)
+            since = (q.get("since") or [""])[0][:40]
+            try:
+                wait = float((q.get("wait") or ["0"])[0])
+            except ValueError:
+                wait = 0.0
+            # The window is local: hold even without the event stream (pair requests come as POSTs and wake it).
+            info, rev, _ = hold_until_changed(desktop_info, since, wait, "desktop", live_only=False)
+            info["rev"] = rev
+            return self._send(200, info)
         if method == "POST" and path == "/api/desktop/pair-decide":
             try:
                 body = self._json_body()
@@ -4103,6 +4197,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, available_bots())
                 if u.path == "/api/recent-players":
                     return self._send(200, recent_players())
+                if u.path == "/api/changes":
+                    # ?topics=friends,chat&since=<token>&wait=6: which lists changed (see wait_for_changes)
+                    try:
+                        wait = float((qs.get("wait") or ["0"])[0])
+                    except ValueError:
+                        wait = 0.0
+                    topics = (qs.get("topics") or [""])[0].split(",")
+                    return self._send(200, wait_for_changes(topics, (qs.get("since") or [""])[0][:80], wait))
                 if u.path == "/api/friends":
                     return self._send(200, friends_state())
                 if u.path == "/api/conversations":

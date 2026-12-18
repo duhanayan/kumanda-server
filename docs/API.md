@@ -260,6 +260,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | `/api/skins` | Owned skins of the locked-in champion: `{skins: [{id,name,tile,chromas:[{id,name,color,preview}]}], lockedCount}`. |
 | `/api/analysis` | Pre-game analysis: `{status: "idle"|"loading"|"ready"|"nodata"|"unsupported", done, total, data: {teams: [...]}}`. `unsupported`: Teamfight Tactics game (no player analysis). `?test=<gameId>` tries it with a past match. Player: `rank: {queue, queueCode: "solo"|"flex", tier, division, lp}`, `tags: [{text, kind: "good"|"bad"|"info", code, params}]`, `icon` (profile icon; `0` for bots and when unknown). `data` is also sent while `loading`: finished players are filled in, players still being analyzed have only basic info and `pending: true` (team `avgRank` only when `ready`). |
 | `/api/friends` | Friends (online first). |
+| `/api/changes` | Which social lists changed (see Change feed for the social lists). |
 | `/api/conversations` | Chats (group chats first): `[{id, type, group, name, nameCode, tag, icon, unread, last}]`. `nameCode` only in group chats. `icon`: the other person's profile icon in one-on-one chats (`0` in group chats and when unknown). |
 | `/api/messages?id=<chat>` | Last 100 messages `[{id, body, time, mine, system, from, fromIcon, notice}]`. `fromIcon`: the sender's profile icon on other people's chat messages (`0` on your own messages, on notices and when not found). `system` = a notice to show centered; recognized notices have `notice: {code, name}` (otherwise `null`). |
 | `/api/recent-players` | Recently played with (for invites): `[{summonerId, name, tag, championId, icon, time}]`. `icon` is the profile icon (`0` if not found). |
@@ -289,6 +290,28 @@ after `wait` seconds (capped at 6) it answers the unchanged state. Changes in se
 - When `live` is false (client closed, stream down) the desktop answers at once and the app polls on its own interval.
 - Old desktops ignore `since` / `wait` and send no `rev`: the app polls them as before. Old apps never send `since`.
 - The event stream only wakes waiting requests; the state is always read from the client over HTTP, as before.
+
+### Change feed for the social lists
+
+`GET /api/changes?topics=friends,chat&since=<token>&wait=<seconds>` answers
+`{"token": "...", "changed": ["chat"], "live": true}`: which of the topics changed since `<token>`. While the event
+stream is up it waits until one of them changes (at most 6 s). An empty or unknown token (for example from before a
+restart) reports every topic as changed. The app reloads only the lists that changed, so a new message or a friend
+coming online shows at once, and while `live` is true its own list timers slow down to 15 s. `live: false`: answered
+at once, the app keeps its 2.5 s timers. Old desktops answer 404 and the app polls as before.
+
+### Desktop window
+
+`GET /api/desktop/info?since=<rev>&wait=<seconds>` (local window only) waits the same way until the window's data
+changes (pair request, phone connected, League client found, phase), at most 6 s. It answers with `rev`. It holds even
+without the event stream, because pair requests and phone changes come as requests to this server.
+
+### Background loops
+
+With the event stream up, the auto mode / notification loop runs when the client reports a change, and at least every
+1 s in ready check and champion select (timed picks, Live Activity) and every 5 s otherwise; the analysis loop runs on
+a change and at least every 2 s in champion select or a game, every 10 s otherwise. Without the stream both run on
+their old fixed intervals (1 s and 2 s).
 
 ### `/api/state`
 

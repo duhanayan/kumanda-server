@@ -290,13 +290,80 @@ class WaitForStateTest(unittest.TestCase):
         self.assertFalse(st["live"])
         self.assertLess(time.monotonic() - t0, 2)
 
-    def test_only_relevant_events_wake(self):
-        seq = server._change_seq
+    def test_events_wake_only_their_topics(self):
+        before = dict(server._topic_seq)
         server._on_lcu_event("/lol-clash/v1/time", "Update", None)
         server._on_lcu_event("/lol-hovercard/v1/friend-info/x", "Update", None)
-        self.assertEqual(server._change_seq, seq)
+        self.assertEqual(server._topic_seq, before)
         server._on_lcu_event("/lol-champ-select/v1/session", "Update", {})
-        self.assertEqual(server._change_seq, seq + 1)
+        server._on_lcu_event("/lol-chat/v1/friends/abc", "Update", {})
+        server._on_lcu_event("/lol-chat/v1/conversations/x/messages", "Create", {})
+        after = server._topic_seq
+        self.assertEqual(after["state"] - before["state"], 2)  # champ select + conversations (unread count)
+        self.assertEqual(after["friends"] - before["friends"], 1)
+        self.assertEqual(after["chat"] - before["chat"], 1)
+        self.assertEqual(after["desktop"], before["desktop"])
+        server.notify_change()
+        self.assertTrue(all(server._topic_seq[t] > after[t] - 1 for t in server.TOPICS))
+
+
+class ChangesTest(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.object(server.EVENTS, "connected", True)
+        p.start()
+        self.addCleanup(p.stop)
+        mock.patch.object(server, "STATE_SETTLE", 0).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_unknown_token_reports_everything(self):
+        r = server.wait_for_changes(["friends", "chat", "bogus"], "", 6)
+        self.assertEqual(r["changed"], ["friends", "chat"])
+        self.assertTrue(r["live"])
+        self.assertTrue(r["token"].startswith(server.BOOT_ID + "."))
+        self.assertEqual(server.wait_for_changes(["friends"], "old.1", 0)["changed"], ["friends"])
+
+    def test_holds_until_its_topic_changes(self):
+        token = server.wait_for_changes(["chat"], "", 0)["token"]
+
+        def later():
+            time.sleep(0.1)
+            server.notify_change("friends")  # another topic: does not end the wait
+            time.sleep(0.2)
+            server.notify_change("chat")
+
+        threading.Thread(target=later).start()
+        t0 = time.monotonic()
+        r = server.wait_for_changes(["chat"], token, 5)
+        self.assertEqual(r["changed"], ["chat"])
+        self.assertGreater(time.monotonic() - t0, 0.25)
+        self.assertLess(time.monotonic() - t0, 2)
+
+    def test_times_out_unchanged_and_without_stream_answers_at_once(self):
+        token = server.wait_for_changes(["friends"], "", 0)["token"]
+        clock = iter([0.0, 100.0, 100.0])
+        r = server.wait_for_changes(["friends"], token, 6, clock=lambda: next(clock))
+        self.assertEqual((r["changed"], r["token"]), ([], token))
+        with mock.patch.object(server.EVENTS, "connected", False):
+            t0 = time.monotonic()
+            r = server.wait_for_changes(["friends"], token, 6)
+        self.assertEqual(r["changed"], [])
+        self.assertFalse(r["live"])
+        self.assertLess(time.monotonic() - t0, 0.5)
+
+
+class LoopWaitTest(unittest.TestCase):
+    def test_without_stream_sleeps_the_old_interval(self):
+        with mock.patch.object(server.EVENTS, "connected", False), mock.patch.object(server.time, "sleep") as sl:
+            server.loop_wait(1, 5, seqs=(0,))
+        sl.assert_called_once_with(1)
+
+    def test_with_stream_wakes_on_an_event(self):
+        with mock.patch.object(server.EVENTS, "connected", True), mock.patch.object(server, "STATE_SETTLE", 0):
+            seqs = server.loop_wait(1, 5)  # first call: no counters yet, plain sleep
+            threading.Timer(0.1, lambda: server.notify_change("state")).start()
+            t0 = time.monotonic()
+            server.loop_wait(1, 5, seqs=seqs)
+            self.assertLess(time.monotonic() - t0, 1)
 
 
 if __name__ == "__main__":
