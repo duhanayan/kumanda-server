@@ -1,4 +1,4 @@
-"""Profil > Uygulama > Sürüm: /api/state'teki sunucu sürümü."""
+"""Profile > App > Version: the server version in /api/state."""
 import os
 import sys
 import unittest

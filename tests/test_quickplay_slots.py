@@ -26,7 +26,7 @@ class SlotBase(unittest.TestCase):
 
     def tearDown(self):
         server.lcu = self.saved
-        server._qp_owned.update(at=0.0, ids=[])  # önbellek başka testlere taşmasın
+        server._qp_owned.update(at=0.0, ids=[])  # the cache must not leak into other tests
 
     def use(self, slots, owned=(1, 22, 103, 64)):
         r = base_routes("Lobby")
@@ -53,16 +53,16 @@ class SetSlotTest(SlotBase):
         self.assertEqual((first["championId"], first["skinId"], first["positionPreference"]), (103, 103000, "MIDDLE"))
         self.assertEqual(first["perks"], PERKS)
         self.assertEqual((first["spell1"], first["spell2"]), server.QP_SPELLS["MIDDLE"])
-        self.assertEqual(second, slot("TOP"))  # dokunulmayan slot aynen kalır
+        self.assertEqual(second, slot("TOP"))  # an untouched slot stays as is
 
     def test_same_role_swaps_roles(self):
         self.use([slot("MIDDLE", 103, 14, 4), slot("JUNGLE", 64, 11, 4)])
         _, _, puts = self.put({"index": 0, "position": "JUNGLE"})
         first, second = puts[0]
         self.assertEqual((first["positionPreference"], second["positionPreference"]), ("JUNGLE", "MIDDLE"))
-        self.assertIn(11, (first["spell1"], first["spell2"]))       # ormana geçen Çarp alır
-        self.assertNotIn(11, (second["spell1"], second["spell2"]))  # ormandan çıkan Çarp'ı bırakır
-        self.assertEqual(second["perks"], PERKS)  # yeri değişen slotun rünleri de yenilenir
+        self.assertIn(11, (first["spell1"], first["spell2"]))       # the one moving to jungle gets Smite
+        self.assertNotIn(11, (second["spell1"], second["spell2"]))  # the one leaving jungle drops Smite
+        self.assertEqual(second["perks"], PERKS)  # a moved slot's runes are refreshed too
 
     def test_keeps_custom_spells_when_valid(self):
         self.use([slot("MIDDLE", 103, 4, 21), slot("TOP")])
@@ -111,7 +111,7 @@ class SetSlotTest(SlotBase):
             {"primaryPerkStyleId": 8100, "secondaryPerkStyleId": 8000, "perks": [{"id": 8112}], "summonerSpellIds": [4, 14]}]
         recs = server.runes_state(103, "MIDDLE")["recommended"]
         self.assertEqual([(r["perkIds"], r["spells"]) for r in recs], [([8112], [4, 14])])
-        self.assertEqual(server.runes_state()["recommended"], [], "şampiyon seçimi yokken öneri yok")
+        self.assertEqual(server.runes_state()["recommended"], [], "no recommendation without champion select")
 
     def test_recommended_runes_and_missing_page(self):
         self.use([slot("MIDDLE", 103, 14, 4), slot("TOP")])

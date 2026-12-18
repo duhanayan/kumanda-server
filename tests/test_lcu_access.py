@@ -1,4 +1,4 @@
-"""İstemciye erişim katmanı: bağlantıların yeniden kullanımı, kısa ömürlü GET belleği, tek uçuşlu tarama."""
+"""Client access layer: connection reuse, short-lived GET cache, single-flight discovery scan."""
 
 import http.client
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
 PHASE = "/lol-gameflow/v1/gameflow-phase"
-OTHER = "/lol-chat/v1/friends"  # bellek tablosunda olmayan bir yol
+OTHER = "/lol-chat/v1/friends"  # a path not in the cache table
 
 
 class FakeResponse:
@@ -25,9 +25,9 @@ class FakeResponse:
 
 
 class FakeConn:
-    """http.client.HTTPSConnection yerine: senaryodaki sıradaki sonucu döner."""
+    """Stand-in for http.client.HTTPSConnection: returns the next result in the script."""
     made = []
-    script = []  # her istek için: yanıt | istisna | ("stale", yanıt): ilk kullanımda sağlam, sonrakinde kopuk
+    script = []  # per request: response | exception | ("stale", response): fine on first use, broken after
 
     def __init__(self, host, port, context=None, timeout=None):
         self.host, self.port, self.timeout = host, port, timeout
@@ -75,7 +75,7 @@ class LcuAccessTest(unittest.TestCase):
         FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
         self.assertEqual(self.lcu.request("GET", OTHER), (200, [1]))
         self.assertEqual(self.lcu.request("GET", OTHER), (200, [2]))
-        self.assertEqual(len(FakeConn.made), 1, "ikinci GET aynı bağlantıyı kullanmalı")
+        self.assertEqual(len(FakeConn.made), 1, "the second GET must reuse the connection")
         self.assertEqual(FakeConn.made[0].requests[0][3]["Authorization"], self.lcu.auth)
         self.assertEqual(self.discover.call_count, 1)
 
@@ -90,11 +90,11 @@ class LcuAccessTest(unittest.TestCase):
         FakeConn.script = [ok(b"[1]"), ok(b"null", 204), ok(b"[2]")]
         self.lcu.request("GET", OTHER)
         self.assertEqual(self.lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": 440})[0], 204)
-        self.assertEqual(len(FakeConn.made), 2, "komut yeni bağlantıyla gitmeli")
+        self.assertEqual(len(FakeConn.made), 2, "the command must go on a new connection")
         self.assertTrue(FakeConn.made[1].closed)
         self.assertEqual(FakeConn.made[1].requests[0][2], b'{"queueId": 440}')
         self.assertEqual(FakeConn.made[1].requests[0][3]["Content-Type"], "application/json")
-        # komut sırasında bağlantı koparsa komut ikinci kez GÖNDERİLMEZ; istemci yeniden aranır ve bir kez denenir
+        # if the connection drops mid-command, it is NOT sent twice; the client is looked up again and tried once
         self.found = None
         FakeConn.script = [ConnectionResetError("gone")]
         with self.assertRaises(server.LCUOffline):
@@ -104,11 +104,11 @@ class LcuAccessTest(unittest.TestCase):
     def test_stale_pooled_connection_retried_once_on_fresh(self):
         FakeConn.script = [ok(b"[1]"), ok(b"[2]")]
         self.lcu.request("GET", OTHER)
-        FakeConn.made[0].dead = True  # boşta beklerken istemci kapattı
+        FakeConn.made[0].dead = True  # the client closed it while idle
         self.assertEqual(self.lcu.request("GET", OTHER), (200, [2]))
         self.assertEqual(len(FakeConn.made), 2)
         self.assertTrue(FakeConn.made[0].closed)
-        self.assertEqual(self.lcu.port, 50000, "bayat bağlantı istemcinin kapandığı anlamına gelmez")
+        self.assertEqual(self.lcu.port, 50000, "a stale connection does not mean the client closed")
 
     def test_stale_reply_on_pooled_connection(self):
         FakeConn.script = [ok(b"[1]"), http.client.RemoteDisconnected("eof"), ok(b"[2]")]
@@ -158,7 +158,7 @@ class LcuAccessTest(unittest.TestCase):
         FakeConn.script = [ok(b'{"errorCode":"X"}', 404)]
         self.assertIsNone(self.lcu.get(OTHER))
 
-    # ----- kısa ömürlü GET belleği -----
+    # ----- short-lived GET cache -----
     def test_listed_path_cached_briefly(self):
         FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
         self.assertEqual(self.lcu.get(PHASE), "Lobby")
@@ -214,7 +214,7 @@ class DiscoverLockTest(unittest.TestCase):
                 t.start()
             for t in threads:
                 t.join()
-        self.assertEqual(cmd.call_count, 1, "tarama sürerken gelenler ikinci bir süreç başlatmamalı")
+        self.assertEqual(cmd.call_count, 1, "callers during a scan must not start a second process")
         self.assertEqual(results, [(61234, "Tok_en-9")] * 4)
 
     def test_retry_interval_follows_demand(self):
@@ -274,8 +274,8 @@ class ByteLruTest(unittest.TestCase):
         c = server.ByteLRU(10)
         c.put("a", b"1234")
         c.put("b", b"1234")
-        self.assertEqual(c.get("a"), b"1234")  # a en yeni oldu
-        c.put("c", b"1234")                    # sınır aşıldı: b gider
+        self.assertEqual(c.get("a"), b"1234")  # a is now the newest
+        c.put("c", b"1234")                    # over the limit: b is evicted
         self.assertIsNone(c.get("b"))
         self.assertEqual(c.get("a"), b"1234")
         self.assertEqual(c.get("c"), b"1234")
@@ -309,7 +309,7 @@ class ByteLruTest(unittest.TestCase):
             self.assertEqual(Fake.calls, 2)
             self.assertIsNone(server.asset("/404.png"))
             self.assertIsNone(server.asset("/404.png"))
-            self.assertEqual(Fake.calls, 4, "bulunamayan görsel saklanmaz")
+            self.assertEqual(Fake.calls, 4, "a missing image is not cached")
 
 
 if __name__ == "__main__":

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Uygulama simgelerini mobil uygulamanın 1024 px simgesinden üretir.
+"""Builds the app icons from the mobile app's 1024 px icon.
 
     python3 scripts/make_icons.py [kaynak.png]
 
-Üretilenler (depoya girer, derleme sırasında yeniden üretmek gerekmez):
-    assets/icon/kumanda.png    1024 px kaynak (kumanda-app/assets/icon/icon.png kopyası)
+Outputs (committed, no need to rebuild during packaging):
+    assets/icon/kumanda.png    1024 px source (copy of kumanda-app/assets/icon/icon.png)
     assets/icon/kumanda.ico    Windows (16–256 px)
-    assets/icon/kumanda.icns   macOS (sadece macOS'te; sips yerine Pillow + iconutil)
-    web/desktop-icon.png       masaüstü penceresi başlığındaki küçük simge
+    assets/icon/kumanda.icns   macOS (macOS only; Pillow + iconutil instead of sips)
+    web/desktop-icon.png       small icon in the desktop window title
 
-macOS simgesi, Big Sur sonrası biçime uysun diye 1024 tuvalin ortasında 824 px'lik
-yuvarlatılmış kareye yerleştirilir. Gerekenler: Pillow (requirements-dev.txt).
+To match the post-Big Sur style, the macOS icon is placed in an 824 px rounded square in the
+middle of a 1024 canvas. Requires: Pillow (requirements-dev.txt).
 """
 
 import os
@@ -26,7 +26,7 @@ OUT = os.path.join(ROOT, "assets", "icon")
 
 
 def mac_canvas(src):
-    """1024 tuval, ortada 824 px yuvarlatılmış kare (Apple simge ızgarası)."""
+    """1024 canvas with an 824 px rounded square in the middle (Apple icon grid)."""
     size, inner, radius = 1024, 824, 185
     art = src.resize((inner, inner), Image.LANCZOS)
     mask = Image.new("L", (inner * 4, inner * 4), 0)
@@ -40,7 +40,7 @@ def mac_canvas(src):
 
 def make_icns(src, dst):
     if sys.platform != "darwin" or not shutil.which("iconutil"):
-        print("  .icns atlandı (iconutil sadece macOS'te)")
+        print("  .icns skipped (iconutil is macOS only)")
         return
     img = mac_canvas(src)
     with tempfile.TemporaryDirectory() as tmp:

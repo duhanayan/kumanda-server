@@ -1,9 +1,9 @@
-"""ARAM şampiyon seçimi: bank ("Kullanılabilir şampiyonlar"), 2–3 şampiyonluk seçim ve yeniden zar atma.
+"""ARAM champion select: bench ("Available champions"), choice of 2-3 champions and reroll.
 
-Fikstür, kayıtlı gerçek ARAM oturumlarından (kuyruk 450) alındı; adlar ve kimlikler temizlendi:
-  0: seçim başı - herkesin seçim eylemi aynı anda sürüyor, bank boş
-  1: seçim sürüyor - bankta 4 şampiyon
-  2: son hazırlık - şampiyonum kilitli (429), bankta 8 şampiyon
+The fixture comes from recorded real ARAM sessions (queue 450); names and ids were scrubbed:
+  0: start of select - everyone's pick action runs at the same time, bench empty
+  1: select in progress - 4 champions on the bench
+  2: finalization - my champion locked (429), 8 champions on the bench
 """
 import copy
 import json

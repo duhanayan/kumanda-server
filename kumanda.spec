@@ -1,11 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller tarifi: macOS'te dist/Kumanda.app, Windows'ta dist/Kumanda/Kumanda.exe (tek klasör).
+# PyInstaller recipe: dist/Kumanda.app on macOS, dist/Kumanda/Kumanda.exe on Windows (one folder).
 #
 #     pip install -r requirements-dev.txt
 #     pyinstaller --noconfirm kumanda.spec
 #
-# Tek klasör (onedir) seçildi: pywebview/pythonnet (WebView2) tek dosyada her açılışta geçici
-# klasöre açılıyor; hem yavaş hem de antivirüslerin yanlış alarm vermesine daha yatkın.
+# One folder (onedir) on purpose: as a single file, pywebview/pythonnet (WebView2) unpack to a temp
+# folder on every launch; slower and more prone to antivirus false positives.
 import os
 import re
 import sys
@@ -19,15 +19,15 @@ a = Analysis(
     [os.path.join(ROOT, "kumanda_desktop.py")],
     pathex=[ROOT],
     datas=[(os.path.join(ROOT, "web"), "web"),
-           # tepsi / menü çubuğu simgesi
+           # tray / menu bar icon
            (os.path.join(ICON_DIR, "kumanda.png"), os.path.join("assets", "icon")),
            (os.path.join(ICON_DIR, "kumanda.ico"), os.path.join("assets", "icon"))],
-    # server içe aktarmaları dinamik değil ama kumanda_desktop server'ı fonksiyon içinde aktarıyor.
-    # httpx/h2/cryptography: bildirimler (kumanda_apns bunları ilk gönderimde içe aktarır).
+    # server imports are not dynamic, but kumanda_desktop imports server inside a function.
+    # httpx/h2/cryptography: notifications (kumanda_apns imports them on the first send).
     hiddenimports=["server", "kumanda_update", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
                    "kumanda_apns", "kumanda_discovery", "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
                    "cryptography.hazmat.primitives.asymmetric.ec", "kumanda_tray"]
-                  # Tepsi: Windows'ta pystray (arka ucu çalışma anında seçiliyor), macOS'te PyObjC.
+                  # Tray: pystray on Windows (backend chosen at runtime), PyObjC on macOS.
                   + (["kumanda_tray_win", "pystray._win32", "PIL.Image"] if sys.platform == "win32" else [])
                   + (["kumanda_tray_mac", "PyObjCTools.AppHelper"] if sys.platform == "darwin" else []),
     excludes=["tkinter"],
@@ -41,7 +41,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="Kumanda",
-    console=False,  # pencereli uygulama: Windows'ta konsol penceresi açılmaz
+    console=False,  # windowed app: no console window on Windows
     icon=os.path.join(ICON_DIR, "kumanda.icns" if sys.platform == "darwin" else "kumanda.ico"),
     upx=False,
     target_arch=None,
@@ -64,10 +64,10 @@ if sys.platform == "darwin":
             "LSMinimumSystemVersion": "11.0",
             "NSHighResolutionCapable": True,
             "LSApplicationCategoryType": "public.app-category.utilities",
-            # Menü çubuğunda gizli pencereyle çalışan sunucu: App Nap onu uyutursa telefon bağlanamaz
-            # (kumanda_awake.prevent_app_nap çalışırken de bildirir).
+            # Server runs from the menu bar with a hidden window: if App Nap suspends it, the phone cannot connect
+            # (kumanda_awake.prevent_app_nap also declares this at runtime).
             "LSAppNapIsDisabled": True,
-            # Sunucu sadece 127.0.0.1'deki sayfayı açıyor (http): ATS bunu yerel ağ istisnasıyla geçirir
+            # The server only opens the page on 127.0.0.1 (http): ATS allows it via the local networking exception
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         },
     )

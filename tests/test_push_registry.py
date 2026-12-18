@@ -1,4 +1,4 @@
-"""Bildirim kayıtları: doğrulama, kalıcılık, olay tercihleri ve HTTP uçları (gerçek APNs yok)."""
+"""Push registrations: validation, persistence, event preferences and HTTP endpoints (no real APNs)."""
 import json
 import os
 import stat
@@ -40,7 +40,7 @@ class NormalizeTest(unittest.TestCase):
         r = push.normalize_registration({"platform": "ios", "token": TOKEN})
         self.assertEqual(r["env"], "production")
         self.assertEqual(r["bundleId"], "com.duhanayan.kumanda")
-        # game_start'ı bilmeyen eski uygulamada metni yok: istemedikçe kapalı.
+        # An old app that does not know game_start has no text for it: off unless asked for.
         self.assertEqual(r["events"], {"ready_check": True, "ban_turn": True, "pick_turn": True, "game_start": False})
 
     def test_invalid(self):
@@ -59,7 +59,7 @@ class RegistryTest(unittest.TestCase):
     def test_persist_update_remove(self):
         r = push.DeviceRegistry(self.dir, clock=lambda: 100)
         r.register(push.normalize_registration(reg()))
-        r.register(push.normalize_registration(reg(name="Yeni ad", env="production")))  # aynı belirteç: güncelle
+        r.register(push.normalize_registration(reg(name="Yeni ad", env="production")))  # same token: update
         r.register(push.normalize_registration(reg(token=TOKEN2)))
         path = os.path.join(self.dir, push.DEVICES_NAME)
         if os.name == "posix":
@@ -90,7 +90,7 @@ class RegistryTest(unittest.TestCase):
             r.register(push.normalize_registration(reg(token=f"{i:064x}")))
         tokens = [d["token"] for d in r.all()]
         self.assertEqual(len(tokens), push.MAX_DEVICES)
-        self.assertNotIn(f"{0:064x}", tokens)  # en eskisi düştü
+        self.assertNotIn(f"{0:064x}", tokens)  # the oldest was dropped
 
 
 class FakeSender:
@@ -128,35 +128,35 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((n.event, n.auto, n.host, n.expires_in), ("ready_check", True, "10.0.0.2:8765", 15))
 
     def test_delivery_follows_app_state(self):
-        """Ön plan / kapalı / hiç bildirilmemiş → hiçbir şey; arka plan → Live Activity açıksa yalnızca o,
-        değilse yalnızca bildirim; arka plan PRESENCE_LEASE sonra düşer."""
+        """Foreground / closed / never reported → nothing; background → only Live Activity if it is on,
+        else only an alert; background expires after PRESENCE_LEASE."""
         svc = self.make()
         now = [1_000_000]
         svc.devices.clock = lambda: now[0]
         ev = {"event": "ready_check", "dedupe": "1", "expiresIn": 15}
         svc.devices.register(push.normalize_registration(reg()))
         dev = lambda: svc.devices.all()[0]  # noqa: E731
-        self.assertEqual(svc.delivery(dev(), now[0]), "alert")  # durumunu hiç bildirmedi → eski davranış
+        self.assertEqual(svc.delivery(dev(), now[0]), "alert")  # never reported its state → old behavior
         for state, want in (("foreground", None), ("closed", None), ("background", "alert")):
             svc.devices.set_presence(TOKEN, state)
             self.assertEqual(svc.delivery(dev(), now[0]), want, state)
         self.assertEqual(svc.notify(ev), 1)
-        # Live Activity açık ve başlatılabilir → bildirim yok, etkinlik var
+        # Live Activity on and startable → no alert, activity
         svc.devices.register(push.normalize_registration(reg(activityStartToken="ef" * 32)))
         self.assertEqual(svc.delivery(dev(), now[0]), "activity")
         self.assertEqual(svc.notify(ev), 0)
         self.assertTrue(svc.activity_wanted())
         state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
         self.assertEqual(svc.activity(("update", state)), 1)
-        # iOS ayarlarında Live Activity kapatıldı → yine bildirim
+        # Live Activity turned off in iOS settings → alert again
         svc.devices.set_presence(TOKEN, "background", live_activity=False)
         self.assertEqual(svc.delivery(dev(), now[0]), "alert")
         self.assertEqual(svc.activity(("update", state)), 0)
-        # arka planda çok uzun kaldı (büyük ihtimalle kapatıldı) → hiçbir şey
+        # in background too long (most likely closed) → nothing
         self.assertIsNone(svc.delivery(dev(), now[0] + push.PRESENCE_LEASE + 1))
 
     def test_legacy_device_keeps_old_behavior(self):
-        """1.6.0 uygulaması appState göndermez: bildirim ve Live Activity eskisi gibi gider."""
+        """The 1.6.0 app sends no appState: alert and Live Activity go as before."""
         svc = self.make()
         ev = {"event": "ready_check", "dedupe": "1", "expiresIn": 15}
         state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
@@ -166,42 +166,42 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.delivery(dev()), "alert")
         self.assertEqual(svc.notify(ev), 1)
         self.assertFalse(svc.activity_wanted())
-        # Live Activity belirteci olan eski cihaz: hem bildirim hem etkinlik
+        # Old device with a Live Activity token: both alert and activity
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32)))
         self.assertEqual(svc.delivery(dev()), "both")
         self.assertEqual(svc.notify(ev), 1)
         self.assertTrue(svc.activity_wanted())
         self.assertEqual(svc.activity(("update", state)), 1)
         self.assertEqual(svc.activity(("end", state)), 1)
-        # push-to-start belirteci olan eski cihaz da etkinliği başlatır
+        # an old device with a push-to-start token also starts the activity
         svc.devices.register(push.normalize_registration(reg(activityStartToken="ab" * 32)))
         self.assertEqual(svc.delivery(dev()), "both")
         self.assertEqual(svc.activity(("update", state)), 1)
-        # Live Activity'yi kapatmış eski cihaz: yalnızca bildirim
+        # Old device with Live Activity turned off: alert only
         svc.devices.register(push.normalize_registration(reg(liveActivity=False, activityStartToken="ab" * 32)))
         self.assertEqual(svc.delivery(dev()), "alert")
         self.assertEqual(svc.notify(ev), 1)
-        # Eski kayıt yeniden kaydolsa da (appState yok) eski davranış sürer; durum bildirince kurallar başlar
+        # Old behavior holds when an old entry re-registers (no appState); the rules start once it reports its state
         svc.devices.register(push.normalize_registration(reg()))
         self.assertEqual(svc.delivery(dev()), "alert")
         svc.devices.set_presence(TOKEN, "foreground")
         self.assertIsNone(svc.delivery(dev()))
         self.assertEqual(svc.notify(ev), 0)
-        # Durumunu bir kez bildirmiş cihaz appState'siz yeniden kaydolunca son durum korunur
+        # A device that reported its state once keeps the last state when it re-registers without appState
         svc.devices.register(push.normalize_registration(reg()))
         self.assertEqual(dev()["appState"], "foreground")
         self.assertIsNone(svc.delivery(dev()))
 
     def test_legacy_device_persists_across_restart(self):
-        """push_devices.json'daki eski kayıtlar (appState yok) yeniden açılışta da bildirim alır."""
+        """Old entries in push_devices.json (no appState) still get alerts after a restart."""
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg()))
         reloaded = push.DeviceRegistry(svc.devices.data_dir)
         self.assertEqual(svc.delivery(reloaded.all()[0]), "alert")
 
     def test_activity_only_device(self):
-        """Bildirim izni olmayan iPhone tüm olayları kapalı kaydolur (1.6.0 sonrası uygulama): Live Activity iOS'ta
-        bildirim izninden bağımsızdır. Bildirim hiç gitmez; etkinlik başlar, güncellenir, biter."""
+        """An iPhone without notification permission registers with all events off (app after 1.6.0): on iOS Live
+        Activity does not depend on that permission. No alert goes; the activity starts, updates, ends."""
         svc = self.make()
         off = {"ready_check": False, "ban_turn": False, "pick_turn": False}
         state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
@@ -217,12 +217,12 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(svc.activity(("update", state)), 1)
         self.assertEqual(svc.activity(("end", state)), 1)
         self.assertEqual([n.event for n in svc.sender.notes], ["start", "update", "end"])
-        # Live Activity'si de kapalı (ya da belirteci yok): hiçbir şey gitmez
+        # Live Activity off too (or no token): nothing goes
         svc.devices.set_presence(TOKEN, "background", live_activity=False)
         self.assertEqual(svc.notify({"event": "ready_check", "dedupe": "2", "expiresIn": 15}), 0)
         self.assertEqual(svc.activity(("update", state)), 0)
     def test_end_orphan_activities(self):
-        """Bu çalışmanın bilmediği etkinlik (masaüstü yeniden başladı): bir kez, hemen kaldırılarak biter."""
+        """An activity this run does not know (desktop restarted): ended once, dismissed immediately."""
         svc = self.make()
         svc.devices.register(push.normalize_registration(reg(activityToken="ef" * 32, appState="foreground")))
         svc.devices.register(push.normalize_registration(reg(token=TOKEN2)))
@@ -231,12 +231,13 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((note.event, note.token, note.dismiss_now), ("end", "ef" * 32, True))
         self.assertEqual(note.state["phase"], "queue")
         self.assertFalse(svc.devices.all()[0].get("activityToken"))
-        self.assertEqual(svc.end_orphan_activities(now=501), 0, "belirteç silindi: bir kez")
+        self.assertEqual(svc.end_orphan_activities(now=501), 0, "token cleared: once")
         self.assertEqual(self.make(configured=False).end_orphan_activities(), 0)
 
     def test_game_started(self):
-        """Oyun başlayınca arka plandaki telefona uyarılı "Oyun başladı" + bitiş; öndekine yalnız bitiş (uygulama
-        kendisi gösterir); durumunu bildirmeyen eski uygulamaya (aşamayı bilmez) son içerikle bitiş."""
+        """On game start a background phone gets an alerting "Game started" + end; a foreground one only the end
+        (the app shows it itself); an old app that reports no state (does not know the phase) gets an end with
+        the last content."""
         svc = self.make()
         pick = {"phase": "pick", "since": 1, "queue": "", "champion": "Ahri", "auto": False, "deadline": 50}
         started = {"phase": "started", "since": 1, "queue": "", "champion": "Ahri", "auto": False}
@@ -251,7 +252,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(got, {(bg, "update", "started", True), (bg, "end", "started", False),
                                (fg, "end", "started", False), (old, "end", "pick", False)})
         bg_notes = [n.event for n in svc.sender.notes if n.token == bg]
-        self.assertEqual(bg_notes, ["update", "end"], "uyarı bitişten önce")
+        self.assertEqual(bg_notes, ["update", "end"], "alert before the end")
         self.assertTrue(all(not d.get("activityToken") for d in svc.devices.all()))
 
     def test_activity_end_reaches_foreground_device(self):
@@ -288,7 +289,7 @@ class ServiceTest(unittest.TestCase):
 
 
 class EndpointTest(unittest.TestCase):
-    """Gerçek HTTP sunucusu (127.0.0.1, rastgele port); LCU'ya hiç gidilmez."""
+    """Real HTTP server (127.0.0.1, random port); the LCU is never called."""
 
     @classmethod
     def setUpClass(cls):
@@ -351,7 +352,7 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/push/status")[1]["devices"], [])
 
     def test_desktop_push_endpoints(self):
-        self.assertEqual(self.call("GET", "/api/desktop/push")[0], 403)  # X-Kumanda-Desktop yok
+        self.assertEqual(self.call("GET", "/api/desktop/push")[0], 403)  # no X-Kumanda-Desktop
         st, d = self.call("GET", "/api/desktop/push", desktop=True)
         self.assertEqual(st, 200)
         self.assertFalse(d["hasKey"])
@@ -361,7 +362,7 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual(st, 400)
         self.assertIn(d["code"], ("PUSH_NOT_CONFIGURED", "PUSH_DEPS_MISSING"))
 
-    @unittest.skipIf(apns.deps_missing(), "httpx/h2/cryptography kurulu değil")
+    @unittest.skipIf(apns.deps_missing(), "httpx/h2/cryptography not installed")
     def test_desktop_save_key_and_test_send(self):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -387,7 +388,7 @@ class EndpointTest(unittest.TestCase):
 
 
 class CliTest(unittest.TestCase):
-    @unittest.skipIf(apns.deps_missing(), "cryptography kurulu değil")
+    @unittest.skipIf(apns.deps_missing(), "cryptography not installed")
     def test_configure_apns_cli(self):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -410,7 +411,7 @@ if __name__ == "__main__":
 
 
 class LongTokenTest(unittest.TestCase):
-    """Apple belirteç uzunluğunu sabit tutmaz: simülatörün Live Activity belirteçleri 128 bayt (256 hex)."""
+    """Apple does not fix the token length: the simulator's Live Activity tokens are 128 bytes (256 hex)."""
 
     def test_simulator_length_activity_tokens_accepted(self):
         reg = push.normalize_registration({"platform": "ios", "token": "ab" * 80, "activityToken": "cd" * 128,

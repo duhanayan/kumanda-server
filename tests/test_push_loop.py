@@ -1,4 +1,4 @@
-"""Otomatik mod döngüsüne bağlanan bildirim tespiti (sahte LCU; istemciye hiç gidilmez)."""
+"""Notification detection hooked into the auto mode loop (fake LCU; the client is never called)."""
 import os
 import sys
 import tempfile
@@ -78,7 +78,7 @@ class LoopTest(unittest.TestCase):
     def test_ready_check_push_without_autopilot(self):
         lcu, push = self.run_tick(self.READY, {"enabled": False, "autoAccept": False})
         self.assertEqual([(e["event"], e["auto"]) for e in push.events], [("ready_check", False)])
-        self.assertEqual(lcu.posts, [])  # otomatik kabul kapalı: kabul etmez
+        self.assertEqual(lcu.posts, [])  # auto accept off: does not accept
 
     def test_ready_check_push_with_autoaccept(self):
         lcu, push = self.run_tick(self.READY, {"enabled": True, "autoAccept": True})
@@ -138,7 +138,7 @@ class ActivityLoopTest(LoopTest):
         kind, st = push.changes[0]
         self.assertEqual((kind, st["phase"]), ("update", "found"))
         self.assertEqual(st["queue"], server.queue_name(420)[:48])
-        # aynı döngüde sıra adı bir daha okunmaz
+        # the queue name is not read again in the same loop
         server.lcu = FakeLCU(routes)
         server.autopilot_tick()
         self.assertNotIn("/lol-gameflow/v1/session", server.lcu.gets)
@@ -152,7 +152,7 @@ class ActivityLoopTest(LoopTest):
 
 
 class _PhonePush(FakePush):
-    """Telefondaki etkinliğin modeli: güncelleme açar, bitiş ya da yetim temizliği kapatır."""
+    """Model of the activity on the phone: an update opens it, an end or orphan cleanup closes it."""
 
     def __init__(self, alive):
         super().__init__(True, True)
@@ -171,8 +171,8 @@ class _PhonePush(FakePush):
 
 
 class ActivityCombinationTest(LoopTest):
-    """Masaüstü yeniden başlamış olabilir (telefonda bilmediği bir etkinlik var) ya da olmayabilir; her aşama
-    dizisinden sonra telefondaki etkinlik yalnızca sıra / maç bulundu / şampiyon seçiminde açık kalmalı."""
+    """The desktop may or may not have restarted (the phone has an activity it does not know); after every phase
+    sequence the activity on the phone stays open only in queue / match found / champion select."""
 
     SESSION = {"localPlayerCellId": 0, "myTeam": [{"cellId": 0, "championId": 0}], "actions": [],
                "timer": {"phase": "BAN_PICK", "adjustedTimeLeftInPhase": 20000}}
@@ -218,7 +218,7 @@ class ActivityCombinationTest(LoopTest):
                 for i, name in enumerate(seq):
                     self.tick(name)
                     if phone.alive != (name in self.NEEDS):
-                        failures.append(f"eski={orphan} {seq} adım {i} ({name}): etkinlik {phone.alive}")
+                        failures.append(f"old={orphan} {seq} step {i} ({name}): activity {phone.alive}")
                         break
         self.assertEqual(failures, [], "\n".join(failures[:20]))
 

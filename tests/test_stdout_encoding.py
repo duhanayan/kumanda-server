@@ -1,4 +1,4 @@
-"""Türkçe Windows (cp1254) konsolunda print_banner çökmesin (v1.3.0 crash.log)."""
+"""print_banner must not crash on a Turkish Windows (cp1254) console (v1.3.0 crash.log)."""
 
 import io
 import unittest
@@ -7,7 +7,7 @@ import server
 
 
 class _NoReconfigure(io.TextIOWrapper):
-    """reconfigure'ı desteklemeyen yerel kodlamalı akış (bazı başlatıcıların verdiği gibi)."""
+    """A stream in the local encoding that does not support reconfigure (as some launchers provide)."""
 
     def reconfigure(self, **_):
         raise io.UnsupportedOperation("reconfigure")

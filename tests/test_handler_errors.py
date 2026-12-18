@@ -1,4 +1,4 @@
-"""Uçta beklenmeyen hata 500 + error.log; gövde her durumda okunur (Windows'ta RST olmasın)."""
+"""An unexpected error in an endpoint gives 500 + error.log; the body is always read (no RST on Windows)."""
 
 import json
 import os
@@ -79,7 +79,7 @@ class PairRequestWindowTest(unittest.TestCase):
             status, _ = server.pair_request_create({"device": "Pixel 8"}, "10.0.0.50")
         self.assertEqual(status, 201)
         self.assertEqual(calls, [1])
-        # Bağlı telefon yokken istek hemen onaylanır; pencere açılmaz.
+        # With no phone connected the request is approved at once; no window opens.
         calls.clear()
         with mock.patch.object(server, "other_phone_connected", return_value=False):
             self.assertEqual(server.pair_request_create({"device": "Pixel 8"}, "10.0.0.52")[0], 201)
@@ -97,7 +97,7 @@ if __name__ == "__main__":
 
 
 class SpellsModeTest(HandlerErrorTest):
-    """Otomatik mod Vadi büyülerini ister (?mode=CLASSIC); istemcide başka mod seçili olsa da."""
+    """Auto mode asks for Rift spells (?mode=CLASSIC), even if another mode is selected in the client."""
 
     def test_mode_query_overrides_current_mode(self):
         with mock.patch.object(server, "current_map", return_value=("SWARM", 2)), \

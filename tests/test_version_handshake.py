@@ -1,4 +1,4 @@
-"""Telefon uygulaması ↔ masaüstü sürüm uyumu: minAppVersion ve telefonun istediği hemen güncelleme."""
+"""Phone app ↔ desktop version compatibility: minAppVersion and the immediate update the phone requests."""
 import json
 import os
 import socket
@@ -32,7 +32,7 @@ class FakeUpdater:
 
 class MinAppVersionTest(unittest.TestCase):
     def test_current_apps_are_not_locked_out(self):
-        # Yayındaki uygulama 1.6.0: en düşük sürüm onu dışarıda bırakmamalı (yükseltme bilerek, elle yapılır).
+        # The released app is 1.6.0: the minimum version must not exclude it (raising it is deliberate and manual).
         self.assertLessEqual(ku.parse_version(server.MIN_APP_VERSION), (1, 6, 0))
         self.assertIsNotNone(ku.parse_version(server.MIN_APP_VERSION))
 
@@ -46,7 +46,7 @@ class MinAppVersionTest(unittest.TestCase):
 class EndpointTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with socket.socket() as sock:  # gerçek uygulamanın 8765'ine dokunmamak için boş port
+        with socket.socket() as sock:  # a free port so the real app's 8765 is left alone
             sock.bind(("127.0.0.1", 0))
             free = sock.getsockname()[1]
         cls.old_port = server.PORT
@@ -103,7 +103,7 @@ class EndpointTest(unittest.TestCase):
 
     def test_update_check_follows_one_phone_rule(self):
         server.updater = FakeUpdater()
-        # Testte istek 127.0.0.1'den gelir (bu bilgisayar telefon sayılmaz): başka telefon bağlıymış gibi yap.
+        # In the test the request comes from 127.0.0.1 (this computer is not a phone): fake another connected phone.
         with mock.patch.object(server, "claim_phone", return_value="Başka telefon"):
             status, body = self.call("POST", "/api/update/check")
         self.assertEqual((status, body.get("code")), (409, "PHONE_BUSY"))
@@ -117,7 +117,7 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual(server.updater.calls, 1)
 
     def test_update_check_ignores_body(self):
-        # Telefon adres ya da sürüm veremez: gövdedeki her şey yok sayılır.
+        # The phone cannot set the URL or version: everything in the body is ignored.
         server.updater = FakeUpdater(started=False, state="idle")
         status, body = self.call("POST", "/api/update/check",
                                  {"url": "https://evil.example/Kumanda.zip", "version": "9.9.9", "sha256": "00" * 32})
@@ -132,7 +132,7 @@ class EndpointTest(unittest.TestCase):
 
 
 class RequestCheckTest(unittest.TestCase):
-    """kumanda_update.Updater.request_check: hız sınırı, telefona rağmen kurulum."""
+    """kumanda_update.Updater.request_check: rate limit, install despite the phone."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -154,7 +154,7 @@ class RequestCheckTest(unittest.TestCase):
         return u
 
     def run_sync(self, u):
-        """request_check'in iş parçacığını beklemeden çalıştır."""
+        """Run request_check's thread without waiting."""
         with mock.patch.object(ku.threading, "Thread") as thread:
             started = u.request_check(now=self.now)
             for call in thread.call_args_list:

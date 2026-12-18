@@ -1,9 +1,9 @@
-"""Kumanda - Windows tepsi simgesi (pystray + Pillow).
+"""Kumanda - Windows tray icon (pystray + Pillow).
 
-Pencerenin X'i ve küçültme düğmesi pencereyi gizler; simgeye sol tık pencereyi geri getirir,
-sağ tık menüsü: Kumanda'yı aç / Çıkış.
-pystray'in win32 arka ucu kendi ileti döngüsünü çalıştığı iş parçacığında kurar; pywebview ana
-iş parçacığında kalır.
+The window's X and minimize buttons hide the window; left click on the icon brings it back,
+right-click menu: Open / Quit.
+pystray's win32 backend runs its own message loop on the thread it runs on; pywebview stays on the
+main thread.
 """
 
 import os
@@ -27,11 +27,11 @@ def load_icon():
     path = icon_path()
     if os.path.exists(path):
         return Image.open(path)
-    return Image.new("RGBA", (64, 64), (242, 217, 140, 255))  # simge yoksa düz renk
+    return Image.new("RGBA", (64, 64), (242, 217, 140, 255))  # plain color if there is no icon
 
 
 def session_ending():
-    """Windows oturumu kapanıyor/yeniden başlıyorsa True: o zaman kapatmayı engelleme."""
+    """True if Windows is logging off/restarting: then do not block closing."""
     try:
         import ctypes
         return bool(ctypes.windll.user32.GetSystemMetrics(SM_SHUTTINGDOWN))
@@ -48,9 +48,9 @@ class WinTray:
     # --- TrayController arka ucu ---
     def show_window(self):
         self.window.show()
-        self.window.restore()  # küçültülmüş gizlendiyse normale döndür
-        # Windows arka plandaki uygulamanın kendini öne almasını engeller; kısa süre "üstte" yapmak
-        # pencereyi diğerlerinin önüne getirir.
+        self.window.restore()  # restore if it was hidden while minimized
+        # Windows blocks a background app from bringing itself forward; briefly making it "topmost"
+        # brings the window in front of the others.
         try:
             self.window.on_top = True
             self.window.on_top = False
@@ -71,11 +71,11 @@ class WinTray:
             except Exception:  # noqa: BLE001
                 pass
         try:
-            self.window.destroy()  # webview.start() döner, main sunucuyu kapatır
+            self.window.destroy()  # webview.start() returns, main shuts the server down
         except Exception:  # noqa: BLE001 - the window never started (browser fallback): nothing else would end the app
             os._exit(0)
 
-    # --- kurulum ---
+    # --- setup ---
     def install(self, controller):
         self.controller = controller
         c, t = controller, controller.text
@@ -83,7 +83,7 @@ class WinTray:
         def on_closing():
             if c.quitting or session_ending():
                 return True
-            # Gizlemeyi UI iş parçacığının dışında yap (closing olayı UI iş parçacığında çalışır)
+            # Hide off the UI thread (the closing event runs on the UI thread)
             threading.Thread(target=c.hide, daemon=True).start()
             return False
 

@@ -1,4 +1,4 @@
-# Kişisel / yerel dosyalar - depoya girmez
+# Personal / local files: kept out of the repo
 .kumanda_key
 autopilot.json
 debug/
@@ -14,7 +14,7 @@ __pycache__/
 # macOS
 .DS_Store
 
-# Masaüstü uygulaması
+# Desktop app
 webview/
 build/
 dist/

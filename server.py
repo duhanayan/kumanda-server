@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-LoL Kumanda - prototip sunucu.
+League Remote server.
 
-Bu program:
-  1. Bilgisayarda açık olan League istemcisini bulur (port + geçici şifre).
-  2. Telefon uygulamasının konuştuğu JSON API'yi ve masaüstü penceresinin sayfasını sunar.
-  3. Telefondan gelen komutları istemcinin yerel API'sine iletir.
+This program:
+  1. Finds the League client running on this computer (port + temporary password).
+  2. Serves the JSON API the phone app talks to and the desktop window's page.
+  3. Forwards commands from the phone to the client's local API.
 
-Sadece Python'un yerleşik kütüphanelerini kullanır (isteğe bağlı: QR için segno,
-iPhone bildirimleri için httpx[http2] + cryptography).
-Çalıştırmak için:
+Uses only Python's standard library (optional: segno for QR,
+httpx[http2] + cryptography for iPhone notifications).
+To run:
     python3 server.py [--port 8765]
-Masaüstü uygulaması (pencere + QR) için: python3 kumanda_desktop.py
+Desktop app (window + QR): python3 kumanda_desktop.py
 """
 
 import base64
@@ -49,12 +49,12 @@ import kumanda_push as push_mod
 import kumanda_push_events as push_events
 import kumanda_queue_names as queue_names
 
-# Windows konsolu (cp1252, Türkçe Windows'ta cp1254 vb.) Türkçe karakterleri ve çizgileri yazamaz; print()
-# uygulamayı çökertmesin diye çıktı UTF-8'e çevrilir, yazılamayan karakter "?" olur. Pencereli pakette stdout
-# genelde None'dır; ama uygulama bir başlatıcıdan/kısayoldan açılınca Windows yerel kodlamalı bir akış
-# verebilir ve reconfigure işe yaramayabilir: o zaman akış UTF-8 bir sarmalayıcıyla değiştirilir.
+# The Windows console (cp1252, cp1254 on Turkish Windows, etc.) cannot write some characters; so that print()
+# does not crash the app, output is switched to UTF-8 and unwritable characters become "?". In the windowed build
+# stdout is usually None; but when launched from a launcher/shortcut Windows may hand over a stream in the local
+# encoding where reconfigure does not help: then the stream is replaced with a UTF-8 wrapper.
 def utf8_stream(stream):
-    """[stream]'i UTF-8 (errors=replace) yazan bir akış olarak döner; yapılamazsa olduğu gibi."""
+    """Returns [stream] as a stream that writes UTF-8 (errors=replace); unchanged if that is not possible."""
     if stream is None:
         return None
     try:
@@ -80,25 +80,25 @@ sys.stdout = utf8_stream(sys.stdout)
 sys.stderr = utf8_stream(sys.stderr)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Salt okunur arayüz dosyaları (paketlenmiş uygulamada PyInstaller klasörü)
+# Read-only UI files (the PyInstaller folder in the packaged app)
 WEB_DIR = os.path.join(paths.resource_dir(HERE), "web")
-# Yazılabilir veriler: kaynaktan çalışırken depo klasörü, paketlenmişse kullanıcı klasörü
+# Writable data: the repo folder when run from source, the user folder when packaged
 DATA_DIR = paths.resolve_data_dir(HERE)
 KEY_FILE = os.path.join(DATA_DIR, paths.KEY_NAME)
 PORT = int(os.environ.get("PORT", "8765"))
 
-# Windows'ta varsayılan lockfile yeri (ps komutu olmadığında yedek yol)
+# Default lockfile locations (fallback when the process scan finds nothing)
 LOCKFILE_FALLBACKS = [
     r"C:\Riot Games\League of Legends\lockfile",
     "/Applications/League of Legends.app/Contents/LoL/lockfile",
 ]
 
-# Sıra listesinde öne çıkarılacak modlar (gerisi alfabetik gelir)
+# Modes shown first in the queue list (the rest follow alphabetically)
 QUEUE_ORDER = [420, 440, 400, 490, 480, 450, 1700, 900]
 
 
 # ---------------------------------------------------------------------------
-# Erişim kodu: telefon bu kodu bilmeden komut gönderemez.
+# Access key: the phone cannot send commands without it.
 # ---------------------------------------------------------------------------
 def load_access_key():
     return paths.load_or_create_key(KEY_FILE)
@@ -109,31 +109,31 @@ _key_lock = threading.Lock()
 
 
 def rotate_access_key():
-    """Yeni kod üretir; eski kod hemen geçersiz olur (telefonlar QR'ı yeniden tarar)."""
+    """Makes a new key; the old one is invalid at once (phones rescan the QR)."""
     global ACCESS_KEY
     with _key_lock:
         ACCESS_KEY = paths.rotate_key(KEY_FILE, ACCESS_KEY)
     with _phones_lock:
-        _kicked.clear()  # yeni kodla herkes yeniden eşleşir
-    PUSH.devices.clear()  # eski kodla eşleşmiş telefonlar artık bildirim almasın
-    print("  Yeni erişim kodu oluşturuldu; telefonlar QR kodu yeniden taramalı.")
+        _kicked.clear()  # everyone pairs again with the new key
+    PUSH.devices.clear()  # phones paired with the old key get no more notifications
+    print("  New access key created; phones must rescan the QR code.")
     return ACCESS_KEY
 
 
 # ---------------------------------------------------------------------------
-# League istemcisiyle konuşan kısım
+# Talking to the League client
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# İstemciyi bulma (platforma bağlı)
+# Finding the client (platform specific)
 # ---------------------------------------------------------------------------
 DISCOVER_RETRY_SECONDS = 3
-_WIN_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: pencereli uygulamada konsol açılmasın
-_client_exe_dirs = []  # Windows'ta istemcinin kurulu olduğu klasör (lockfile için)
+_WIN_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: no console window in the windowed app
+_client_exe_dirs = []  # client install folder on Windows (for the lockfile)
 
 
 def client_command_lines():
-    """LeagueClientUx sürecinin komut satırı (bulunamazsa boş metin)."""
+    """Command line of the LeagueClientUx process (empty text if not found)."""
     try:
         if sys.platform.startswith("win"):
             ps = ("Get-CimInstance Win32_Process -Filter \"name='LeagueClientUx.exe'\" | "
@@ -153,9 +153,9 @@ def client_command_lines():
 
 
 def parse_client_args(text):
-    """Komut satırı çıktısından (port, şifre). Windows'ta değerler tırnak içinde olabilir."""
+    """(port, password) from the command line output. On Windows the values may be quoted."""
     for line in (text or "").splitlines():
-        # Riot Client da aynı argümanları taşır; sadece League istemcisinin (LeagueClientUx) satırı geçerli.
+        # The Riot Client carries the same arguments; only the League client (LeagueClientUx) line counts.
         if "LeagueClientUx" not in line or "--app-port=" not in line:
             continue
         port = re.search(r"--app-port=\"?(\d+)", line)
@@ -166,12 +166,12 @@ def parse_client_args(text):
 
 
 def lockfile_candidates():
-    """lockfile'ın bulunabileceği yerler: önce bulunan istemcinin klasörü, sonra varsayılanlar."""
+    """Possible lockfile locations: the found client's folder first, then the defaults."""
     return [os.path.join(d, "lockfile") for d in _client_exe_dirs] + LOCKFILE_FALLBACKS
 
 
 class LCUOffline(Exception):
-    """İstemci kapalı veya bulunamadı."""
+    """The client is closed or was not found."""
 
 
 def _json(raw):
@@ -184,8 +184,8 @@ def _json(raw):
 
 
 class Err(dict):
-    """Sunucunun kendi ürettiği hata/bilgi gövdesi: Türkçe `message` + dilden bağımsız `code`
-    (+ isteğe bağlı `params`). İstemcinin (LCU) gövdeleriyle karışmasın diye ayrı sınıf."""
+    """Error/info body made by this server: fallback `message` + language independent `code`
+    (+ optional `params`). A separate class so it is not confused with the client's (LCU) bodies."""
 
 
 def err(code, message, **params):
@@ -195,22 +195,22 @@ def err(code, message, **params):
     return body
 
 
-# İstemci kapalıyken süreç taraması (Windows'ta PowerShell) pahalı: kimse bakmıyorken (telefon sormuyor, pencere
-# gizli) arka plan döngüleri taramayı bu aralıkla tetikler. Biri bakarken DISCOVER_RETRY_SECONDS geçerli.
+# The process scan (PowerShell on Windows) is costly while the client is closed: when nobody is looking (phone not
+# polling, window hidden) background loops trigger it at this interval. While someone looks, DISCOVER_RETRY_SECONDS.
 DISCOVER_IDLE_RETRY_SECONDS = 10
-DEMAND_WINDOW = 8  # sn: son bu kadar sürede telefon ya da görünür pencere sorduysa "biri bakıyor"
+DEMAND_WINDOW = 8  # s: "someone is looking" if the phone or a visible window asked within this time
 _demand_at = 0.0
 
 
 def note_demand():
-    """Telefon ya da görünür masaüstü penceresi az önce sordu: istemci açılırsa çabuk fark edilsin."""
+    """The phone or the visible desktop window just asked: notice a starting client quickly."""
     global _demand_at
     _demand_at = time.time()
 
 
-# Aynı veriyi birkaç döngü (telefon sorgusu, otomatik mod, analiz, pencere) ayrı ayrı soruyor; seçili GET yolları
-# bu kadar saniye saklanır. Her komut (GET olmayan istek) belleği boşaltır: telefon kendi değişikliğini hemen görür.
-# Kısa olanlar aynı anın tekrarlarını birleştirir; uzun olanlar seyrek değişen veridir.
+# Several loops (phone polling, auto mode, analysis, window) ask for the same data; selected GET paths are cached
+# for this many seconds. Every command (non-GET request) clears the cache: the phone sees its own change at once.
+# Short ones merge repeats of the same moment; long ones are rarely changing data.
 LCU_CACHE_TTL = {
     "/lol-gameflow/v1/gameflow-phase": 0.3,
     "/lol-gameflow/v1/session": 0.3,
@@ -221,8 +221,8 @@ LCU_CACHE_TTL = {
     "/lol-leaver-buster/v1/notifications": 10,
     "/lol-player-behavior/v1/ban": 10,
 }
-LCU_POOL_MAX = 4        # boşta tutulan bağlantı sayısı
-LCU_POOL_IDLE = 20      # sn: bundan uzun boşta kalan bağlantı kullanılmaz
+LCU_POOL_MAX = 4        # number of idle connections kept
+LCU_POOL_IDLE = 20      # s: connections idle longer than this are not reused
 
 
 class LCU:
@@ -230,24 +230,24 @@ class LCU:
         self.port = None
         self._discover_retry_at = 0
         self._discover_lock = threading.Lock()
-        self._found = None  # (port, şifre, an): az önce bulunan sonuç, aynı anda soran iş parçacıkları yeniden taramasın
+        self._found = None  # (port, password, time): fresh result, so concurrent threads do not rescan
         self.auth = None
-        # İstemci kendi imzaladığı sertifikayı kullanıyor, doğrulamayı kapatıyoruz.
-        # Sadece 127.0.0.1'e bağlandığımız için bu güvenli.
+        # The client uses a self-signed certificate, so verification is off.
+        # Safe because we only connect to 127.0.0.1.
         self.ctx = ssl.create_default_context()
         self.ctx.check_hostname = False
         self.ctx.verify_mode = ssl.CERT_NONE
-        self._pool = []  # [(port, bağlantı, boşa çıktığı an)]
+        self._pool = []  # [(port, connection, idle since)]
         self._pool_lock = threading.Lock()
-        self._get_cache = {}  # (yol, ham mı) -> (an, durum, gövde)
+        self._get_cache = {}  # (path, raw) -> (time, status, body)
         self._get_lock = threading.Lock()
 
     def discover(self):
-        """Çalışan istemcinin komut satırından port ve şifreyi bulur (macOS: ps, Windows: PowerShell).
+        """Finds port and password from the running client's command line (macOS: ps, Windows: PowerShell).
 
-        İstemci kapalıyken her sorguda süreç listesi taranmasın diye başarısız arama birkaç saniye önbelleklenir.
-        Aynı anda tek tarama yapılır: tarama sürerken gelen iş parçacığı ikinci bir süreç başlatmaz, bekler ve
-        sonucu paylaşır."""
+        A failed search is cached for a few seconds so the process list is not scanned on every request while the
+        client is closed. One scan at a time: a thread arriving during a scan does not start a second process; it
+        waits and shares the result."""
         with self._discover_lock:
             now = time.time()
             if self._found and 0 <= now - self._found[2] < 1:
@@ -259,13 +259,13 @@ class LCU:
                 for path in lockfile_candidates():
                     try:
                         with open(path) as f:
-                            parts = f.read().strip().split(":")  # ad:pid:port:şifre:protokol
+                            parts = f.read().strip().split(":")  # name:pid:port:password:protocol
                         if len(parts) >= 4:
                             found = int(parts[2]), parts[3]
                             break
                     except (OSError, ValueError):
                         pass
-            now = time.time()  # tarama saniyeler sürebilir
+            now = time.time()  # the scan can take seconds
             if found and not self._found:
                 telemetry.count("lcu.found")
                 telemetry.trail("conn", "lcu found")
@@ -276,7 +276,7 @@ class LCU:
             return found
 
     def _forget(self):
-        """Bağlantı bilgisi geçersiz (istemci kapandı / yeniden başladı): port, bağlantılar ve bellek bırakılır."""
+        """Connection info is invalid (client closed / restarted): drop port, connections and cache."""
         if self.port is not None:
             telemetry.count("lcu.lost")
             telemetry.trail("conn", "lcu lost")
@@ -294,7 +294,7 @@ class LCU:
             self._get_cache.clear()
 
     def _take(self, port):
-        """Havuzdan bu porta açılmış, bayatlamamış bir bağlantı (yoksa None)."""
+        """A fresh pooled connection to this port (or None)."""
         now = time.monotonic()
         stale = []
         try:
@@ -320,9 +320,9 @@ class LCU:
         conn.close()
 
     def _exchange(self, port, method, path, data, timeout):
-        """Tek istek: (durum, gövde). GET boştaki bağlantıyı yeniden kullanır (her istekte yeni
-        TLS el sıkışması olmasın). Komutlar (GET olmayanlar) hep yeni bağlantıyla gider: bayat bir bağlantıda
-        kopup yeniden denenirse aynı komut iki kez işlenebilirdi."""
+        """One request: (status, body). GET reuses an idle connection (no new TLS handshake per request).
+        Commands (non-GET) always use a new connection: if one broke on a stale connection and was retried,
+        the same command could run twice."""
         headers = {"Authorization": self.auth, "Accept": "application/json"}
         if data is not None:
             headers["Content-Type"] = "application/json"
@@ -335,7 +335,7 @@ class LCU:
                 try:
                     conn.connect()
                 except TimeoutError as e:
-                    # Bağlanırken zaman aşımı "yavaş cevap" değil "ulaşılamıyor"dur (eskiden de öyle sayılırdı).
+                    # A timeout while connecting means "unreachable", not "slow answer" (as it always did).
                     conn.close()
                     raise ConnectionError("connect timeout") from e
             try:
@@ -350,7 +350,7 @@ class LCU:
             except (OSError, http.client.HTTPException):
                 conn.close()
                 if pooled:
-                    # Boşta beklerken istemci bağlantıyı kapatmış: GET'i yeni bağlantıyla bir kez daha dene.
+                    # The client closed the idle connection: retry the GET once on a new connection.
                     conn, pooled = None, False
                     continue
                 raise
@@ -361,7 +361,7 @@ class LCU:
             return r.status, content
 
     def request(self, method, path, body=None, raw=False, timeout=5):
-        """İstemciye istek gönderir. (durum_kodu, veri) döndürür."""
+        """Sends a request to the client. Returns (status_code, data)."""
         ttl = LCU_CACHE_TTL.get(path) if method == "GET" else None
         if ttl:
             with self._get_lock:
@@ -381,7 +381,7 @@ class LCU:
             try:
                 status, content = self._exchange(port, method, path, data, timeout)
             except TimeoutError:
-                # İstemci açık ama cevap yavaş (ör. Riot sunucusundan veri bekliyor).
+                # The client is up but slow (e.g. waiting for data from Riot's servers).
                 _note_lcu(method, path, t0, 504, timeout=True)
                 return 504, None
             except (OSError, http.client.HTTPException):
@@ -390,13 +390,13 @@ class LCU:
                     continue
                 raise LCUOffline()
             if status == 401 and attempt == 0:
-                # İstemci yeniden başlamış olabilir: şifreyi tekrar bul.
+                # The client may have restarted: find the password again.
                 self._forget()
                 continue
             _note_lcu(method, path, t0, status)
             if method != "GET":
                 with self._get_lock:
-                    self._get_cache.clear()  # komut durumu değiştirdi: sonraki okuma taze olsun
+                    self._get_cache.clear()  # the command changed state: the next read must be fresh
             elif ttl and 200 <= status < 300:
                 with self._get_lock:
                     self._get_cache[(path, raw)] = (time.monotonic(), status, content)
@@ -409,7 +409,7 @@ class LCU:
 
 
 def _note_lcu(method, path, t0, status, timeout=False):
-    """Telemetri: LCU istek süresi (performans özeti) ve 5xx / zaman aşımı (hata raporu, aynıları sayaçla)."""
+    """Telemetry: LCU request time (performance summary) and 5xx / timeout (error report, repeats counted)."""
     ms = (time.monotonic() - t0) * 1000
     telemetry.note_request("lcu", method, path, ms, ok=status < 500)
     if status >= 500:
@@ -418,7 +418,7 @@ def _note_lcu(method, path, t0, status, timeout=False):
 
 
 def lcu_password():
-    """Telemetri temizliği için: LCU şifresi (raporlara asla girmesin)."""
+    """For telemetry scrubbing: the LCU password (must never get into reports)."""
     try:
         return base64.b64decode(lcu.auth.split(" ", 1)[1]).decode().split(":", 1)[1] if lcu.auth else None
     except Exception:  # noqa: BLE001
@@ -427,16 +427,16 @@ def lcu_password():
 
 lcu = LCU()
 
-# Değişmeyen verileri bir kez alıp saklıyoruz.
-ICON_CACHE_BYTES = 48 * 1024 * 1024  # görsel belleğinin üst sınırı (uygulama günlerce açık kalabilir)
+# Static data is fetched once and kept.
+ICON_CACHE_BYTES = 48 * 1024 * 1024  # image cache limit (the app may run for days)
 
 
 class ByteLRU:
-    """Bayt sınırlı görsel belleği: sınır aşılınca en uzun süredir istenmeyen atılır."""
+    """Byte-limited image cache: over the limit, the least recently used entry is dropped."""
 
     def __init__(self, limit):
         self.limit = limit
-        self._items = {}  # dict ekleme sırasını korur: baştaki en eski
+        self._items = {}  # dict keeps insertion order: the first is the oldest
         self._bytes = 0
         self._lock = threading.Lock()
 
@@ -444,7 +444,7 @@ class ByteLRU:
         with self._lock:
             data = self._items.pop(key, None)
             if data is not None:
-                self._items[key] = data  # en yeniye taşı
+                self._items[key] = data  # move to newest
             return data
 
     def put(self, key, data):
@@ -480,7 +480,7 @@ def champions():
     with _cache_lock:
         if _cache["champions"] is None:
             data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
-            # İstemcinin kendi rol filtresinde kullandığı öneriler (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
+            # Suggestions the client uses in its own role filter (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
             pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
             items = [{"id": c["id"], "name": c["name"],
                       "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
@@ -490,39 +490,39 @@ def champions():
         return _cache["champions"] or []
 
 
-# Mod grupları: dilden bağımsız kod -> Türkçe ad (web/uygulama kodu kendi diline çevirir)
-GROUP_NAMES = {"ranked": "Dereceli", "normal": "Normal", "aram": "ARAM", "arena": "Arena ve etkinlik",
-               "tft": "Teamfight Tactics", "bots": "Yapay zekaya karşı", "custom": "Özel oyun ve antrenman"}
+# Mode groups: language independent code -> fallback name (web/app translate the code themselves)
+GROUP_NAMES = {"ranked": "Ranked", "normal": "Normal", "aram": "ARAM", "arena": "Arena and events",
+               "tft": "Teamfight Tactics", "bots": "Versus AI", "custom": "Custom and practice"}
 GROUP_ORDER = ["ranked", "normal", "aram", "arena", "tft", "bots"]
 
 
 def is_tft_mode(mode):
-    """Teamfight Tactics modu mu (TFT, TFT_TURBO, TFT_DOUBLEUP…)?"""
+    """Is this a Teamfight Tactics mode (TFT, TFT_TURBO, TFT_DOUBLEUP...)?"""
     return str(mode or "").upper().startswith("TFT")
 
-# Sunucunun kendi ürettiği mod adları (özel oyunlar): kod -> Türkçe ad
+# Mode names made by this server (custom games): code -> fallback name
 CUSTOM_NAMES = {
-    "custom_sr": "Sihirdar Vadisi, özel oyun",
-    "custom_draft": "Sihirdar Vadisi, özel oyun (seçmeli)",
-    "custom_all_random": "Sihirdar Vadisi, özel oyun (tamamen rastgele)",
-    "custom_tournament": "Sihirdar Vadisi, özel oyun (turnuva seçmeli)",
-    "custom_aram": "ARAM, özel oyun",
-    "custom_aram_draft": "ARAM, özel oyun (seçmeli)",
-    "custom_aram_all_random": "ARAM, özel oyun (tamamen rastgele)",
-    "custom_aram_tournament": "ARAM, özel oyun (turnuva seçmeli)",
-    "custom_aram_mayhem": "ARAM: Mayhem, özel oyun",
-    "practice": "Antrenman aracı",
-    "custom": "Özel oyun",
+    "custom_sr": "Summoner's Rift, custom",
+    "custom_draft": "Summoner's Rift, custom (draft)",
+    "custom_all_random": "Summoner's Rift, custom (all random)",
+    "custom_tournament": "Summoner's Rift, custom (tournament draft)",
+    "custom_aram": "ARAM, custom",
+    "custom_aram_draft": "ARAM, custom (draft)",
+    "custom_aram_all_random": "ARAM, custom (all random)",
+    "custom_aram_tournament": "ARAM, custom (tournament draft)",
+    "custom_aram_mayhem": "ARAM: Mayhem, custom",
+    "practice": "Practice Tool",
+    "custom": "Custom game",
 }
-# İstemcinin "Custom" kategorisindeki sıra numaraları
+# Queue ids in the client's "Custom" category
 CUSTOM_QUEUE_CODES = {
     3100: "custom_sr", 3110: "custom_draft", 3120: "custom_all_random", 3130: "custom_tournament",
     3140: "practice", 3200: "custom_aram", 3210: "custom_aram_draft", 3220: "custom_aram_all_random",
     3230: "custom_aram_tournament", 3270: "custom_aram_mayhem",
 }
 
-# Sıra gerektirmeyen modlar: özel oyun ve antrenman. İstemci bunlar için de
-# "Custom" kategorisindeki bir sıra numarası (queueId) istiyor.
+# Modes without matchmaking: custom game and practice. The client still wants
+# a queue id (queueId) from the "Custom" category for them.
 CUSTOM_PRESETS = {
     "sr": {"nameCode": "custom_sr", "queueId": 3100, "gameMode": "CLASSIC", "mapId": 11, "teamSize": 5},
     "aram": {"nameCode": "custom_aram", "queueId": 3200, "gameMode": "ARAM", "mapId": 12, "teamSize": 5},
@@ -531,28 +531,28 @@ CUSTOM_PRESETS = {
 for _p in CUSTOM_PRESETS.values():
     _p.update(name=CUSTOM_NAMES[_p["nameCode"]], group=GROUP_NAMES["custom"], groupCode="custom")
 
-# Özel oyunda seçim türü. İstemci türü kuyruktan alır: her türün kendi özel oyun kuyruğu var
+# Pick type in custom games. The client takes the type from the queue: each type has its own custom queue
 # (/lol-game-queues: "SR Blind Pick Custom" 3100, "SR Draft Pick Custom" 3110, "SR All Random" 3120,
-# "SR Tournament Draft" 3130). Yalnızca mutator kimliğini değiştirmek işe yaramıyor, lobi hep
-# Blind Pick kuruluyordu. Mutator kimliği kuyruğun gameTypeConfig kimliğiyle aynı gönderilir.
-# Lobi kurulduktan sonra istemci türü değiştirmiyor; değiştirmek için lobi aynı mod ve botlarla
-# yeniden açılır (change_pick_type).
+# "SR Tournament Draft" 3130). Changing only the mutator id does not work, the lobby was always
+# Blind Pick. The mutator id is sent equal to the queue's gameTypeConfig id.
+# The client does not change the type after the lobby exists; to change it the lobby is reopened with
+# the same mode and bots (change_pick_type).
 PICK_TYPES = {"blind": 19, "draft": 18, "allRandom": 21, "tournament": 6}
-# Seçim türü seçilebilen özel modlar → türün kuyruğu (ARAM ve antrenman aracı tek türle açılır)
+# Custom modes with a selectable pick type -> the type's queue (ARAM and Practice Tool have one type)
 PICK_QUEUES = {"sr": {"blind": 3100, "draft": 3110, "allRandom": 3120, "tournament": 3130}}
 for _k, _p in CUSTOM_PRESETS.items():
     _p["key"] = _k
     _p["pickTypes"] = list(PICK_QUEUES.get(_k, {}))
 
 PICK_TYPE_BY_QUEUE = {qid: pick for picks in PICK_QUEUES.values() for pick, qid in picks.items()}
-# Oturumdaki gameTypeConfig kimliği → tür (eski istemcilerin 1/2/4 kimlikleri de)
+# Session gameTypeConfig id -> type (including older clients' ids 1/2/4)
 PICK_TYPE_BY_ID = {**{v: k for k, v in PICK_TYPES.items()}, 1: "blind", 2: "draft", 4: "allRandom"}
 
 
 def pick_type_of(gc, config_id=None):
-    """Lobinin seçim türü → kodumuz. İstemci sürümüne göre gameConfig.pickType
-    (ör. "DraftModeSinglePickStrategy") ya da customMutatorName (ör. "GAME_CFG_DRAFT_STD") dolu;
-    ikisi de boşsa oyun oturumundaki gameTypeConfig kimliği ([config_id], mutator kimliğiyle aynı)."""
+    """Lobby pick type -> our code. Depending on the client version gameConfig.pickType
+    (e.g. "DraftModeSinglePickStrategy") or customMutatorName (e.g. "GAME_CFG_DRAFT_STD") is set;
+    if both are empty, the gameTypeConfig id of the game session ([config_id], equal to the mutator id)."""
     by_queue = PICK_TYPE_BY_QUEUE.get(gc.get("queueId"))
     if by_queue:
         return by_queue
@@ -569,7 +569,7 @@ def pick_type_of(gc, config_id=None):
 
 
 def custom_pick_type(gc):
-    """Özel lobinin seçim türü; lobi bilgisinde yoksa oyun oturumundan."""
+    """Pick type of a custom lobby; from the game session if the lobby lacks it."""
     found = pick_type_of(gc)
     if found:
         return found
@@ -578,7 +578,7 @@ def custom_pick_type(gc):
 
 
 def custom_preset_of(gc):
-    """Özel lobinin hazır ayarı ("sr", "aram", "practice") ya da None."""
+    """Preset of a custom lobby ("sr", "aram", "practice") or None."""
     if not gc.get("isCustom"):
         return None
     mode, map_id = (gc.get("gameMode") or "").upper(), gc.get("mapId")
@@ -586,11 +586,11 @@ def custom_preset_of(gc):
 
 
 def queue_group(q):
-    """Modun grubu (kod): ranked | normal | aram | arena | tft | bots"""
+    """Group code of a mode: ranked | normal | aram | arena | tft | bots"""
     mode = (q.get("gameMode") or "").upper()
     qtype = (q.get("type") or "").upper()
     if is_tft_mode(mode):
-        return "tft"  # dereceli TFT de kendi grubunda
+        return "tft"  # ranked TFT goes in its own group too
     if "BOT" in qtype or q.get("category") == "VersusAi":
         return "bots"
     if q.get("isRanked"):
@@ -611,17 +611,17 @@ def queues():
                 if q.get("queueAvailability") != "Available":
                     continue
                 if q.get("category") not in ("PvP", "VersusAi"):
-                    continue  # "Custom" sıraları ayrıca, ayar ile kuruyoruz
+                    continue  # "Custom" queues are built separately from presets
                 mode = (q.get("gameMode") or "").upper()
                 qtype = (q.get("type") or "").upper()
                 name = q.get("description") or q.get("name") or q.get("shortName")
-                # Eğitim ve Clash (kayıt gerektirir) modlarını, adsız modları atla (TFT eğitimi dahil)
+                # Skip tutorial and Clash (needs registration) modes and unnamed ones (incl. TFT tutorial)
                 if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
                         or "Clash" in name):
                     continue
                 group = queue_group(q)
-                # mapId/gameMode: "arena" grubu etkinlik modlarını da topluyor (ör. Sihirdar Vadisi'nde 18v18
-                # "Arena 3x6"); uygulama haritayı ve alt yazıyı bunlardan doğru seçer. Eski uygulamalar yok sayar.
+                # mapId/gameMode: the "arena" group also collects event modes (e.g. 18v18 "Arena 3x6" on
+                # Summoner's Rift); the app picks map and subtitle from these. Old apps ignore them.
                 items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
                               "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
                               "gameMode": mode or None})
@@ -638,14 +638,14 @@ def queues():
         return _cache["queues"] or []
 
 
-# İsteği yapan telefonun dili (X-Kumanda-Lang başlığı veya ?lang=); mod adları bu dilde verilir.
+# Language of the requesting phone (X-Kumanda-Lang header or ?lang=); mode names are given in it.
 _request_lang = contextvars.ContextVar("request_lang", default=None)
 QUEUE_NAMES = queue_names.QueueNames()
 
 
 def localized_queue_names(wait=0.0):
-    """Telefonun dilindeki resmi mod adları {id: ad}; telefon istemciyle aynı dildeyse veya adlar
-    henüz yoksa None (o zaman istemcinin adları kullanılır)."""
+    """Official mode names in the phone's language {id: name}; None if the phone uses the client's language
+    or the names are not loaded yet (then the client's names are used)."""
     loc = queue_names.riot_locale(_request_lang.get())
     if not loc:
         return None
@@ -659,7 +659,7 @@ def localized_queue_names(wait=0.0):
 
 
 def mode_list():
-    """Telefonda gösterilecek tüm modlar: sıralı modlar + özel oyun/antrenman."""
+    """All modes for the phone: matchmade queues + custom/practice."""
     customs = [{"custom": k, "name": v["name"], "nameCode": v["nameCode"], "group": v["group"],
                 "groupCode": v["groupCode"], "pickTypes": v["pickTypes"]} for k, v in CUSTOM_PRESETS.items()]
     names = localized_queue_names(wait=4) or {}
@@ -667,7 +667,7 @@ def mode_list():
 
 
 def all_queue_names():
-    """Tüm sıraların (özel oyun dahil) istemci dilindeki adları: {id: ad}"""
+    """Names of all queues (custom included) in the client language: {id: name}"""
     with _cache_lock:
         if not _cache.get("queue_names"):
             names = {}
@@ -680,8 +680,8 @@ def all_queue_names():
 
 
 def queue_label(queue_id):
-    """Sıranın adı: (ad, kod, parametreler). Kod sadece ad sunucuda üretildiyse dolu;
-    istemciden gelen (zaten istemci dilinde olan) adlarda None."""
+    """Queue label: (name, code, params). Code is set only for names made by this server;
+    None for names from the client (already in the client language)."""
     local = localized_queue_names() or {}
     for q in queues():
         if q["id"] == queue_id:
@@ -692,7 +692,7 @@ def queue_label(queue_id):
     name = all_queue_names().get(queue_id)
     if name:
         return local.get(queue_id, name), None, None
-    return f"Mod {queue_id}", "queue_unknown", {"id": queue_id}
+    return f"Mode {queue_id}", "queue_unknown", {"id": queue_id}
 
 
 def queue_name(queue_id):
@@ -700,7 +700,7 @@ def queue_name(queue_id):
 
 
 def custom_label(gc):
-    """Özel oyun lobisinin adı ve kodu: önce sıra numarası, yoksa oyun modu."""
+    """Name and code of a custom lobby: from the queue id, else the game mode."""
     code = CUSTOM_QUEUE_CODES.get(gc.get("queueId"))
     if not code:
         mode = (gc.get("gameMode") or "").upper()
@@ -716,7 +716,7 @@ _names = {}
 
 
 def member_name(m):
-    """Lobi üyesinin adını bulur. Lobi bilgisinde ad yok, puuid ile soruyoruz."""
+    """Finds a lobby member's name. The lobby has no names, so we ask by puuid."""
     name = m.get("gameName") or m.get("summonerName")
     if name:
         return name
@@ -727,17 +727,17 @@ def member_name(m):
         s = lcu.get(f"/lol-summoner/v2/summoners/puuid/{puuid}") or {}
         found = s.get("gameName") or s.get("displayName")
         if not found:
-            return "?"  # Önbelleğe alma, sonra tekrar dene.
+            return "?"  # Do not cache; try again later.
         _names[puuid] = found
     return _names[puuid]
 
 
 # ---------------------------------------------------------------------------
-# Sihirdar bilgisi önbelleği (ad, etiket, profil simgesi)
+# Summoner info cache (name, tag, profile icon)
 # ---------------------------------------------------------------------------
-SUMMONER_TTL = 15 * 60  # profil simgesi değişebilir; ara sıra tazele
-_summoners = {}  # ("puuid", p) | ("id", sid) -> (zaman, {name, tag, icon, puuid, summonerId})
-_summoner_misses = {}  # bulunamayan anahtar -> zaman (her sorguda tekrar sormamak için)
+SUMMONER_TTL = 15 * 60  # the profile icon can change; refresh now and then
+_summoners = {}  # ("puuid", p) | ("id", sid) -> (time, {name, tag, icon, puuid, summonerId})
+_summoner_misses = {}  # missing key -> time (so we do not ask again on every request)
 SUMMONER_MISS_TTL = 60
 
 
@@ -769,7 +769,7 @@ def _recently_missed(key):
 
 
 def summoner_by_puuid(puuid, timeout=5):
-    """puuid ile sihirdar bilgisi (önbellekli). Bulunamazsa None (önbelleğe alınmaz)."""
+    """Summoner info by puuid (cached). None if not found (not cached)."""
     if not puuid:
         return None
     key = ("puuid", puuid)
@@ -784,7 +784,7 @@ def summoner_by_puuid(puuid, timeout=5):
 
 
 def summoner_by_id(sid, timeout=5):
-    """summonerId ile sihirdar bilgisi (önbellekli)."""
+    """Summoner info by summonerId (cached)."""
     if not sid:
         return None
     key = ("id", sid)
@@ -799,7 +799,7 @@ def summoner_by_id(sid, timeout=5):
 
 
 def summoners_by_ids(ids, timeout=5):
-    """Birden çok summonerId için toplu sorgu (tek istek, 50'lik parçalar): {id: bilgi}."""
+    """Bulk lookup for many summonerIds (one request per 50): {id: info}."""
     out, missing = {}, []
     for sid in dict.fromkeys(i for i in ids if i):
         info = _cached_summoner(("id", sid))
@@ -821,7 +821,7 @@ def summoners_by_ids(ids, timeout=5):
 
 
 def summoner_icon(puuid=None, sid=None, known=None):
-    """Profil simgesi kimliği (0 = bilinmiyor). `known`: puuid -> simge (ör. arkadaş listesi)."""
+    """Profile icon id (0 = unknown). `known`: puuid -> icon (e.g. the friend list)."""
     if known and puuid and known.get(puuid):
         return known[puuid]
     try:
@@ -836,15 +836,15 @@ def summoner_icon(puuid=None, sid=None, known=None):
 
 
 def pid_puuid(pid):
-    """Sohbet kimliği (puuid@bölge.pvp.net) -> puuid."""
+    """Chat id (puuid@region.pvp.net) -> puuid."""
     return (pid or "").split("@", 1)[0]
 
 
 # ---------------------------------------------------------------------------
-# Sihirdar büyüleri ve rünler
+# Summoner spells and runes
 # ---------------------------------------------------------------------------
 def current_map():
-    """Şu anki oyunun modu ve haritası (ör. CLASSIC, 11)."""
+    """Mode and map of the current game (e.g. CLASSIC, 11)."""
     m = (lcu.get("/lol-gameflow/v1/session") or {}).get("map") or {}
     return m.get("gameMode") or "CLASSIC", m.get("id") or 11
 
@@ -865,7 +865,7 @@ def spells_for_mode(mode):
 
 
 def perk_info():
-    """Rün ve rün ağacı adları/simgeleri: {id: {name, icon}}"""
+    """Rune and rune tree names/icons: {id: {name, icon}}"""
     with _cache_lock:
         if "perks" not in _cache:
             info = {}
@@ -881,7 +881,7 @@ def perk_info():
 
 
 def my_champ_info():
-    """Şampiyon seçimindeki kendi şampiyonumuz, rolümüz ve büyülerimiz."""
+    """Our own champion, role and spells in champ select."""
     s = lcu.get("/lol-champ-select/v1/session") or {}
     me = s.get("localPlayerCellId")
     for p in s.get("myTeam", []):
@@ -906,8 +906,8 @@ def recommended_pages(champion_id, position, map_id):
 
 
 def runes_state(champion_id=None, position=None):
-    """Rün sayfaları ve öneriler. Şampiyon verilmezse şampiyon seçimindeki kendi şampiyonumuz için öneri
-    (lobi ve otomatik mod şampiyon + rolü kendisi verir; harita Sihirdar Vadisi)."""
+    """Rune pages and recommendations. Without a champion, recommendations for our champ select champion
+    (lobby and auto mode pass champion + role themselves; the map is Summoner's Rift)."""
     info = perk_info()
     icon = lambda pid: (info.get(pid) or {}).get("icon", "")
     name = lambda pid: (info.get(pid) or {}).get("name", "")
@@ -925,7 +925,7 @@ def runes_state(champion_id=None, position=None):
             "keystone": icon(perks[0]) if perks else "",
             "primary": icon(p.get("primaryStyleId")),
             "secondary": icon(p.get("subStyleId")),
-            # Düzenleyici için ham bilgiler
+            # Raw data for the editor
             "primaryStyleId": p.get("primaryStyleId"),
             "subStyleId": p.get("subStyleId"),
             "perkIds": perks,
@@ -958,13 +958,13 @@ def runes_state(champion_id=None, position=None):
 
 
 def _plain(text):
-    """Açıklamalardaki HTML etiketlerini temizler."""
+    """Strips HTML tags from descriptions."""
     text = re.sub(r"<br\s*/?>", " ", text or "")
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
 
 def rune_tree():
-    """Rün düzenleyici için tüm ağaçlar: ana rün, satırlar ve istatistik parçaları."""
+    """All trees for the rune editor: keystone, rows and stat shards."""
     with _cache_lock:
         if "tree" in _cache:
             return _cache["tree"]
@@ -993,7 +993,7 @@ def rune_tree():
 
 
 def validate_page(primary, sub, ids):
-    """Rün seçiminin kurallara uygun olup olmadığını kontrol eder."""
+    """Checks whether the rune selection follows the rules."""
     tree = {s["id"]: s for s in rune_tree()}
     p, s = tree.get(primary), tree.get(sub)
     if not p or not s or primary == sub or sub not in p["allowedSubStyles"] or len(ids) != 9:
@@ -1014,11 +1014,11 @@ def validate_page(primary, sub, ids):
 
 
 def save_page(a):
-    """Düzenleyicide hazırlanan rün sayfasını kaydeder ve aktif yapar."""
+    """Saves the rune page built in the editor and makes it current."""
     primary, sub = int(a["primaryStyleId"]), int(a["subStyleId"])
     ids = [int(x) for x in a["selectedPerkIds"]]
     if not validate_page(primary, sub, ids):
-        return 400, err("RUNES_INVALID", "Rün seçimi eksik veya kurallara aykırı")
+        return 400, err("RUNES_INVALID", "Rune selection is incomplete or invalid")
     name = (str(a.get("name") or "").strip() or KUMANDA_PAGE)[:40]
     body = {"name": name, "primaryStyleId": primary, "subStyleId": sub,
             "selectedPerkIds": ids, "current": True}
@@ -1026,14 +1026,14 @@ def save_page(a):
     target = a.get("pageId")
     if target == "new":
         if not (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
-            return 400, err("CANNOT_ADD_PAGE", "Yeni sayfa açılamıyor, mevcut bir sayfaya kaydet")
+            return 400, err("CANNOT_ADD_PAGE", "Cannot add a new page, save to an existing one")
         status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
         page_id = data.get("id") if isinstance(data, dict) else None
     else:
         page_id = int(target)
         page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p["id"] == page_id), None)
         if not page or not page.get("isEditable"):
-            return 400, err("PAGE_NOT_EDITABLE", "Bu sayfa düzenlenemiyor")
+            return 400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")
         status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{page_id}", {**body, "id": page_id})
     if not 200 <= status < 300:
         return status, data
@@ -1046,8 +1046,8 @@ KUMANDA_PAGE = "Kumanda"
 
 
 def _apply_temporary(r, idx, champion_id, champ, perks):
-    """Öneriyi istemcinin geçici (önerilen) sayfasına yazar. (status, data, page_id)."""
-    # İstemcinin kendi adlandırması: "Lissandra - Electrocute".
+    """Writes the recommendation to the client's temporary (recommended) page. (status, data, page_id)."""
+    # The client's own naming: "Lissandra - Electrocute".
     keystone = (perk_info().get(perks[0]) or {}).get("name", "") if perks else ""
     body = {
         "name": " - ".join(x for x in (champ, keystone) if x) or "Recommended",
@@ -1071,8 +1071,8 @@ def _apply_temporary(r, idx, champion_id, champ, perks):
 
 
 def _apply_to_custom_page(a, champ, r, perks):
-    """Eski yol: daha önce Kumanda'nın açtığı sayfa, yeni sayfa ya da kullanıcının açıkça seçtiği sayfa.
-    Başka sayfaya sormadan yazmıyoruz. (status, data, page_id); status None ise data hazır yanıttır."""
+    """Old path: the page we created earlier, a new page, or a page the user explicitly chose.
+    We never overwrite another page without asking. (status, data, page_id); if status is None, data is the reply."""
     body = {
         "name": f"{KUMANDA_PAGE}: {champ}".strip(),
         "primaryStyleId": r["primaryPerkStyleId"],
@@ -1086,7 +1086,7 @@ def _apply_to_custom_page(a, champ, r, perks):
     if not target and a.get("overwritePageId") is not None:
         target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
         if not target:
-            return None, (400, err("PAGE_NOT_EDITABLE", "Bu sayfa düzenlenemiyor")), None
+            return None, (400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")), None
     if target:
         status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{target['id']}", {**body, "id": target["id"]})
         return status, data, target["id"]
@@ -1099,20 +1099,20 @@ def _apply_to_custom_page(a, champ, r, perks):
 def apply_recommended(a):
     me = my_champ_info()
     if not me or not me["championId"]:
-        return 400, err("PICK_CHAMPION_FIRST", "Önce bir şampiyon seç")
+        return 400, err("PICK_CHAMPION_FIRST", "Pick a champion first")
     mode, map_id = current_map()
     recs = recommended_pages(me["championId"], me["position"], map_id)
     idx = int(a.get("index", 0))
     if not 0 <= idx < len(recs):
-        return 400, err("RECOMMENDATION_NOT_FOUND", "Öneri bulunamadı")
+        return 400, err("RECOMMENDATION_NOT_FOUND", "Recommendation not found")
     r = recs[idx]
 
     champ = next((c["name"] for c in champions() if c["id"] == me["championId"]), "")
     perks = [p["id"] for p in r["perks"]]
 
-    # İstemci gibi: öneri geçici sayfaya yazılır, kullanıcının sayfalarına dokunulmaz ve boş sayfa
-    # hakkı gerekmez. Varsa eski geçici sayfa yeniden kullanılır. İstemci geçici sayfayı reddederse
-    # eski yola düşeriz (Kumanda sayfası / yeni sayfa / kullanıcının seçtiği sayfa).
+    # Like the client: the recommendation goes to a temporary page, the user's pages stay untouched and no free
+    # page slot is needed. An existing temporary page is reused. If the client rejects the temporary page we
+    # fall back to the old path (our page / new page / page chosen by the user).
     status, data, page_id = _apply_temporary(r, idx, me["championId"], champ, perks)
     if not 200 <= status < 300:
         status, data, page_id = _apply_to_custom_page(a, champ, r, perks)
@@ -1123,7 +1123,7 @@ def apply_recommended(a):
     if page_id is not None:
         lcu.request("PUT", "/lol-perks/v1/currentpage", page_id)
 
-    # Önerilen büyüleri de uygula (o modda geçerliyse) ve sonucunu doğrula.
+    # Also apply the recommended spells (if valid in this mode) and verify the result.
     body = Err(message=None)
     if a.get("withSpells"):
         note = apply_spells(r.get("summonerSpellIds") or [], mode)
@@ -1137,14 +1137,14 @@ def _spell_note(code, text, **params):
 
 
 def apply_spells(ids, mode):
-    """Büyüleri ayarlar, istemciden geri okuyarak doğrular.
-    Sonuç: None (tamam) veya {code, text (Türkçe), params}."""
+    """Sets the spells and verifies by reading them back from the client.
+    Result: None (ok) or {code, text (fallback), params}."""
     if len(ids) != 2:
-        return _spell_note("SPELLS_NO_DATA", "Öneride büyü bilgisi yok")
+        return _spell_note("SPELLS_NO_DATA", "The recommendation has no spells")
     allowed = {s["id"] for s in spells_for_mode(mode)}
     s1, s2 = int(ids[0]), int(ids[1])
     if s1 not in allowed or s2 not in allowed:
-        return _spell_note("SPELLS_NOT_IN_MODE", f"Önerilen büyüler bu modda seçilemiyor ({s1}, {s2})",
+        return _spell_note("SPELLS_NOT_IN_MODE", f"Recommended spells are not allowed in this mode ({s1}, {s2})",
                            spell1=s1, spell2=s2)
     last = None
     for attempt in range(2):
@@ -1155,12 +1155,13 @@ def apply_spells(ids, mode):
         if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
             return None
         last = f"{status} {(data or {}).get('message') if isinstance(data, dict) else ''}".strip()
-        print(f"  büyü ayarlanamadı (deneme {attempt + 1}): istemci {last}, şu anki büyüler {me.get('spell1')}/{me.get('spell2')}")
-    return _spell_note("SPELLS_REJECTED", f"İstemci kabul etmedi ({last})", detail=last)
+        print(f"  could not set spells (attempt {attempt + 1}): client {last}, current spells "
+              f"{me.get('spell1')}/{me.get('spell2')}")
+    return _spell_note("SPELLS_REJECTED", f"The client rejected it ({last})", detail=last)
 
 
 # ---------------------------------------------------------------------------
-# Maç öncesi analiz: oyun başlayınca 10 oyuncuyu arka planda inceler.
+# Pre-game analysis: looks at the 10 players in the background when the game starts.
 # ---------------------------------------------------------------------------
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 
@@ -1169,23 +1170,23 @@ DIVISIONS = {"IV": 0, "III": 1, "II": 2, "I": 3}
 _analysis = {"key": None, "status": "idle", "data": None, "done": 0, "total": 0, "teams": None, "slots": None}
 _analysis_lock = threading.Lock()
 
-# Her istek için üst sınır: istemci bazen Riot sunucusunu beklerken takılıyor; tek bir yavaş istek
-# bütün analizi kilitlemesin, o oyuncunun eksik bilgisi "yok" olarak kalsın.
+# Per-request limit: the client sometimes hangs waiting for Riot's servers; one slow request must not
+# block the whole analysis, that player's missing data just stays empty.
 ANALYSIS_TIMEOUT = 8
-# Oyuncunun ham verisi (lig, son maçlar, ustalık) bu süre hatırlanır: kendin, premade arkadaşın ve
-# şampiyon seçiminde önceden çekilen takım arkadaşların oyun başında beklemez.
+# A player's raw data (rank, recent matches, mastery) is kept this long: you, your premade friend and
+# teammates prefetched in champ select do not wait at game start.
 PLAYER_TTL = 10 * 60
-_player_raw = {}       # puuid -> (zaman, ham veri)
-_player_inflight = {}  # puuid -> Future (aynı oyuncu iki kez çekilmesin)
+_player_raw = {}       # puuid -> (time, raw data)
+_player_inflight = {}  # puuid -> Future (do not fetch the same player twice)
 _raw_lock = threading.Lock()
-# 10 aynı anda istemciyi zorluyor; ön analiz ve maç analizi aynı havuzu paylaşır.
+# 10 at once strains the client; pre-analysis and match analysis share this pool.
 _analysis_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="analysis")
 
 
 def rank_info(puuid):
     rs = lcu.get(f"/lol-ranked/v1/ranked-stats/{puuid}", timeout=ANALYSIS_TIMEOUT) or {}
     queues = {q.get("queueType"): q for q in rs.get("queues", [])}
-    for qt, label, code in (("RANKED_SOLO_5x5", "Tek/Çift", "solo"), ("RANKED_FLEX_SR", "Esnek", "flex")):
+    for qt, label, code in (("RANKED_SOLO_5x5", "Solo/Duo", "solo"), ("RANKED_FLEX_SR", "Flex", "flex")):
         q = queues.get(qt) or {}
         tier = q.get("tier") or ""
         if tier and tier not in ("NONE", "UNRANKED"):
@@ -1195,7 +1196,7 @@ def rank_info(puuid):
 
 
 def rank_score(r):
-    """Ortalama lig hesabı için sayısal değer (Iron IV = 0)."""
+    """Numeric value for the average rank (Iron IV = 0)."""
     if not r or r["tier"] not in TIERS:
         return None
     return TIERS.index(r["tier"]) * 4 + DIVISIONS.get(r["division"], 3)
@@ -1208,8 +1209,8 @@ def score_to_rank(score):
 
 
 def recent_games(puuid, count=20):
-    """Oyuncunun son gerçek maçları (antrenman, özel oyun ve eğitim hariç); alınamazsa None."""
-    # İstemci aynı anda çok sorguda bazen cevap vermiyor: bir kez daha dene
+    """The player's recent real matches (no practice, custom or tutorial); None if unavailable."""
+    # The client sometimes does not answer under many requests: try once more
     mh = None
     for attempt in range(2):
         mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}",
@@ -1225,7 +1226,7 @@ def recent_games(puuid, count=20):
             continue
         p = (gm.get("participants") or [{}])[0]
         st = p.get("stats") or {}
-        if gm.get("gameDuration", 0) < 300:  # erken biten (remake) maçları sayma
+        if gm.get("gameDuration", 0) < 300:  # skip games that ended early (remake)
             continue
         out.append({"championId": p.get("championId"), "win": bool(st.get("win")),
                     "k": st.get("kills", 0), "d": st.get("deaths", 0), "a": st.get("assists", 0),
@@ -1235,7 +1236,7 @@ def recent_games(puuid, count=20):
 
 
 def _fetch_raw(puuid):
-    """Oyuncunun şampiyondan bağımsız ham verisi. `complete`: her parça alındı (yalnız o zaman önbelleğe girer)."""
+    """The player's champion independent raw data. `complete`: every part was fetched (only then cached)."""
     summ = summoner_by_puuid(puuid, timeout=ANALYSIS_TIMEOUT) or {}
     rank = rank_info(puuid)
     games = recent_games(puuid)
@@ -1253,7 +1254,7 @@ def _load_raw(puuid):
         _player_inflight.pop(puuid, None)
         if raw and raw["complete"]:
             now = time.time()
-            # Süresi dolan kayıtlar burada atılır (yoksa karşılaşılan her oyuncu sonsuza kadar bellekte kalırdı).
+            # Expired entries are dropped here (else every player ever met would stay in memory).
             for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
                 del _player_raw[old]
             _player_raw[puuid] = (now, raw)
@@ -1261,7 +1262,7 @@ def _load_raw(puuid):
 
 
 def player_raw(puuid):
-    """Oyuncunun ham verisi için Future: önbellekteyse hazır, çekiliyorsa aynısı, yoksa havuza atılır."""
+    """Future for a player's raw data: done if cached, the same one if in flight, else submitted to the pool."""
     with _raw_lock:
         hit = _player_raw.get(puuid)
         if hit and time.time() - hit[0] < PLAYER_TTL:
@@ -1276,14 +1277,14 @@ def player_raw(puuid):
 
 
 def build_player(p, raw):
-    """Ham veriden bu maçtaki şampiyona göre lig, form, şampiyon performansı, ustalık ve etiketler."""
+    """Rank, form, champion performance, mastery and tags from raw data, for this match's champion."""
     res = {**p, "rank": None, "form": None, "champ": None, "mastery": None, "tags": []}
     res.setdefault("icon", 0)
     if not raw or not p.get("puuid") or p.get("bot"):
         return res
     s = raw["summoner"]
     if not res.get("name"):
-        # Oyun sırasında istemci ad/simge göndermiyor; kimlikle soruyoruz (önbellekli).
+        # In game the client sends no name/icon; we ask by id (cached).
         res["name"] = s.get("name", "")
         res["tag"] = s.get("tag") or res.get("tag", "")
     res["icon"] = res.get("icon") or s.get("icon") or 0
@@ -1316,14 +1317,14 @@ def build_player(p, raw):
 
 
 def analyze_player(p):
-    """Tek oyuncu için lig, form, şampiyon performansı, ustalık ve etiketler."""
+    """Rank, form, champion performance, mastery and tags for one player."""
     if not p.get("puuid") or p.get("bot"):
         return build_player(p, None)
     return build_player(p, player_raw(p["puuid"]).result())
 
 
 def player_tags(r, games):
-    """Göze çarpan durumlar: {text (Türkçe), kind: good | bad | info, code, params}"""
+    """Notable facts: {text (fallback), kind: good | bad | info, code, params}"""
     tags = []
 
     def tag(code, text, kind, **params):
@@ -1332,33 +1333,33 @@ def player_tags(r, games):
     m, c, f = r["mastery"], r["champ"], r["form"]
     points = (m or {}).get("points", 0)
     if points < 10000 and not c:
-        tag("new_on_champ", "Bu şampiyonda yeni", "bad")
+        tag("new_on_champ", "New on this champion", "bad")
     elif m and m.get("rank") == 1:
-        tag("main_champ", "Ana şampiyonu", "good")
+        tag("main_champ", "Main champion", "good")
     elif points >= 200000:
-        tag("champ_expert", "Şampiyon uzmanı", "good")
+        tag("champ_expert", "Champion expert", "good")
     if m and m.get("lastPlay") and time.time() * 1000 - m["lastPlay"] > 60 * 24 * 3600 * 1000:
-        tag("champ_long_break", "Bu şampiyonu uzun süredir oynamıyor", "info")
+        tag("champ_long_break", "Has not played this champion for a long time", "info")
     if f:
         if f["streak"] >= 3:
-            tag("win_streak", f"{f['streak']} galibiyet serisi", "good", n=f["streak"])
+            tag("win_streak", f"{f['streak']} win streak", "good", n=f["streak"])
         elif f["streak"] <= -3:
-            tag("loss_streak", f"{-f['streak']} mağlubiyet serisi", "bad", n=-f["streak"])
+            tag("loss_streak", f"{-f['streak']} loss streak", "bad", n=-f["streak"])
         if f["games"] >= 8:
             wr = f["wins"] / f["games"]
             if wr >= 0.65:
-                tag("in_form", "Formda", "good")
+                tag("in_form", "In form", "good")
             elif wr <= 0.35:
-                tag("out_of_form", "Formsuz", "bad")
+                tag("out_of_form", "Out of form", "bad")
     if c and c["games"] >= 4 and c["wins"] / c["games"] >= 0.65:
-        tag("good_on_champ", "Bu şampiyonda başarılı", "good")
+        tag("good_on_champ", "Good on this champion", "good")
     if not games:
-        tag("no_recent_games", "Son maç bilgisi yok", "info")
+        tag("no_recent_games", "No recent match data", "info")
     return tags
 
 
 def live_game_players():
-    """Oyundaki 10 oyuncuyu istemciden alır: (anahtar, [benim takım, rakip takım])."""
+    """Gets the 10 players in the game from the client: (key, [my team, enemy team])."""
     gs = lcu.get("/lol-gameflow/v1/session") or {}
     gd = gs.get("gameData") or {}
     sel = {}
@@ -1384,14 +1385,14 @@ def live_game_players():
         teams.append(players)
     _add_missing_players(teams, sel, me)
     if teams and teams[1] and any(p["isMe"] for p in teams[1]):
-        teams.reverse()  # kendi takımımız hep önce
+        teams.reverse()  # our team always first
     return gd.get("gameId"), teams
 
 
 def _add_missing_players(teams, sel, me):
-    """İstemci bazen bir oyuncuyu takım listesinden atlıyor (ör. 5'e 4) ama şampiyon seçimleri listesinde
-    o oyuncu var: eksikleri oradan tamamlar. Takımı oyun içi veriden (şampiyon adıyla) bulunur; o veri
-    henüz yoksa (yükleme ekranı) eksik kalan tek takıma eklenir."""
+    """The client sometimes drops a player from the team lists (e.g. 5 vs 4) while the champion selections list
+    has them: fills the gaps from there. The team comes from live game data (by champion name); if that is
+    not there yet (loading screen), the player goes to the only short team."""
     if len(teams) != 2:
         return
     known = {p["puuid"] for t in teams for p in t if p.get("puuid")}
@@ -1426,7 +1427,7 @@ def _add_missing_players(teams, sel, me):
 
 
 def match_players(game_id):
-    """Test için: geçmiş bir maçın 10 oyuncusunu 'şu anki maç' gibi kurar."""
+    """For testing: sets up the 10 players of a past match as if it were the current match."""
     full = lcu.get(f"/lol-match-history/v1/games/{game_id}", timeout=25) or {}
     me = (lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
     ids = {i["participantId"]: i["player"] for i in full.get("participantIdentities", [])}
@@ -1447,13 +1448,13 @@ def match_players(game_id):
 
 
 def _run_analysis(key, teams):
-    """Oyuncular hazır oldukça yuvalarına yazılır (telefon satırları sırayla doldurur); hepsi bitince
-    takım ortalamaları hesaplanır."""
+    """Players are written to their slots as they finish (the phone fills rows one by one); when all are done
+    team averages are computed."""
     flat = [p for t in teams for p in t]
     pending = {}
     for i, p in enumerate(flat):
         if p.get("puuid") and not p.get("bot"):
-            pending[player_raw(p["puuid"])] = i  # önbellekteki ve önceden çekilenler hemen hazır
+            pending[player_raw(p["puuid"])] = i  # cached and prefetched ones are ready at once
         else:
             _fill_slot(key, i, build_player(p, None))
     by_future = {}
@@ -1466,8 +1467,8 @@ def _run_analysis(key, teams):
             _fill_slot(key, i, build_player(flat[i], raw))
         if raw and not raw["complete"]:
             retry.append(by_future[f])
-    # Zaman aşımına uğrayanlar (eksik kalan oyuncular) herkes bittikten sonra bir kez daha denenir;
-    # o sırada kartları eksik bilgiyle görünür, yanıt gelirse tamamlanır.
+    # Timed out (incomplete) players are retried once after everyone else is done;
+    # meanwhile their cards show partial data and are completed if an answer comes.
     for idxs in retry:
         with _analysis_lock:
             if _analysis["key"] != key:
@@ -1503,8 +1504,8 @@ def _fill_slot(key, i, player, replace=False):
 
 
 def _partial_data():
-    """Analiz sürerken: biten oyuncular dolu, bekleyenler yalnız temel bilgiyle ve `pending: true`.
-    (Kilit altında çağrılır.)"""
+    """During analysis: finished players are full, pending ones have basic info and `pending: true`.
+    (Called under the lock.)"""
     slots = iter(_analysis["slots"])
     teams = []
     for t in _analysis["teams"]:
@@ -1522,8 +1523,8 @@ _last_bans = {"mine": [], "theirs": [], "time": 0}
 
 
 def live_client_players():
-    """Oyun içi veri (oyun yüklendikten sonra 2999 portunda açılır): botlar dahil
-    tüm oyuncuların büyüleri ve rünleri."""
+    """Live game data (on port 2999 once the game has loaded): spells and runes
+    of all players, bots included."""
     try:
         with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/playerlist",
                                     context=lcu.ctx, timeout=2) as r:
@@ -1534,7 +1535,7 @@ def live_client_players():
 
 
 def enrich_analysis(data, key):
-    """Hazır analize oyun içi büyü/rün bilgisi, botlar ve yasakları ekler."""
+    """Adds live spell/rune info, bots and bans to a finished analysis."""
     out = {**data, "teams": [{**t, "players": [dict(p) for p in t["players"]]} for t in data["teams"]]}
     if time.time() - _last_bans["time"] < 20 * 60:
         out["teams"][0]["bans"] = _last_bans["mine"]
@@ -1549,7 +1550,7 @@ def enrich_analysis(data, key):
 
     info = perk_info()
     spell_by_name = {}
-    for s in sorted(all_spells(), key=lambda s: -s["id"]):  # aynı adlılarda küçük numara kalsın
+    for s in sorted(all_spells(), key=lambda s: -s["id"]):  # for equal names keep the lower id
         spell_by_name[s.get("name")] = s
     champ_ids = {c["name"]: c["id"] for c in champions()}
 
@@ -1575,7 +1576,7 @@ def enrich_analysis(data, key):
                 attach(p, lp)
                 if ti == 0:
                     my_side = lp.get("team")
-    if my_side:  # botları doğru takıma ekle
+    if my_side:  # add bots to the right team
         for lp in pl:
             if lp.get("isBot"):
                 bot = {"bot": True, "name": lp.get("championName", ""), "tag": "", "isMe": False, "icon": 0,
@@ -1587,7 +1588,7 @@ def enrich_analysis(data, key):
 
 
 def analysis_state(test_game=None):
-    """Analizi gerekirse başlatır ve durumunu döndürür."""
+    """Starts the analysis if needed and returns its state."""
     if test_game:
         key, teams = match_players(int(test_game))
     else:
@@ -1612,7 +1613,7 @@ def analysis_state(test_game=None):
     return res
 
 
-_last_api_use = 0.0       # telefon/web en son ne zaman durum sordu
+_last_api_use = 0.0       # when the phone/web last asked for state
 _analysis_auto = {"phase": None}
 ANALYSIS_IDLE_WINDOW = 15 * 60
 
@@ -1624,15 +1625,15 @@ def note_api_use():
 
 
 def analysis_tick():
-    """Arka planda: şampiyon seçiminde takım arkadaşlarını önceden çeker, oyun başlar başlamaz analizi
-    başlatır (telefonun oyun ekranını açmasını beklemeden). Kumanda kullanılmıyorsa istemciyi yormaz."""
+    """Background: prefetches teammates in champ select and starts the analysis as soon as the game starts
+    (without waiting for the phone to open the game screen). Leaves the client alone when the remote is unused."""
     if time.time() - _last_api_use > ANALYSIS_IDLE_WINDOW and not PUSH.active():
         return
     phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2)
     if phase == "ChampSelect":
         _analysis_auto["phase"] = phase
         s = lcu.get("/lol-champ-select/v1/session") or {}
-        # Yalnız kendi takımım: rakip kimlikleri seçimde gizli (Riot kuralı), onlar oyun başında gelir.
+        # Only my team: enemy ids are hidden in champ select (Riot rule), they come at game start.
         for p in s.get("myTeam") or []:
             if p.get("puuid"):
                 player_raw(p["puuid"])
@@ -1645,7 +1646,7 @@ def analysis_tick():
 
 
 def _note_league_version():
-    """Telemetri kurulum bilgisi: bağlı League istemcisinin sürümü (bağlantı başına bir kez)."""
+    """Telemetry setup info: version of the connected League client (once per connection)."""
     st = telemetry.state()
     if st is None or not st.url or st.system.get("league") or lcu.port is None:
         return
@@ -1661,19 +1662,19 @@ def analysis_loop():
             analysis_tick()
         except LCUOffline:
             pass
-        except Exception as e:  # arka plan analizi sunucuyu asla düşürmesin
-            print(f"analiz döngüsü: {e}", flush=True)
+        except Exception as e:  # background analysis must never take the server down
+            print(f"analysis loop: {e}", flush=True)
             time.sleep(5)
 
 
 # ---------------------------------------------------------------------------
-# Arkadaşlar, davetler ve sohbet
+# Friends, invites and chat
 # ---------------------------------------------------------------------------
 
 AVAIL_ORDER = {"chat": 0, "away": 1, "dnd": 2, "mobile": 3, "offline": 4}
-GROUP_CHAT_NAMES = {"championSelect": "Şampiyon seçimi sohbeti", "customGame": "Lobi sohbeti",
-                    "lobby": "Lobi sohbeti", "postGame": "Maç sonu sohbeti", "club": "Kulüp sohbeti"}
-# Grup sohbeti türü -> dilden bağımsız ad kodu (bilinmeyenler "group")
+GROUP_CHAT_NAMES = {"championSelect": "Champ select chat", "customGame": "Lobby chat",
+                    "lobby": "Lobby chat", "postGame": "Post-game chat", "club": "Club chat"}
+# Group chat type -> language independent name code (unknown ones "group")
 GROUP_CHAT_CODES = {"championSelect": "champ_select", "customGame": "lobby", "lobby": "lobby",
                     "postGame": "post_game", "club": "club"}
 
@@ -1722,7 +1723,7 @@ def sender_name(msg, friends_by_id):
 
 
 def friend_icons(friends=None):
-    """Arkadaş listesinden puuid -> profil simgesi."""
+    """puuid -> profile icon from the friend list."""
     if friends is None:
         friends = lcu.get("/lol-chat/v1/friends") or []
     return {f.get("puuid"): f.get("icon") for f in friends
@@ -1744,7 +1745,7 @@ def conversations_state():
             "id": c["id"],
             "type": c.get("type"),
             "group": group,
-            "name": GROUP_CHAT_NAMES.get(c.get("type"), "Grup sohbeti") if group else (c.get("gameName") or c.get("name") or ""),
+            "name": GROUP_CHAT_NAMES.get(c.get("type"), "Group chat") if group else (c.get("gameName") or c.get("name") or ""),
             "nameCode": GROUP_CHAT_CODES.get(c.get("type"), "group") if group else None,
             "tag": "" if group else (c.get("gameTag") or ""),
             "icon": icon,
@@ -1753,25 +1754,25 @@ def conversations_state():
                      "mine": (last.get("fromPid") or last.get("fromId")) == my_chat_id(),
                      "system": last.get("type") not in CHAT_TYPES} if last else None,
         })
-    # En son mesaja göre sırala, grup (lobi) sohbetleri en üstte kalsın
+    # Sort by latest message, keep group (lobby) chats on top
     out.sort(key=lambda c: (c["last"] or {}).get("time", ""), reverse=True)
     out.sort(key=lambda c: not c["group"])
     return out
 
 
 CHAT_TYPES = ("chat", "groupchat")
-# (desen, Türkçe karşılık, dilden bağımsız kod)
+# (pattern, fallback text, language independent code)
 _NOTICE_TR = [
-    (r"^You are now the party owner\.?$", "Artık lobi liderisin.", "you_party_owner"),
-    (r"^(.+) is now the party owner\.?$", r"\1 artık lobi lideri.", "party_owner"),
-    (r"^(.+) has joined the lobby\.?$", r"\1 lobiye katıldı.", "joined_lobby"),
-    (r"^(.+) has left the lobby\.?$", r"\1 lobiden ayrıldı.", "left_lobby"),
-    (r"^(.+) was kicked from the lobby\.?$", r"\1 lobiden atıldı.", "kicked_lobby"),
+    (r"^You are now the party owner\.?$", "You are now the party owner.", "you_party_owner"),
+    (r"^(.+) is now the party owner\.?$", r"\1 is now the party owner.", "party_owner"),
+    (r"^(.+) has joined the lobby\.?$", r"\1 joined the lobby.", "joined_lobby"),
+    (r"^(.+) has left the lobby\.?$", r"\1 left the lobby.", "left_lobby"),
+    (r"^(.+) was kicked from the lobby\.?$", r"\1 was kicked from the lobby.", "kicked_lobby"),
 ]
 
 
 def parse_notice(text):
-    """İstemcinin İngilizce bildirimini tanır: (Türkçe metin, {code, name}) veya (metin, None)."""
+    """Recognizes a client notice: (fallback text, {code, name}) or (text, None)."""
     for pattern, repl, code in _NOTICE_TR:
         m = re.match(pattern, text or "")
         if m:
@@ -1780,15 +1781,15 @@ def parse_notice(text):
 
 
 def translate_notice(text):
-    """İstemcinin İngilizce bildirimlerini Türkçeye çevirir (bilinmeyenler olduğu gibi kalır)."""
+    """Normalizes client notices to fallback text (unknown ones stay as they are)."""
     return parse_notice(text)[0]
 
 
 def mark_read(conv_id):
-    """Telefonda açılan sohbeti istemcide okundu yapar.
+    """Marks a chat opened on the phone as read in the client.
 
-    İstemcide okundu işaretinin tek yolu sohbeti etkin (açık) yapmak; unreadMessageCount'u PUT etmek
-    işe yaramıyor. Sonra PC'de açık sohbet neyse ona dönülür, yoksa etkinlik bırakılır.
+    The only way to mark as read is to make the chat active (open); PUTting unreadMessageCount does
+    not work. Afterwards the chat open on the PC is restored, or the active chat is cleared.
     """
     before = (lcu.get("/lol-chat/v1/conversations/active") or {}).get("id")
     if before == conv_id:
@@ -1814,7 +1815,7 @@ def messages_state(conv_id):
     for m in msgs[-100:]:
         mine = (m.get("fromPid") or m.get("fromId")) == me
         body = m.get("body", "")
-        # Sohbet dışı her tür (system, information, celebration…) ortada bildirim olarak gösterilir
+        # Every non-chat type (system, information, celebration...) is shown as a centered notice
         system = m.get("type") not in CHAT_TYPES
         notice = None
         if system:
@@ -1825,18 +1826,18 @@ def messages_state(conv_id):
             icon = summoner_icon(m.get("fromPuuid") or pid_puuid(m.get("fromPid") or m.get("fromId")),
                                  sid=m.get("fromSummonerId"), known=known)
         if system and body in ("joined_room", "left_room"):
-            # İstemcinin iç mesajları: özel sohbette gizle, grupta anlaşılır yaz
+            # Client internal messages: hide in direct chats, make readable in groups
             if not group:
                 continue
             notice = {"code": ("you_" if mine else "") + body, "name": "" if mine else name}
-            body = f"{'Sen' if mine else (name or 'Bir oyuncu')} {'katıldı' if body == 'joined_room' else 'ayrıldı'}"
+            body = f"{'You' if mine else (name or 'A player')} {'joined' if body == 'joined_room' else 'left'}"
         out.append({"id": m.get("id"), "body": body, "time": m.get("timestamp", ""),
                     "mine": mine, "system": system, "from": name, "fromIcon": icon, "notice": notice})
     return out
 
 
 def social_summary():
-    """Her saniye telefona giden kısa özet: okunmamış mesaj ve bekleyen davetler."""
+    """Short summary sent to the phone every second: unread messages and pending invites."""
     unread = sum(c.get("unreadMessageCount") or 0 for c in lcu.get("/lol-chat/v1/conversations") or [])
     invites = []
     for inv in lcu.get("/lol-lobby/v2/received-invitations") or []:
@@ -1849,20 +1850,20 @@ def social_summary():
                         "fromId": inv.get("fromSummonerId"),
                         "fromCode": None,
                         "queue": qname, "queueNameCode": qcode, "queueNameParams": qparams})
-    # Davet edenin simgesi (ve ad boşsa adı) kimlikle bulunur (önbellekli)
+    # The inviter's icon (and name if empty) is looked up by id (cached)
     for inv in invites:
         s = (summoner_by_id(inv["fromId"]) if inv["fromId"] else None) or {}
         inv["fromIcon"] = s.get("icon") or 0
         if not inv["from"]:
             inv["from"] = s.get("name", "")
             if not inv["from"]:
-                inv["from"], inv["fromCode"] = "Bir arkadaşın", "unknown_friend"
+                inv["from"], inv["fromCode"] = "A friend", "unknown_friend"
     return {"unread": unread, "invites": invites}
 
 
 def recent_players():
-    """Son oynanan oyuncular (davet paneli için): en yeniler önce, her kişi bir kez,
-    arkadaşlar ve kendimiz hariç."""
+    """Recently played players (for the invite panel): newest first, each once,
+    excluding friends and ourselves."""
     me = (lcu.get("/lol-summoner/v1/current-summoner") or {}).get("puuid")
     friends = {f.get("puuid") for f in lcu.get("/lol-chat/v1/friends") or []}
     rows = lcu.get("/lol-match-history/v1/recently-played-summoners", timeout=15) or []
@@ -1878,7 +1879,7 @@ def recent_players():
                     "icon": r.get("profileIconId") or 0,
                     "time": r.get("gameCreationDate") or ""})
     out = out[:25]
-    # Liste simge içermiyor: tek toplu istekle (önbellekli) tamamla; hata listeyi bozmasın
+    # The list has no icons: fill them with one bulk request (cached); errors must not break the list
     try:
         infos = summoners_by_ids([p["summonerId"] for p in out if not p["icon"]])
     except LCUOffline:
@@ -1893,16 +1894,16 @@ def recent_players():
 def send_message(conv_id, body, group):
     body = (body or "").strip()
     if not body:
-        return 400, err("EMPTY_MESSAGE", "Boş mesaj gönderilemez")
+        return 400, err("EMPTY_MESSAGE", "Cannot send an empty message")
     if len(body) > 500:
-        return 400, err("MESSAGE_TOO_LONG", "Mesaj çok uzun", max=500)
+        return 400, err("MESSAGE_TOO_LONG", "Message is too long", max=500)
     return lcu.request("POST", f"/lol-chat/v1/conversations/{quote(conv_id, safe='')}/messages",
                        {"body": body, "type": "groupchat" if group else "chat"})
 
 
 # ---------------------------------------------------------------------------
-# Otomatik mod: maçı kabul et, yasakla, seç, rün ve büyüleri uygula.
-# Telefon kilitliyken de çalışsın diye sunucuda, arka planda çalışır.
+# Auto mode: accept the match, ban, pick, apply runes and spells.
+# Runs on the server in the background so it works while the phone is locked.
 # ---------------------------------------------------------------------------
 from collections import deque
 
@@ -1912,7 +1913,7 @@ _auto_done = {"session": None, "actions": set(), "tries": {}, "intent": False, "
 
 
 def load_autopilot():
-    """Diskteki ayarlar (eski tek listeli sürüm de) → rol bazlı ayarlar (kumanda_autopilot)."""
+    """Settings on disk (including the old single-list format) -> per-role settings (kumanda_autopilot)."""
     try:
         with open(AUTO_FILE) as f:
             return autopilot.load(json.load(f))
@@ -1924,7 +1925,7 @@ _auto = load_autopilot()
 
 
 def save_autopilot(a):
-    """Telefondan gelen ayarları doğrulayıp kaydeder."""
+    """Validates and saves settings from the phone."""
     try:
         new = autopilot.validate(a)
     except autopilot.InvalidSettings as e:
@@ -1934,16 +1935,16 @@ def save_autopilot(a):
     with open(AUTO_FILE, "w") as f:
         json.dump(_auto, f)
     if new["enabled"]:
-        auto_log("Otomatik mod açıldı", "autopilot_enabled")
+        auto_log("Auto mode enabled", "autopilot_enabled")
     else:
-        auto_log("Ayarlar kaydedildi", "settings_saved")
+        auto_log("Settings saved", "settings_saved")
     return 200, {"message": None}
 
 
 def auto_log(text, code, **params):
-    """Otomatik mod kaydı: Türkçe `text` + dilden bağımsız `code`/`params`."""
+    """Auto mode log entry: fallback `text` + language independent `code`/`params`."""
     _auto_events.appendleft({"time": time.strftime("%H:%M:%S"), "text": text, "code": code, "params": params})
-    print(f"  otomatik: {text}")
+    print(f"  auto: {text}")
 
 
 def champ_name_of(cid):
@@ -1954,7 +1955,7 @@ def autopilot_state():
     info = perk_info()
     icon = lambda pid: (info.get(pid) or {}).get("icon", "")
     pages = [{"id": p["id"], "name": p.get("name", ""),
-              # Şerit için: ana rün ve ikincil ağaç simgeleri (şampiyon seçimindeki rün düğmesi gibi)
+              # For the strip: keystone and secondary tree icons (like the champ select rune button)
               "keystone": icon((p.get("selectedPerkIds") or [None])[0]), "secondary": icon(p.get("subStyleId"))}
              for p in lcu.get("/lol-perks/v1/pages") or []
              if p.get("isValid", True) and not p.get("isTemporary")]
@@ -1977,14 +1978,14 @@ def _auto_champ_select(s):
     me = s.get("localPlayerCellId")
     mine = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
     planning = (s.get("timer") or {}).get("phase") == "PLANNING"
-    # Atanan rolün listeleri; rol atanmayan modlarda (ARAM, Normal Kör…) seçim/yasak yok
+    # Lists of the assigned role; no pick/ban in modes without roles (ARAM, Blind Pick...)
     position = mine.get("assignedPosition")
     picks, bans = autopilot.lists_for(_auto, position)
     pick_ids = [p["id"] for p in picks]
 
-    # Alınmış/yasaklanmış şampiyonlar: tamamlanmış eylemler ve rakiplerin kilitledikleri.
-    # Takım arkadaşlarının gösterdikleri ya da sırası gelip seçmekte oldukları ayrı tutulur
-    # (onları kapmayız, yasaklamayız). Kendi gösterdiğim şampiyon engel değildir.
+    # Taken/banned champions: completed actions and enemy locks.
+    # Teammates' hovers or champions they are picking now are kept apart
+    # (we neither snipe nor ban them). My own hover is not a blocker.
     taken, team_claims = set(), set()
     for p in s.get("theirTeam", []):
         if p.get("championId"):
@@ -2022,15 +2023,15 @@ def _auto_champ_select(s):
             return cid
         return None
 
-    # 1) Gösterme aşaması: rolün ilk uygun şampiyonunu göster (kullanıcı kendisi göstermediyse)
+    # 1) Planning phase: hover the role's first available champion (unless the user hovered one)
     if planning and my_pick and pick_ids and not _auto_done["intent"]:
         _auto_done["intent"] = True
         cid = None if my_intent else first_available(pick_ids, "pickable")
         if cid:
             lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{my_pick['id']}", {"championId": cid})
-            auto_log(f"{champ_name_of(cid)} gösterildi", "champ_hovered", championId=cid, champion=champ_name_of(cid))
+            auto_log(f"{champ_name_of(cid)} hovered", "champ_hovered", championId=cid, champion=champ_name_of(cid))
 
-    # 2) Sıra bende: rolün listesinden yasakla veya seç
+    # 2) My turn: ban or pick from the role's list
     if not planning:
         for group in s.get("actions", []):
             for a in group:
@@ -2045,27 +2046,27 @@ def _auto_champ_select(s):
                 cid = first_available(prefs, "bannable" if kind == "ban" else "pickable")
                 if not cid:
                     _auto_done["actions"].add(a["id"])
-                    auto_log(f"Uygun şampiyon kalmadı, {'yasak' if kind == 'ban' else 'seçim'} sana kaldı",
+                    auto_log(f"No champion left, the {'ban' if kind == 'ban' else 'pick'} is up to you",
                              "no_champion_left", kind=kind)
                     continue
-                time.sleep(1.5)  # istemci ekranının yetişmesi için kısa bekleme
+                time.sleep(1.5)  # short wait so the client UI can catch up
                 st, d = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{a['id']}",
                                     {"championId": cid, "completed": True})
-                ok_text, fail_text = ("yasaklandı", "yasaklanamadı") if kind == "ban" else ("kilitlendi", "kilitlenemedi")
+                ok_text, fail_text = ("banned", "ban failed") if kind == "ban" else ("locked", "lock failed")
                 ok_code, fail_code = ("champ_banned", "champ_ban_failed") if kind == "ban" else ("champ_locked", "champ_lock_failed")
                 if 200 <= st < 300:
                     _auto_done["actions"].add(a["id"])
                     auto_log(f"{champ_name_of(cid)} {ok_text}", ok_code, championId=cid, champion=champ_name_of(cid))
                 else:
-                    # Arada biri almış olabilir: sonraki döngüde listeyi yeniden değerlendirip dener
+                    # Someone may have taken it meanwhile: the next tick re-evaluates the list and retries
                     tries = _auto_done["tries"][a["id"]] = _auto_done["tries"].get(a["id"], 0) + 1
                     if tries >= MAX_LOCK_TRIES:
                         _auto_done["actions"].add(a["id"])
                     auto_log(f"{champ_name_of(cid)} {fail_text} ({st})", fail_code,
                              championId=cid, champion=champ_name_of(cid), status=st)
 
-    # 3) Şampiyon kilitlenince: o şampiyonun bu roldeki büyüleri ve rünleri (listede yoksa dokunulmaz).
-    # Seçim eylemi olan modlarda yalnız tamamlanmış seçim sayılır (gösterilen şampiyona uygulanmaz).
+    # 3) Once a champion is locked: its spells and runes for this role (untouched if not in the list).
+    # In modes with pick actions only a completed pick counts (not applied to a hovered champion).
     locked = my_pick_done if my_pick_any else (mine.get("championId") or 0)
     if locked and _auto_done["loadout"] != locked:
         _auto_done["loadout"] = locked
@@ -2079,37 +2080,37 @@ def _apply_loadout(entry):
         mode, _ = current_map()
         note = apply_spells(entry["spells"], mode)
         if not note:
-            auto_log("Büyüler ayarlandı", "spells_set")
+            auto_log("Spells set", "spells_set")
         else:
-            auto_log(f"Büyüler ayarlanamadı: {note['text']}", "spells_failed",
+            auto_log(f"Could not set spells: {note['text']}", "spells_failed",
                      reason=note["code"], **note["params"])
     runes = entry["runes"]
     if runes == "recommended":
         st, d = apply_recommended({"index": 0, "withSpells": False})
         if st == 409:
-            auto_log("Önerilen rünler için boş sayfa yok; telefondan bir kez sayfa seçmelisin", "runes_need_page")
+            auto_log("No free page for recommended runes; pick a page once from the phone", "runes_need_page")
         elif 200 <= st < 300:
-            auto_log("Önerilen rünler uygulandı", "runes_applied")
+            auto_log("Recommended runes applied", "runes_applied")
         else:
-            auto_log(f"Rünler uygulanamadı ({st})", "runes_failed", status=st)
+            auto_log(f"Could not apply runes ({st})", "runes_failed", status=st)
     elif runes != "none":
         st, d = lcu.request("PUT", "/lol-perks/v1/currentpage", int(runes))
         if 200 <= st < 300:
-            auto_log("Rün sayfası seçildi", "rune_page_set")
+            auto_log("Rune page selected", "rune_page_set")
         else:
-            auto_log(f"Rün sayfası seçilemedi ({st})", "rune_page_failed", status=st)
+            auto_log(f"Could not select rune page ({st})", "rune_page_failed", status=st)
 
 
-# Bildirim olayları (maç bulundu, yasaklama/seçim sırası) aynı döngüde tespit edilir
+# Notification events (match found, ban/pick turn) are detected in the same loop
 PUSH = push_mod.PushService(DATA_DIR, host_fn=lambda: push_host())
 _push_detector = push_events.EventDetector()
 _activity = live_activity.ActivityTracker()
-_activity_queue = {"name": None}  # bu döngünün sıra adı (sıraya girerken bir kez okunur)
+_activity_queue = {"name": None}  # queue name for this cycle (read once when queueing)
 
 
 def _activity_tick(phase, rc, session):
-    """iPhone Live Activity: görünür durum değiştiyse güncelle/bitir. Sıra adı ve sıra süresi döngü
-    başına bir kez okunur."""
+    """iPhone Live Activity: update/end it if the visible state changed. Queue name and queue time are read
+    once per cycle."""
     search = None
     if phase in ("Matchmaking", "ReadyCheck", "ChampSelect"):
         if _activity_queue["name"] is None:
@@ -2129,14 +2130,14 @@ def _activity_tick(phase, rc, session):
                               champ_name=lambda cid: champ_name_of(cid)[:32], auto=bool(_auto.get("enabled")))
     PUSH.activity(change)
     if change is None and _activity.state is None and phase not in ("Matchmaking", "ReadyCheck", "ChampSelect"):
-        PUSH.end_orphan_activities()  # etkinlik gerektirmeyen aşama: önceki çalışmadan kalanı kapat
+        PUSH.end_orphan_activities()  # phase without an activity: close leftovers from a previous run
 
 
 def autopilot_tick():
-    """Otomatik mod döngüsünün bir adımı: otomatik mod ya da otomatik kabul açıksa veya bildirim
-    alacak cihaz varsa istemciyi okur. Bildirim olayları, otomasyon harekete geçmeden önce aynı anlık
-    görüntüden tespit edilir; gönderim kuyruğa atılır, bu döngüyü bekletmez. Otomatik kabul, otomatik
-    moddan (şampiyon seçimi otomasyonu) bağımsızdır."""
+    """One step of the auto mode loop: reads the client if auto mode or auto accept is on, or a device
+    wants notifications. Notification events are detected from the same snapshot before automation acts;
+    sending is queued and does not block this loop. Auto accept is independent of auto mode (champ select
+    automation)."""
     auto_on = bool(_auto.get("enabled"))
     accept_on = bool(_auto.get("autoAccept"))
     push_on = PUSH.active()
@@ -2152,7 +2153,7 @@ def autopilot_tick():
     except LCUOffline:
         _push_detector.update(None)
         if activity_on:
-            change = _activity.update(None)  # istemci kapandı: etkinliği bitir
+            change = _activity.update(None)  # client closed: end the activity
             PUSH.activity(change)
             if change is None:
                 PUSH.end_orphan_activities()
@@ -2171,15 +2172,15 @@ def autopilot_tick():
         if rc.get("playerResponse") == "None":
             st, _ = lcu.request("POST", "/lol-matchmaking/v1/ready-check/accept")
             if 200 <= st < 300:
-                auto_log("Maç kabul edildi", "match_accepted")
+                auto_log("Match accepted", "match_accepted")
             else:
-                auto_log(f"Maç kabul edilemedi ({st})", "match_accept_failed", status=st)
+                auto_log(f"Could not accept match ({st})", "match_accept_failed", status=st)
     if not auto_on:
         return
     if phase == "ChampSelect":
         _auto_champ_select(session)
     else:
-        _auto_reset()  # kaçış / yeni sıra: sonraki seçim temiz başlar (oturum kimliği aynı ya da boş gelse bile)
+        _auto_reset()  # dodge / new queue: the next select starts clean (even if the session id repeats or is empty)
 
 
 def autopilot_loop():
@@ -2189,13 +2190,13 @@ def autopilot_loop():
             autopilot_tick()
         except LCUOffline:
             pass
-        except Exception as e:  # otomasyon hiçbir zaman sunucuyu düşürmesin
-            auto_log(f"Hata: {e}", "error", error=str(e))
+        except Exception as e:  # automation must never take the server down
+            auto_log(f"Error: {e}", "error", error=str(e))
             time.sleep(3)
 
 
 def skins_state():
-    """Kilitlenen şampiyonun açık kostümleri ve açık renkleri."""
+    """Owned skins and chromas of the locked champion."""
     car = lcu.get("/lol-champ-select/v1/skin-carousel-skins") or []
     out, locked = [], 0
     for sk in car:
@@ -2220,12 +2221,12 @@ def set_skin(skin_id):
         allowed.add(sk["id"])
         allowed.update(c["id"] for c in sk["chromas"])
     if skin_id not in allowed:
-        return 400, err("SKIN_NOT_SELECTABLE", "Bu kostüm seçilemiyor")
+        return 400, err("SKIN_NOT_SELECTABLE", "This skin cannot be selected")
     return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin_id})
 
 
 def asset(path):
-    """İstemcinin oyun içi görsellerini (büyü/rün simgeleri) telefona iletir."""
+    """Forwards client game images (spell/rune icons) to the phone."""
     icons = _cache["icons"]
     data = icons.get(path)
     if data is None:
@@ -2250,11 +2251,11 @@ def champion_icon(cid):
 
 
 # ---------------------------------------------------------------------------
-# Telefona gönderilen sadeleştirilmiş durum
+# Simplified state sent to the phone
 # ---------------------------------------------------------------------------
 def time_left(timer):
-    """Kalan saniye. İstemci süreyi sadece bir şey değişince güncelliyor,
-    bu yüzden son güncellemeden bu yana geçen zamanı çıkarıyoruz."""
+    """Seconds left. The client updates the timer only when something changes,
+    so we subtract the time since the last update."""
     if timer.get("isInfinite"):
         return 0
     left = timer.get("adjustedTimeLeftInPhase") or 0
@@ -2265,7 +2266,7 @@ def time_left(timer):
 
 
 def time_total(timer):
-    """Aşamanın toplam saniyesi (süre çubuğunun tam boyu); süresizse 0."""
+    """Total seconds of the phase (full timer bar length); 0 if untimed."""
     if timer.get("isInfinite"):
         return 0
     return max(0, int((timer.get("totalTimeInPhase") or 0) / 1000))
@@ -2276,8 +2277,8 @@ _last_snapshot = None
 
 
 def record_snapshot(s, extra):
-    """Şampiyon seçimindeki ham veriyi (sadece değiştiğinde) yerel dosyaya yazar.
-    Sorun çıkınca tahmin yerine gerçek veriye bakabilmek için."""
+    """Writes raw champ select data to a local file (only when it changes).
+    So that problems can be checked against real data instead of guesses."""
     global _last_snapshot
     key = json.dumps({
         "timer": (s.get("timer") or {}).get("phase"),
@@ -2301,14 +2302,14 @@ def record_snapshot(s, extra):
         pass
 
 
-# İstemci alanı -> bizim tür adımız, ve istek adresindeki adı
+# Client field -> our type name, and its name in the request path
 SWAP_FIELDS = {"positionSwaps": "position", "pickOrderSwaps": "order", "trades": "trade"}
 SWAP_PATHS = {"position": "position-swaps", "order": "pick-order-swaps", "trade": "trades"}
 SWAP_OPS = {"request", "accept", "decline", "cancel"}
 
 
 def fallback_allowed(kind, taken):
-    """İstemcinin seçilebilir/yasaklanabilir listesi boş gelirse kendi listemizi kurarız."""
+    """If the client's pickable/bannable list is empty we build our own."""
     if kind == "ban":
         ids = [c["id"] for c in champions()]
     else:
@@ -2322,40 +2323,40 @@ def fallback_allowed(kind, taken):
 
 
 def visible_name(p):
-    """Şampiyon seçiminde takım arkadaşının adı - istemci gösteriyorsa.
+    """A teammate's name in champ select, if the client shows it.
 
-    Dereceli maçlarda Riot adları gizleyebilir: `nameVisibilityType` "HIDDEN" ise ad gönderilmez ve
-    gösterilmez (Riot kuralı; gizli adı başka yoldan bulmaya çalışmıyoruz). "VISIBLE" (normal/özel oyun)
-    ve "UNHIDDEN" (dereceli maçta adı açık oyuncu: kendin, birlikte sıraya girdiklerin…) gösterilir."""
+    In ranked Riot may hide names: with `nameVisibilityType` "HIDDEN" the name is neither sent nor
+    shown (Riot rule; we never try to find a hidden name another way). "VISIBLE" (normal/custom game)
+    and "UNHIDDEN" (a visible player in ranked: yourself, your premades...) are shown."""
     if (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN":
         return ""
     return p.get("gameName") or ""
 
 
 def is_bot(p):
-    """Şampiyon seçimindeki oyuncu bir bot mu?
+    """Is this champ select player a bot?
 
-    Kayıtlı gerçek oturumlarda (özel oyun, kuyruk 3100) botlar `isHumanoid: true`, `summonerId: 0`,
-    boş `gameName` ve `nameVisibilityType: "VISIBLE"` ile geliyor; insan oyuncularda `isHumanoid` false.
-    Adı gizli (HIDDEN) oyuncular hakkında tahmin yürütmeyiz: istemci açıkça bot demedikçe "bot" sayılmaz."""
+    In recorded real sessions (custom game, queue 3100) bots come with `isHumanoid: true`, `summonerId: 0`,
+    empty `gameName` and `nameVisibilityType: "VISIBLE"`; human players have `isHumanoid` false.
+    We do not guess about HIDDEN players: they are not bots unless the client says so explicitly."""
     if p.get("isHumanoid") is True:
         return True
     hidden = (p.get("nameVisibilityType") or "VISIBLE").upper() == "HIDDEN"
     return not hidden and not p.get("summonerId") and not p.get("gameName")
 
 
-# Rün sayfası ve büyü seçimi olmayan modlar (Arena: güçlendirmeler, Sıçra sabit; Swarm: PvE).
+# Modes without rune pages and spell choice (Arena: augments, fixed Flash; Swarm: PvE).
 NO_LOADOUT_MODES = {"CHERRY", "STRAWBERRY"}
 _mode_features = {"key": None, "value": None}
 
 
 def mode_features(session):
-    """Bu şampiyon seçiminde yasak, rün ve sihirdar büyüsü var mı?
+    """Does this champ select have bans, runes and summoner spells?
 
-    - Yasak: istemcinin eylem listesinde yasak eylemi varsa (kör seçim, ARAM, özel oyun… yok).
-      `bans.numBans` her modda 0 geldiği için güvenilmez.
-    - Rün ve büyü: NO_LOADOUT_MODES'ta yok; büyü ayrıca moda uygun büyü yoksa yok.
-    Mod bilgisi oturum başına bir kez okunur."""
+    - Bans: if the client's action list has a ban action (none in blind pick, ARAM, custom...).
+      `bans.numBans` is 0 in every mode, so it is unreliable.
+    - Runes and spells: none in NO_LOADOUT_MODES; spells also none if the mode has no valid spell.
+    Mode info is read once per session."""
     has_bans = any(a.get("type") == "ban" for group in session.get("actions", []) for a in group)
     key = (session.get("gameId"), session.get("queueId"))
     if _mode_features["key"] != key:
@@ -2368,10 +2369,10 @@ def mode_features(session):
     return {"hasBans": has_bans, **_mode_features["value"]}
 
 def bench_state(session):
-    """ARAM bankı: kimsenin seçmediği, takas edilebilecek şampiyonlar.
+    """ARAM bench: champions nobody picked that can be swapped in.
 
-    Kayıtlı ARAM oturumlarında (kuyruk 450) `benchEnabled: true` ve
-    `benchChampions: [{"championId", "isPriority"}]` geliyor. Bank kapalıysa None."""
+    Recorded ARAM sessions (queue 450) have `benchEnabled: true` and
+    `benchChampions: [{"championId", "isPriority"}]`. None if the bench is off."""
     if not session.get("benchEnabled"):
         return None
     out = []
@@ -2383,7 +2384,7 @@ def bench_state(session):
 
 
 def rerolls_remaining(session):
-    """Kalan yeniden zar atma hakkı; istemci zar atmaya izin vermiyorsa 0."""
+    """Rerolls left; 0 if the client does not allow rerolling."""
     if not session.get("allowRerolling"):
         return 0
     n = session.get("rerollsRemaining") or 0
@@ -2391,11 +2392,11 @@ def rerolls_remaining(session):
 
 
 def aram_subset(session, my_action):
-    """Yeni ARAM: seçim başında oyuncuya sunulan 2–3 şampiyon.
+    """New ARAM: the 2 or 3 champions offered to the player at the start of the pick.
 
-    Oturumda `allowSubsetChampionPicks: true` ve seçim eylemimiz sürüyorsa, sunulan şampiyonlar
-    `GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list` ile okunur (istemcide
-    `inventoryDraft.subsetChampionIds`). Seçim bitince veya liste boşsa None."""
+    If the session has `allowSubsetChampionPicks: true` and our pick action is running, the offered champions
+    are read with `GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list` (in the client
+    `inventoryDraft.subsetChampionIds`). None once picked or if the list is empty."""
     if not session.get("allowSubsetChampionPicks"):
         return None
     if not my_action or my_action.get("type") != "pick" or my_action.get("intent"):
@@ -2406,26 +2407,26 @@ def aram_subset(session, my_action):
 
 
 def bench_swap(champion_id):
-    """Kendi şampiyonunu banktaki bir şampiyonla değiştirir (ARAM).
+    """Swaps your champion with one on the bench (ARAM).
 
-    Sadece bank açıkken ve şampiyon şu an bankta duruyorsa istemciye gönderilir."""
+    Sent to the client only while the bench is on and the champion is on the bench now."""
     s = lcu.get("/lol-champ-select/v1/session")
     bench = bench_state(s) if s else None
     if bench is None or champion_id not in {b["championId"] for b in bench}:
-        return 409, err("BENCH_CHAMPION_UNAVAILABLE", "Bu şampiyon bankta değil", championId=champion_id)
+        return 409, err("BENCH_CHAMPION_UNAVAILABLE", "This champion is not on the bench", championId=champion_id)
     return lcu.request("POST", f"/lol-champ-select/v1/session/bench/swap/{champion_id}")
 
 
 def reroll():
-    """Şampiyonu yeniden zar at (ARAM); sadece istemci izin veriyorsa ve hak kaldıysa."""
+    """Rerolls the champion (ARAM); only if the client allows it and rerolls are left."""
     s = lcu.get("/lol-champ-select/v1/session")
     if not s or rerolls_remaining(s) <= 0:
-        return 409, err("REROLL_NOT_ALLOWED", "Yeniden zar atma hakkın yok")
+        return 409, err("REROLL_NOT_ALLOWED", "No rerolls left")
     return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
 
 
 def _normalized_session(s):
-    """Oturumun liste/sözlük alanları istemciden null (ya da bozuk) gelebilir; boş değerle değiştir."""
+    """Session list/dict fields can come null (or broken) from the client; replace with empty values."""
     def players(v):
         return [p for p in v if isinstance(p, dict)] if isinstance(v, list) else []
     return {**s,
@@ -2444,13 +2445,13 @@ def champ_select_state():
     planning = timer.get("phase") == "PLANNING"
 
     my_action = None
-    my_next_pick = None  # gösterme aşamasında kullanılacak seçim eylemimiz
+    my_next_pick = None  # our pick action used in the planning (hover) phase
     bans = []
-    acting = {}  # şu an sırası olan oyuncular: cellId -> "pick"/"ban"
-    current_type = None  # şu an süren eylemin türü: "ban" / "pick" (planlamada yok)
+    acting = {}  # players whose turn it is: cellId -> "pick"/"ban"
+    current_type = None  # type of the running action: "ban" / "pick" (none in planning)
     for group in s.get("actions", []):
         for a in group:
-            # Boş yasak (-1) bir şampiyon değil, listeye alma.
+            # An empty ban (-1) is not a champion, skip it.
             if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
                 bans.append(a["championId"])
             if a.get("isInProgress") and not a.get("completed") and not planning:
@@ -2470,12 +2471,12 @@ def champ_select_state():
                 }
 
     mine_p = next((p for p in s.get("myTeam", []) if p.get("cellId") == me), {})
-    # Seçim sırası gelince, gösterme aşamasında gösterdiğimiz şampiyon hazır seçili gelsin.
+    # On our pick turn, preselect the champion we hovered in planning.
     if my_action and my_action["type"] == "pick" and not my_action["championId"]:
         my_action["championId"] = mine_p.get("championPickIntent") or 0
 
-    # Gösterme (planlama) aşaması: henüz sıra kimsede değil ama kendi seçim
-    # eylemimize şampiyon yazarak takıma "bunu oynayacağım" diyebiliriz.
+    # Planning (hover) phase: nobody's turn yet, but writing a champion to our pick
+    # action tells the team "I will play this".
     if planning and my_next_pick:
         my_action = {
             "id": my_next_pick.get("id"),
@@ -2484,7 +2485,7 @@ def champ_select_state():
             "intent": True,
         }
 
-    # Takas/değişim istekleri: her takım arkadaşı için {tür: {id, state}}
+    # Swap/trade requests: for each teammate {type: {id, state}}
     swaps = {}
     for field, kind in SWAP_FIELDS.items():
         for x in s.get(field) or []:
@@ -2496,8 +2497,8 @@ def champ_select_state():
             "cellId": p.get("cellId"),
             "swaps": {} if p.get("cellId") == me else swaps.get(p.get("cellId"), {}),
             "championId": locked or p.get("championPickIntent") or 0,
-            "locked": bool(locked),           # kilitledi mi, yoksa sadece üzerine mi geldi
-            "acting": acting.get(p.get("cellId")),  # şu an sırası onda mı
+            "locked": bool(locked),           # locked, or only hovered
+            "acting": acting.get(p.get("cellId")),  # is it their turn now
             "position": (p.get("assignedPosition") or "").upper(),
             "isMe": p.get("cellId") == me,
             "name": visible_name(p),
@@ -2508,12 +2509,12 @@ def champ_select_state():
     def enemy(p):
         locked = p.get("championId") or 0
         return {
-            # Riot rakibin gösterdiği şampiyonu normalde göndermez; gönderirse gösteririz.
+            # Riot normally does not send enemy hovers; if it does, we show them.
             "championId": locked or p.get("championPickIntent") or 0,
             "locked": bool(locked),
             "acting": acting.get(p.get("cellId")),
             "position": (p.get("assignedPosition") or "").upper(),
-            # Ad sadece istemci gösteriyorsa (gizli adlar gizli kalır); yoksa uygulama "Bot" / "Rakip N" yazar.
+            # Name only if the client shows it (hidden stays hidden); else the app shows "Bot" / "Enemy N".
             "name": visible_name(p),
             "bot": is_bot(p),
         }
@@ -2523,7 +2524,7 @@ def champ_select_state():
     source = None
     if my_action:
         kind = "pickable" if my_action["type"] == "pick" else "bannable"
-        # İstemci yasak başında sadece [-1] ("yasak yok") gönderebiliyor; geçersizleri at.
+        # At ban start the client may send only [-1] ("no ban"); drop invalid ids.
         allowed = [i for i in (lcu.get(f"/lol-champ-select/v1/{kind}-champion-ids") or []) if isinstance(i, int) and i > 0]
         source = "client"
         if not allowed:
@@ -2535,7 +2536,7 @@ def champ_select_state():
     record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source,
                         "subset": subset})
 
-    # Yasakları takımlara ayırıp sakla: oyun başlayınca analizde gösterilecek.
+    # Keep bans split by team: shown in the analysis once the game starts.
     my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
     mine_b, theirs_b = [], []
     for group in s.get("actions", []):
@@ -2556,35 +2557,35 @@ def champ_select_state():
         "myPosition": (mine.get("assignedPosition") or "").upper(),
         "spells": [mine.get("spell1Id") or 0, mine.get("spell2Id") or 0],
         "skinId": mine.get("selectedSkinId") or 0,
-        # Kostüm, şampiyon kilitlendikten sonra seçilebilir
+        # A skin can be chosen once the champion is locked
         "skinSelectable": bool(s.get("allowSkinSelection", True)) and bool(mine.get("championId")),
         "timerPhase": timer.get("phase", ""),
-        # Şu an süren eylemlerin türü ("ban" / "pick"); planlama ve son hazırlıkta None.
+        # Type of the running actions ("ban" / "pick"); None in planning and finalization.
         "currentActionType": current_type,
-        # İstemci "Çık" düğmesini gösteriyor mu (özel oyunlarda evet, eşleşmeli maçlarda hayır)
+        # Does the client show the "Quit" button (yes in custom games, no in matchmade games)
         "canQuit": bool(s.get("showQuitButton")),
         "timeLeft": time_left(timer),
-        # Aşamanın toplam süresi (telefondaki azalan çizgi için)
+        # Total phase time (for the shrinking bar on the phone)
         "timeTotal": time_total(timer),
-        # Takım 1 = mavi (sol alttan başlar), 2 = kırmızı (sağ üstten başlar)
+        # Team 1 = blue (starts bottom left), 2 = red (starts top right)
         "side": "red" if mine.get("team") == 2 else "blue",
         **mode_features(s),
         "queueName": qname,
-        "queueNameCode": qcode,              # ad sunucuda üretildiyse dolu (ör. custom_draft), yoksa None
+        "queueNameCode": qcode,              # set if the name is made by this server (e.g. custom_draft), else None
         "queueNameParams": qparams,
         "bansMine": [cid for cid in _last_bans["mine"]],
         "bansTheirs": [cid for cid in _last_bans["theirs"]],
-        # ARAM: kimsenin seçmediği şampiyonlar ("Kullanılabilir şampiyonlar"); bank yoksa None
+        # ARAM: champions nobody picked ("Available champions"); None without a bench
         "bench": bench_state(s),
-        # ARAM: seçim başında sunulan 2–3 şampiyon (seçim sürerken); yoksa None
+        # ARAM: the 2 or 3 champions offered at pick start (while picking); else None
         "subset": subset,
-        # Kalan yeniden zar atma hakkı (istemci izin vermiyorsa 0)
+        # Rerolls left (0 if the client does not allow it)
         "rerollsRemaining": rerolls_remaining(s),
     }
 
 
-_loading_since = None  # yükleme ekranının başladığı an (oyun fazına girişte)
-_game_loaded = False   # bu maçta oyunun başladığı bir kez görüldü: olay listesi artık istenmez
+_loading_since = None  # when the loading screen started (on entering the game phase)
+_game_loaded = False   # game start seen once in this match: no more event list requests
 LIVE_API = "https://127.0.0.1:2999/liveclientdata"
 
 
@@ -2594,32 +2595,32 @@ def _live_json(path):
 
 
 def reset_loading_timer():
-    """Oyun fazından çıkınca bir sonraki yükleme ekranı için sayacı sıfırla."""
+    """Resets the timer for the next loading screen after leaving the game phase."""
     global _loading_since, _game_loaded
     _loading_since = None
     _game_loaded = False
 
 
 def game_started(events, game_time):
-    """Oyun gerçekten başladı mı? Oyun içi veri servisi (2999) yükleme ekranında da cevap verir;
-    asıl işaret, yükleme bitince gelen "GameStart" olayıdır. Olay listesi okunamazsa oyun süresine bakılır."""
+    """Has the game really started? The live data service (2999) also answers on the loading screen;
+    the real sign is the "GameStart" event after loading. If the events cannot be read, game time is used."""
     if any(isinstance(e, dict) and e.get("EventName") == "GameStart" for e in events or []):
         return True
     return game_time >= 2
 
 
 def current_game_mode():
-    """Oynanan/kurulan oyunun modu (ör. "CLASSIC", "TFT"); bilinmiyorsa ""."""
+    """Mode of the game being played/set up (e.g. "CLASSIC", "TFT"); "" if unknown."""
     gs = lcu.get("/lol-gameflow/v1/session") or {}
     q = (gs.get("gameData") or {}).get("queue") or {}
     return str(q.get("gameMode") or (gs.get("map") or {}).get("gameMode") or "")
 
 
 def game_status():
-    """Yükleme ekranı mı, oyun mu?
+    """Loading screen or game?
 
-    Not: yükleme yüzdesi hiçbir yerel kaynaktan alınamıyor (Riot paylaşmıyor); bunun yerine
-    yükleme ekranında geçen süre (`loadingSeconds`) gönderilir."""
+    Note: no local source gives the loading percentage (Riot does not share it); instead
+    the time spent on the loading screen (`loadingSeconds`) is sent."""
     global _loading_since, _game_loaded
     now = time.time()
     if _loading_since is None:
@@ -2627,15 +2628,15 @@ def game_status():
     game_time, events = 0.0, None
     try:
         game_time = float(_live_json("gamestats").get("gameTime") or 0)
-        # Olay listesi maçın başından beri her şeyi taşır ve büyür; yalnız "oyun başladı mı" için gerekir.
-        # Başladığı bir kez görüldükten sonra maç bitene kadar yeniden istenmez.
+        # The event list carries everything since match start and grows; it is needed only for "has it started".
+        # Once start is seen it is not requested again until the match ends.
         if not _game_loaded:
             events = (_live_json("eventdata") or {}).get("Events") or []
             events = events if isinstance(events, list) else []
     except (OSError, ValueError, AttributeError, http.client.HTTPException):
         pass
     if _game_loaded and game_time <= 0:
-        # Oyun servisi artık cevap vermiyor (maç bitiyor): eskiden de bu durumda "yükleniyor" dönerdi.
+        # The game service no longer answers (match ending): "loading" is returned, as before.
         return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
     if _game_loaded or game_started(events, game_time):
         _game_loaded = True
@@ -2643,23 +2644,23 @@ def game_status():
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 
 
-# Bu masaüstünün çalışabildiği en eski telefon uygulaması. Daha eskisi bağlanınca uygulama (bu alanı bilen
-# sürümlerde) "Güncelleme gerekli" ekranını gösterir. Eski uygulamaları bozan bir sürüm çıkarken ELLE yükseltilir
-# (ör. "1.7.0"); bozmayan sürümlerde dokunulmaz. 1.6.0 = App Store'daki ilk "League Remote" sürümü: kimse kilitlenmez.
+# Oldest phone app this desktop works with. When an older one connects, the app (in versions that know this field)
+# shows an "Update required" screen. Raise it BY HAND when a release breaks old apps (e.g. "1.7.0"); leave it
+# alone otherwise. 1.6.0 = the first "League Remote" release on the App Store: nobody is locked out.
 MIN_APP_VERSION = "1.6.0"
 
 
 def server_version():
-    """Kumanda sürümü (masaüstü uygulamasıyla aynı numara); Profil > Uygulama > Sürüm'de gösterilir."""
+    """Server version (same number as the desktop app); shown in Profile > App > Version."""
     try:
-        from kumanda_desktop import __version__  # yalnızca standart kütüphane içe aktarır
+        from kumanda_desktop import __version__  # imports only the standard library
         return __version__
     except Exception:
         return ""
 
 
 def client_locale():
-    """İstemcinin dili (ör. "tr_TR"). Bir kez alınıp saklanır."""
+    """The client's locale (e.g. "tr_TR"). Fetched once and kept."""
     with _cache_lock:
         if not _cache.get("locale"):
             _cache["locale"] = (lcu.get("/riotclient/region-locale") or {}).get("locale") or None
@@ -2670,7 +2671,7 @@ BOT_DIFFICULTIES = ("RSINTRO", "RSBEGINNER", "RSINTERMEDIATE")
 
 
 def available_bots():
-    """Özel oyunda eklenebilecek bot şampiyonları ve zorlukları."""
+    """Bot champions and difficulties that can be added in a custom game."""
     return [{"id": b["id"], "difficulties": b.get("botDifficulties") or []}
             for b in lcu.get("/lol-lobby/v2/lobby/custom/available-bots") or [] if b.get("active")]
 
@@ -2679,13 +2680,13 @@ BOT_LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
 
 
 def _default_bot_position(team, taken):
-    """Rol verilmemiş bot için takımdaki ilk boş rol; hepsi doluysa Orta.
-    İstemci boş rolü kabul etmiyor (400 BAD_JSON_FORMAT)."""
+    """First free role in the team for a bot without one; Middle if all are taken.
+    The client rejects an empty role (400 BAD_JSON_FORMAT)."""
     return next((lane for lane in BOT_LANES if lane not in taken), "MIDDLE")
 
 
 def _team_bot_positions(team, exclude_uuid=""):
-    """Özel oyunda o takımdaki botların rolleri."""
+    """Roles of the bots in that team in a custom game."""
     gc = (lcu.get("/lol-lobby/v2/lobby") or {}).get("gameConfig") or {}
     return {(m.get("botPosition") or "").upper() for m in gc.get(f"customTeam{team}") or []
             if m.get("isBot") and m.get("botUuid") != exclude_uuid}
@@ -2695,11 +2696,11 @@ def _bot_params(a):
     diff = a.get("difficulty") or "RSINTERMEDIATE"
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
-        raise ValueError("geçersiz bot ayarı")
+        raise ValueError("invalid bot settings")
     position = str(a.get("position") or "").upper()
     if position not in BOT_LANES:
         position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
-    # İstemcinin LolLobbyLobbyBotParams biçimi; rol boş olamaz
+    # The client's LolLobbyLobbyBotParams shape; the role cannot be empty
     return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
             "position": position, "botUuid": a.get("botUuid") or ""}
 
@@ -2709,19 +2710,19 @@ def bot_add(a):
 
 
 def _required_id(a, key):
-    """Zorunlu kimlik alanı (metin veya sayı) → metin. Eksik, boş ya da başka türdeyse ValueError (400)."""
+    """Required id field (text or number) -> text. ValueError (400) if missing, empty or another type."""
     v = a[key]
     if isinstance(v, bool) or not isinstance(v, (str, int)) or str(v) == "":
-        raise ValueError(f"geçersiz {key}")
+        raise ValueError(f"invalid {key}")
     return str(v)
 
 
 def bot_remove(a):
     uuid, team = quote(_required_id(a, "botUuid"), safe=""), str(a.get("team") or "100")
     if team not in ("100", "200"):
-        raise ValueError("geçersiz takım")
+        raise ValueError("invalid team")
     name = quote(str(a.get("internalName") or ""), safe="")
-    # Botlarda summonerInternalName boş geliyor; istemcinin kabul ettiği yolu sırayla dene
+    # Bots have an empty summonerInternalName; try the paths the client accepts in turn
     status, data = 404, None
     for n in dict.fromkeys([name, "bot", uuid]):
         status, data = lcu.request("DELETE", f"/lol-lobby/v1/lobby/custom/bots/{n}/{uuid}/{team}")
@@ -2731,7 +2732,7 @@ def bot_remove(a):
 
 
 def bot_update(a):
-    """Zorluk/şampiyon değiştir: önce istemcinin güncelleme adresi, olmazsa çıkar + yeniden ekle."""
+    """Changes difficulty/champion: the client's update path first, else remove + add again."""
     uuid = quote(_required_id(a, "botUuid"), safe="")
     name = quote(str(a.get("internalName") or ""), safe="")
     params = _bot_params(a)
@@ -2746,11 +2747,11 @@ def bot_update(a):
 
 
 def not_ready_restriction(lb, phase):
-    """Lobiye henüz dönmemiş oyuncular (ör. maç sonu ekranında kalan arkadaş).
+    """Players not back in the lobby yet (e.g. a friend still on the post-game screen).
 
-    İstemci onları `ready: false` gösterir ama kısıtlama listesine koymaz; sıraya girmek o zaman
-    INVALID_PLAYER hatası verir. Bunu sahte bir kısıtlama olarak bildiriyoruz ki düğme kapansın.
-    Yalnız Lobby aşamasında ve kendimiz hazırken (sırada herkes `ready: false` görünür).
+    The client shows them as `ready: false` but not in the restriction list; queueing then fails
+    with INVALID_PLAYER. We report it as a synthetic restriction so the button is disabled.
+    Only in the Lobby phase and while we are ready (in queue everyone looks `ready: false`).
     """
     if phase != "Lobby" or not (lb.get("localMember") or {}).get("ready"):
         return []
@@ -2758,17 +2759,17 @@ def not_ready_restriction(lb, phase):
     return [{"code": "PlayersNotReady", "puuids": waiting, "args": {}}] if waiting else []
 
 
-# İstemcinin leaver-buster uyarıları: bilgisayarda bir pencerede onaylanmaları gerekir (bazıları "kabul ediyorum"
-# yazdırır). Telefondan onaylatmıyoruz; yalnız "bilgisayarda bekleyen bir uyarı var" diye gösteriyoruz.
+# The client's leaver-buster warnings must be acknowledged in a window on the PC (some make you type "I agree").
+# We do not acknowledge them from the phone; we only show "a warning is waiting on the PC".
 LEAVER_WARNINGS = ("TaintedWarning", "PunishmentIncurred", "PunishedGamesRemaining", "PreLockoutWarning",
                    "OnLockoutWarning", "RankedRestrictedGames")
 
 
 def penalty_state(members=None):
-    """Sıra cezaları: sıra yasağı (dodge/leaver), düşük öncelikli sıra, dereceli kısıtlaması, bekleyen uyarılar,
-    hesap yasağı. Hiçbiri yoksa None.
+    """Queue penalties: queue lockout (dodge/leaver), low priority queue, ranked restriction, pending warnings,
+    account ban. None if there are none.
 
-    Kaynaklar: /lol-lobby/v2/lobby/matchmaking/search-state (errors + lowPriorityData; sıraya girmeye çalışınca dolar),
+    Sources: /lol-lobby/v2/lobby/matchmaking/search-state (errors + lowPriorityData; filled on a queue attempt),
     /lol-leaver-buster/v1/notifications, /lol-leaver-buster/v1/ranked-restriction, /lol-player-behavior/v1/ban.
     """
     out = {}
@@ -2805,7 +2806,7 @@ def penalty_state(members=None):
 
 
 def lobby_members(lb, gc, is_custom):
-    """Lobi üyeleri: ad, profil simgesi, roller. Özel oyunlarda iki takım (100/200), botlar dahil."""
+    """Lobby members: name, profile icon, roles. Custom games have two teams (100/200), bots included."""
     me = (lb.get("localMember") or {}).get("puuid")
     if is_custom and (gc.get("customTeam100") or gc.get("customTeam200")):
         src = [(m, 100) for m in gc.get("customTeam100") or []] + [(m, 200) for m in gc.get("customTeam200") or []]
@@ -2829,7 +2830,7 @@ def lobby_members(lb, gc, is_custom):
             "botPosition": m.get("botPosition") or "",
             "isMe": bool(me) and m.get("puuid") == me,
             "isLeader": bool(m.get("isLeader")),
-            # Lobiye davet edebilir mi (lider bunu açıp kapatabilir: member_invite)
+            # Can invite to the lobby (the leader can toggle it: member_invite)
             "canInvite": bool(m.get("isLeader") or m.get("allowedInviteOthers")),
             "pos1": m.get("firstPositionPreference") or "",
             "pos2": m.get("secondPositionPreference") or "",
@@ -2843,7 +2844,7 @@ def build_state():
     except LCUOffline:
         difflog.note_phase(None)
         st = {"connected": False}
-        # Telefondan League başlatıldıysa: Riot Client açılıyor / oturum bekleniyor / League açılıyor.
+        # If League was launched from the phone: Riot Client starting / waiting for sign-in / League starting.
         stage = LAUNCHER.stage()
         if stage:
             st["launch"] = {"stage": stage}
@@ -2881,30 +2882,30 @@ def build_state():
             st["lobby"] = {
                 "queueId": gc.get("queueId"),
                 "queueName": qname,
-                "queueNameCode": qcode,      # ad sunucuda üretildiyse dolu (ör. custom_sr), yoksa None
+                "queueNameCode": qcode,      # set if the name is made by this server (e.g. custom_sr), else None
                 "queueNameParams": qparams,
                 "isCustom": is_custom,
-                # Özel oyunda seçim türü ve değiştirilebilecek türler (lider değiştirebilir)
+                # Pick type in custom games and the types it can change to (the leader can change it)
                 "pickType": custom_pick_type(gc) if is_custom else None,
-                "tft": is_tft_mode(gc.get("gameMode")),  # TFT: rol seçimi ve şampiyon seçimi yok, lobi 8 kişi
+                "tft": is_tft_mode(gc.get("gameMode")),  # TFT: no role or champion select, lobby of 8
                 "pickTypes": CUSTOM_PRESETS[custom_preset_of(gc)]["pickTypes"] if custom_preset_of(gc) else [],
-                "showPositions": bool(gc.get("showPositionSelector")),  # istemci özel oyunda da açabiliyor
-                # Swiftplay: rol tercihi yerine iki slot (rol + şampiyon); seçilebilir şampiyonlar da gelir
+                "showPositions": bool(gc.get("showPositionSelector")),  # the client can enable it in custom games too
+                # Swiftplay: two slots (role + champion) instead of role preferences; pickable champions included
                 "quickPlay": bool(gc.get("showQuickPlaySlotSelection")),
                 "pos1": lm.get("firstPositionPreference") or "",
                 "pos2": lm.get("secondPositionPreference") or "",
                 "isLeader": True if lm.get("isLeader") is None else bool(lm.get("isLeader")),
-                # Bu sunucu üye komutlarını (member_kick / member_promote / member_invite) biliyor
+                # This server knows the member commands (member_kick / member_promote / member_invite)
                 "memberActions": True,
-                # Özel oyunda diğer takıma geçme komutunu (custom_switch_team) biliyor
+                # Knows the custom game switch team command (custom_switch_team)
                 "switchTeam": True,
                 "maxSize": gc.get("maxLobbySize") or 5,
-                "chatId": lb.get("multiUserChatId") or "",  # lobi sohbet odasının kimliği
-                # Sıraya girmeye engel durumlar (ör. aynı birincil rol). canStartActivity bunlarda bile True kalabiliyor.
+                "chatId": lb.get("multiUserChatId") or "",  # id of the lobby chat room
+                # Conditions blocking queueing (e.g. same primary role). canStartActivity may stay True even then.
                 "restrictions": [{"code": r.get("restrictionCode") or "", "puuids": r.get("puuids") or [],
                                   "args": r.get("restrictionArgs") or {}} for r in lb.get("restrictions") or []]
                                 + not_ready_restriction(lb, phase),
-                # İstemci rolleri burada büyük harfle veriyor (MIDDLE); boşsa seçilmemiş
+                # The client gives roles in upper case here (MIDDLE); empty means unselected
                 "members": lobby_members(lb, gc, is_custom),
                 "maxTeam": gc.get("maxTeamSize") or 5,
             }
@@ -2912,7 +2913,7 @@ def build_state():
                 st["lobby"]["slots"] = [{**{k: v for k, v in sl.items() if k != "perks"}, **quickplay_rune(sl["perks"])}
                                         for sl in quickplay_slots(lm.get("playerSlots") or lcu.get(QP_SLOTS_PATH))]
                 st["lobby"]["slotChampions"] = quickplay_champions()
-                # Öncelikli (az bulunan) roller: Swiftplay'de seçimlerden biri bunlardan olmalı
+                # Scarce (priority) roles: in Swiftplay one of the picks must be one of these
                 # (QPPlayerScarcePositionCoverageRestriction).
                 st["lobby"]["scarcePositions"] = [p for p in lb.get("scarcePositions") or [] if p in QP_ROLES]
 
@@ -2948,12 +2949,12 @@ def build_state():
 
 
 # ---------------------------------------------------------------------------
-# Telefondan gelen komutlar
+# Commands from the phone
 # ---------------------------------------------------------------------------
 POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY", "FILL", "UNSELECTED"}
 
-# Swiftplay (hızlı oyun) lobisi: rol tercihi yerine iki "slot" seçilir; her slot bir rol + o rolde
-# oynanacak şampiyon. İstemci her slota kendi önerdiği rünleri ve büyüleri koyar; biz de aynısını yaparız.
+# Swiftplay lobby: two "slots" instead of role preferences; each slot is a role + the champion to play
+# in it. The client puts its own recommended runes and spells into each slot; so do we.
 QP_SLOTS_PATH = "/lol-lobby/v1/lobby/members/localMember/player-slots"
 QP_ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
 QP_SPELLS = {"TOP": (12, 4), "JUNGLE": (11, 4), "MIDDLE": (14, 4), "BOTTOM": (7, 4), "UTILITY": (14, 4)}
@@ -2968,7 +2969,7 @@ def _int(v):
 
 
 def quickplay_slots(raw):
-    """İstemcinin slot listesi → [{position, championId, skinId, spell1, spell2}] (her zaman 2 slot)."""
+    """Client slot list -> [{position, championId, skinId, spell1, spell2}] (always 2 slots)."""
     out = []
     for sl in (raw if isinstance(raw, list) else [])[:QP_SLOT_COUNT]:
         sl = sl if isinstance(sl, dict) else {}
@@ -2982,7 +2983,7 @@ def quickplay_slots(raw):
 
 
 def quickplay_rune(perks):
-    """Slotun rünleri (istemcinin metin biçimi) → kartta gösterilecek ana rün ve ikincil ağaç simgeleri."""
+    """Slot runes (client text format) -> keystone and secondary tree icons for the card."""
     try:
         p = json.loads(perks) if perks else {}
     except ValueError:
@@ -2999,7 +3000,7 @@ _qp_owned = {"at": 0.0, "ids": []}
 
 
 def quickplay_champions():
-    """Swiftplay'de seçilebilecek şampiyonlar: sahip olunanlar, ücretsiz rotasyon ve kiralıklar (30 sn önbellek)."""
+    """Champions pickable in Swiftplay: owned, free rotation and rentals (30 s cache)."""
     now = time.time()
     if now - _qp_owned["at"] > 30 or not _qp_owned["ids"]:
         ids = []
@@ -3012,7 +3013,7 @@ def quickplay_champions():
 
 
 def _qp_spells(slot, pos):
-    """Rol değişince büyüler: boşsa rolün varsayılanı; ormana Çarp eklenir, ormandan çıkınca Çarp atılır."""
+    """Spells on role change: role default if empty; Smite added for jungle, removed when leaving jungle."""
     s1, s2 = slot["spell1"], slot["spell2"]
     if not s1 or not s2 or s1 == s2:
         return QP_SPELLS[pos]
@@ -3025,7 +3026,7 @@ def _qp_spells(slot, pos):
 
 
 def _qp_perks(cid, pos):
-    """İstemcinin bu şampiyon + rol için önerdiği rünler (istemcinin kendi slot biçiminde, metin)."""
+    """Runes the client recommends for this champion + role (in the client's own slot format, text)."""
     if not cid or not pos:
         return ""
     perks = lcu.get(f"/lol-perks/v1/quick-play-selections/champion/{cid}/position/{pos}")
@@ -3033,35 +3034,35 @@ def _qp_perks(cid, pos):
 
 
 def set_quickplay_slot(a):
-    """Swiftplay slotu değiştir: `index` (0/1), `position`, `championId`, `runes` ("recommended", rün sayfası
-    kimliği ya da {perkIds, primaryStyleId, subStyleId}) ve/veya `spells` ([büyü1, büyü2]).
+    """Changes a Swiftplay slot: `index` (0/1), `position`, `championId`, `runes` ("recommended", a rune page
+    id or {perkIds, primaryStyleId, subStyleId}) and/or `spells` ([spell1, spell2]).
 
-    Diğer slotta aynı rol varsa iki slotun rolleri yer değiştirir (istemci de böyle yapar); aynı şampiyon
-    iki slotta olamaz. Değişen slota istemcinin önerdiği rünler ve role uygun büyüler konur."""
-    index = a["index"]  # eksikse KeyError → 400 BAD_REQUEST
+    If the other slot has the same role the two slots swap roles (as the client does); the same champion
+    cannot be in both slots. A changed slot gets the client's recommended runes and role-fitting spells."""
+    index = a["index"]  # KeyError if missing -> 400 BAD_REQUEST
     if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < QP_SLOT_COUNT:
-        return 400, err("INVALID_SLOT", "Geçersiz slot")
+        return 400, err("INVALID_SLOT", "Invalid slot")
     pos = a.get("position")
     cid = a.get("championId")
     runes = a.get("runes")
     spells = a.get("spells")
     if pos is None and cid is None and runes is None and spells is None:
-        return 400, err("BAD_REQUEST", "Rol, şampiyon, rün ya da büyü gerekli")
+        return 400, err("BAD_REQUEST", "Role, champion, runes or spells required")
     if isinstance(runes, dict):
         ids, ps, ss = runes.get("perkIds"), runes.get("primaryStyleId"), runes.get("subStyleId")
         if not (isinstance(ids, list) and 1 <= len(ids) <= 12 and all(isinstance(x, int) and not isinstance(x, bool) for x in ids)
                 and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in (ps, ss))):
-            return 400, err("INVALID_RUNES", "Geçersiz rünler")
+            return 400, err("INVALID_RUNES", "Invalid runes")
     elif runes is not None and runes != "recommended" and (isinstance(runes, bool) or not isinstance(runes, int)):
-        return 400, err("INVALID_RUNES", "Geçersiz rün sayfası")
+        return 400, err("INVALID_RUNES", "Invalid rune page")
     if spells is not None and not (isinstance(spells, list) and len(spells) == 2
                                    and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in spells)
                                    and spells[0] != spells[1]):
-        return 400, err("INVALID_SPELLS", "Geçersiz büyüler")
+        return 400, err("INVALID_SPELLS", "Invalid spells")
     if pos is not None and pos not in QP_ROLES:
-        return 400, err("INVALID_POSITION", "Geçersiz rol")
+        return 400, err("INVALID_POSITION", "Invalid role")
     if cid is not None and (isinstance(cid, bool) or not isinstance(cid, int) or cid <= 0):
-        return 400, err("INVALID_CHAMPION", "Geçersiz şampiyon")
+        return 400, err("INVALID_CHAMPION", "Invalid champion")
     slots = quickplay_slots(lcu.get(QP_SLOTS_PATH))
     me, other = slots[index], slots[1 - index]
     changed = set()
@@ -3073,9 +3074,9 @@ def set_quickplay_slot(a):
         changed.add(index)
     if cid is not None and cid != me["championId"]:
         if cid == other["championId"]:
-            return 400, err("SLOT_CHAMPION_TAKEN", "Bu şampiyon diğer slotta seçili")
+            return 400, err("SLOT_CHAMPION_TAKEN", "This champion is in the other slot")
         if cid not in quickplay_champions():
-            return 400, err("CHAMPION_NOT_OWNED", "Bu şampiyon sende yok")
+            return 400, err("CHAMPION_NOT_OWNED", "You do not own this champion")
         me["championId"], me["skinId"] = cid, cid * 1000
         changed.add(index)
     for i in changed:
@@ -3083,16 +3084,16 @@ def set_quickplay_slot(a):
         if sl["position"]:
             sl["spell1"], sl["spell2"] = _qp_spells(sl, sl["position"])
         sl["perks"] = _qp_perks(sl["championId"], sl["position"])
-    # Oyuncunun kendi seçtiği rün sayfası / büyüler (şampiyon ve rol değişikliğinden sonra uygulanır)
+    # The player's own rune page / spells (applied after the champion and role change)
     if runes == "recommended":
         me["perks"] = _qp_perks(me["championId"], me["position"])
-    elif isinstance(runes, dict):  # önerilen sayfalardan biri ya da düzenlenmiş rünler
+    elif isinstance(runes, dict):  # one of the recommended pages or edited runes
         me["perks"] = json.dumps({"perkIds": runes["perkIds"], "perkStyle": runes["primaryStyleId"],
                                   "perkSubStyle": runes["subStyleId"]}, separators=(",", ":"))
     elif runes is not None:
         page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p.get("id") == runes), None)
         if not page or not page.get("selectedPerkIds"):
-            return 404, err("RUNE_PAGE_NOT_FOUND", "Rün sayfası bulunamadı")
+            return 404, err("RUNE_PAGE_NOT_FOUND", "Rune page not found")
         me["perks"] = json.dumps({"perkIds": page["selectedPerkIds"], "perkStyle": page.get("primaryStyleId"),
                                   "perkSubStyle": page.get("subStyleId")}, separators=(",", ":"))
     if spells is not None:
@@ -3104,13 +3105,13 @@ def set_quickplay_slot(a):
 
 
 def quit_champ_select():
-    """Özel oyunda şampiyon seçimini iptal eder; herkes lobiye döner.
+    """Cancels champ select in a custom game; everyone returns to the lobby.
 
-    Sadece istemci "Çık" düğmesini gösteriyorsa (`showQuitButton`) izin verilir: eşleşmeli maçta
-    seçimden çıkmak oyundan kaçmak sayılır, onu yapmıyoruz."""
+    Allowed only if the client shows the "Quit" button (`showQuitButton`): in a matchmade game
+    leaving champ select is a dodge, which we do not do."""
     s = lcu.get("/lol-champ-select/v1/session")
     if not s or not s.get("showQuitButton"):
-        return 409, err("QUIT_NOT_ALLOWED", "Bu şampiyon seçiminden çıkılamaz")
+        return 409, err("QUIT_NOT_ALLOWED", "Cannot quit this champ select")
     return lcu.request("POST", "/lol-lobby/v1/lobby/custom/cancel-champ-select")
 
 
@@ -3120,7 +3121,7 @@ def create_custom_lobby(p, pick="blind"):
         "queueId": PICK_QUEUES.get(p["key"], {}).get(pick, p["queueId"]),
         "customGameLobby": {
             "lobbyName": f"League Remote {secrets.randbelow(9000) + 1000}",
-            "lobbyPassword": secrets.token_urlsafe(6),  # yabancılar katılmasın
+            "lobbyPassword": secrets.token_urlsafe(6),  # keep strangers out
             "configuration": {
                 "gameMode": p["gameMode"],
                 "mapId": p["mapId"],
@@ -3134,15 +3135,15 @@ def create_custom_lobby(p, pick="blind"):
     })
 
 
-CUSTOM_START_WAIT = 3.0  # sn: özel oyun başlat dendikten sonra aşamanın Lobby'den çıkması için beklenen süre
+CUSTOM_START_WAIT = 3.0  # s: how long to wait for the phase to leave Lobby after starting a custom game
 
 
 def start_custom():
-    """Özel oyunu başlatır.
+    """Starts a custom game.
 
-    İstemci isteği 2xx ile kabul edip oyunu başlatmayabiliyor (ör. turnuva seçiminde rakip takım boşken):
-    aşama Lobby'de kalır, telefon da "başladı" sanıp bekler. Aşama kısa sürede değişmezse hata döner.
-    Aşama okunamıyorsa (istemci yanıt vermiyor) hüküm verilmez, istemcinin yanıtı olduğu gibi iletilir."""
+    The client may accept the request with 2xx and not start (e.g. tournament draft with an empty enemy team):
+    the phase stays Lobby and the phone would wait thinking it started. If the phase does not change soon, an
+    error is returned. If the phase cannot be read (client not answering) no verdict; the reply is passed on."""
     status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
     if status >= 400:
         return status, data
@@ -3151,27 +3152,27 @@ def start_custom():
     while not stuck:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
         if phase != "Lobby":
-            return status, data  # başladı (ya da aşama okunamadı)
+            return status, data  # started (or the phase could not be read)
         if time.monotonic() >= deadline:
             stuck = True
             break
         time.sleep(0.25)
-    return 409, err("CUSTOM_START_FAILED", "İstemci oyunu başlatmadı. İki takımın da hazır olduğunu kontrol et.")
+    return 409, err("CUSTOM_START_FAILED", "The client did not start the game. Check that both teams are ready.")
 
 
 def change_pick_type(pick):
-    """Özel lobinin seçim türünü değiştirir: istemci kurulu lobide değiştirmediği için lobi aynı
-    modla yeniden açılır ve botlar geri eklenir. Diğer oyuncular lobiden çıkar (telefon önceden uyarır)."""
+    """Changes a custom lobby's pick type: the client does not change it in an existing lobby, so the lobby is
+    reopened with the same mode and the bots are added back. Other players leave (the phone warns first)."""
     lb = lcu.get("/lol-lobby/v2/lobby") or {}
     gc = lb.get("gameConfig") or {}
     key = custom_preset_of(gc)
     if not key:
-        return 409, err("NOT_CUSTOM_LOBBY", "Özel oyun lobisinde değilsin")
+        return 409, err("NOT_CUSTOM_LOBBY", "You are not in a custom game lobby")
     if not (lb.get("localMember") or {}).get("isLeader"):
-        return 403, err("NOT_LEADER", "Yalnızca lobi lideri değiştirebilir")
+        return 403, err("NOT_LEADER", "Only the lobby leader can change it")
     preset = CUSTOM_PRESETS[key]
     if pick not in preset["pickTypes"]:
-        return 400, err("UNKNOWN_PICK_TYPE", "Bu modda bu seçim türü yok")
+        return 400, err("UNKNOWN_PICK_TYPE", "This mode has no such pick type")
     old = custom_pick_type(gc) or "blind"
     if pick == old:
         return 200, {"botsMissing": 0}
@@ -3181,7 +3182,7 @@ def change_pick_type(pick):
         return status, data
     status, data = create_custom_lobby(preset, pick)
     if status >= 400:
-        create_custom_lobby(preset, old)  # lobisiz kalma
+        create_custom_lobby(preset, old)  # do not end up without a lobby
         return status, data
     missing = 0
     for m, team in bots:
@@ -3194,13 +3195,13 @@ def change_pick_type(pick):
 
 
 def custom_switch_team():
-    """Özel oyunda kendini diğer takıma geçirir (istemci tek yönlü değiştirme yapar: 100 ↔ 200)."""
+    """Moves yourself to the other team in a custom game (the client switches one way: 100 <-> 200)."""
     lb = lcu.get("/lol-lobby/v2/lobby")
     if not lb:
-        return 409, err("NOT_IN_LOBBY", "Lobide değilsin")
+        return 409, err("NOT_IN_LOBBY", "You are not in a lobby")
     gc = lb.get("gameConfig") or {}
     if not gc.get("isCustom"):
-        return 409, err("NOT_CUSTOM_LOBBY", "Özel oyun lobisinde değilsin")
+        return 409, err("NOT_CUSTOM_LOBBY", "You are not in a custom game lobby")
     lm = lb.get("localMember") or {}
     teams = {t: [m for m in gc.get(f"customTeam{t}") or [] if isinstance(m, dict)] for t in (100, 200)}
 
@@ -3212,27 +3213,27 @@ def custom_switch_team():
     mine = next((t for t, ms in teams.items() if any(is_me(m) for m in ms)), None)
     if mine is not None:
         target = 200 if mine == 100 else 100
-    else:  # izleyici ya da takımı bilinmiyor: yeri olan ilk takıma geç
+    else:  # spectator or team unknown: join the first team with room
         target = next((t for t in (100, 200) if len(teams[t]) < size), 100)
     if len(teams[target]) >= size:
-        return 409, err("TEAM_FULL", "Diğer takım dolu", team=target)
-    # İstemcinin kendi "Takıma katıl" düğmesi hedef takımı adıyla gönderir: TEAM1 (mavi) / TEAM2 (kırmızı).
+        return 409, err("TEAM_FULL", "The other team is full", team=target)
+    # The client's own "Join team" button sends the target team by name: TEAM1 (blue) / TEAM2 (red).
     return lcu.request("POST", f"/lol-lobby/v2/lobby/team/TEAM{1 if target == 100 else 2}")
 
 
 def invite(summoner_id):
-    """Lobiye davet. İstemci yetkisiz ya da başarısız daveti 200 ile ve "Error" durumuyla döndürür;
-    o yüzden önce yetkiye, sonra yanıttaki davetin durumuna bakılır."""
+    """Invites to the lobby. The client returns an unauthorized or failed invite as 200 with state "Error";
+    so we check permission first, then the invite state in the reply."""
     lb = lcu.get("/lol-lobby/v2/lobby")
     if isinstance(lb, dict):
         lm = lb.get("localMember") or {}
         if lm and not (lm.get("isLeader") or lm.get("allowedInviteOthers")):
-            return 403, err("NO_INVITE_PERMISSION", "Davet etme iznin yok")
+            return 403, err("NO_INVITE_PERMISSION", "You are not allowed to invite")
     status, data = lcu.request("POST", "/lol-lobby/v2/lobby/invitations", [{"toSummonerId": summoner_id}])
     if status < 400 and isinstance(data, list):
         mine = [i for i in data if isinstance(i, dict) and i.get("toSummonerId") == summoner_id] or data
         if any(isinstance(i, dict) and i.get("state") == "Error" for i in mine):
-            return 409, err("INVITE_FAILED", "Davet gönderilemedi")
+            return 409, err("INVITE_FAILED", "Could not send the invite")
     return status, data
 
 
@@ -3240,26 +3241,26 @@ MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
 
 
 def lobby_member_action(a):
-    """Lider, lobideki başka bir oyuncuyu atar, liderliği ona verir ya da davet yetkisini açar/kapatır."""
+    """The leader kicks another lobby player, gives them the lead, or grants/revokes their invite permission."""
     sid = int(a["summonerId"])
     if a["type"] == "member_invite":
         op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(a.get("op"))
         if not op:
-            return 400, err("INVALID_OP", "Geçersiz işlem")
+            return 400, err("INVALID_OP", "Invalid operation")
     else:
         op = MEMBER_OPS[a["type"]]
     lb = lcu.get("/lol-lobby/v2/lobby")
     if not lb:
-        return 409, err("NOT_IN_LOBBY", "Lobide değilsin")
+        return 409, err("NOT_IN_LOBBY", "You are not in a lobby")
     lm = lb.get("localMember") or {}
     if not lm.get("isLeader"):
-        return 403, err("NOT_LEADER", "Yalnızca lobi lideri yapabilir")
+        return 403, err("NOT_LEADER", "Only the lobby leader can do this")
     gc = lb.get("gameConfig") or {}
     others = [m for m in (lb.get("members") or []) + (gc.get("customTeam100") or []) + (gc.get("customTeam200") or [])
               if isinstance(m, dict) and not m.get("isBot") and m.get("summonerId")
               and not (lm.get("puuid") and m.get("puuid") == lm.get("puuid"))]
     if sid <= 0 or sid == lm.get("summonerId") or not any(m.get("summonerId") == sid for m in others):
-        return 404, err("MEMBER_NOT_FOUND", "Bu oyuncu lobide değil")
+        return 404, err("MEMBER_NOT_FOUND", "This player is not in the lobby")
     return lcu.request("POST", f"/lol-lobby/v2/lobby/members/{sid}/{op}")
 
 
@@ -3270,10 +3271,10 @@ def do_action(a):
     if t == "create_custom":
         p = CUSTOM_PRESETS.get(a.get("preset"))
         if not p:
-            return 400, err("UNKNOWN_CUSTOM_MODE", "Bilinmeyen özel mod")
+            return 400, err("UNKNOWN_CUSTOM_MODE", "Unknown custom mode")
         pick = a.get("pickType") or "blind"
         if pick != "blind" and pick not in p["pickTypes"]:
-            return 400, err("UNKNOWN_PICK_TYPE", "Bu modda bu seçim türü yok")
+            return 400, err("UNKNOWN_PICK_TYPE", "This mode has no such pick type")
         return create_custom_lobby(p, pick)
     if t == "change_pick_type":
         return change_pick_type(a.get("pickType"))
@@ -3286,7 +3287,7 @@ def do_action(a):
     if t == "positions":
         p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
         if p1 not in POSITIONS or p2 not in POSITIONS:
-            return 400, err("INVALID_POSITION", "Geçersiz rol")
+            return 400, err("INVALID_POSITION", "Invalid role")
         return lcu.request(
             "PUT",
             "/lol-lobby/v2/lobby/members/localMember/position-preferences",
@@ -3307,8 +3308,8 @@ def do_action(a):
         return lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{aid}", {"championId": cid})
     if t == "lock":
         aid, cid = int(a["actionId"]), int(a["championId"])
-        # Not: ".../actions/{id}/complete" adresi 204 döndürüp hiçbir şey yapmıyor.
-        # Şampiyonu ve "tamamlandı" bilgisini tek istekte göndermek çalışıyor.
+        # Note: ".../actions/{id}/complete" returns 204 and does nothing.
+        # Sending the champion and "completed" in one request works.
         return lcu.request(
             "PATCH", f"/lol-champ-select/v1/session/actions/{aid}",
             {"championId": cid, "completed": True},
@@ -3322,7 +3323,7 @@ def do_action(a):
         mode, _ = current_map()
         allowed = {s["id"] for s in spells_for_mode(mode)}
         if s1 not in allowed or s2 not in allowed or s1 == s2:
-            return 400, err("SPELLS_NOT_ALLOWED", "Bu büyüler bu modda seçilemez")
+            return 400, err("SPELLS_NOT_ALLOWED", "These spells are not allowed in this mode")
         return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
                            {"spell1Id": s1, "spell2Id": s2})
     if t == "rune_page":
@@ -3344,20 +3345,20 @@ def do_action(a):
     if t == "send_message":
         body = a.get("body")
         if body is not None and not isinstance(body, str):
-            raise ValueError("geçersiz mesaj")
+            raise ValueError("invalid message")
         return send_message(_required_id(a, "conversationId"), body, bool(a.get("group")))
     if t == "invite":
         return invite(int(a["summonerId"]))
     if t == "invite_answer":
         op = a.get("op")
         if op not in ("accept", "decline"):
-            return 400, err("INVALID_OP", "Geçersiz işlem")
+            return 400, err("INVALID_OP", "Invalid operation")
         inv = quote(_required_id(a, "invitationId"), safe="")
         return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{inv}/{op}")
     if t == "swap":
         kind, op, sid = a.get("kind"), a.get("op"), int(a["id"])
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
-            return 400, err("INVALID_SWAP", "Geçersiz değişim isteği")
+            return 400, err("INVALID_SWAP", "Invalid swap request")
         return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
     if t == "custom_switch_team":
         return custom_switch_team()
@@ -3365,17 +3366,17 @@ def do_action(a):
         return lobby_member_action(a)
     if t == "play_again":
         return lcu.request("POST", "/lol-lobby/v2/play-again")
-    return 400, err("UNKNOWN_COMMAND", f"Bilinmeyen komut: {t}", type=str(t))
+    return 400, err("UNKNOWN_COMMAND", f"Unknown command: {t}", type=str(t))
 
 
 # ---------------------------------------------------------------------------
-# Eşleştirme (QR) ve masaüstü sayfası
+# Pairing (QR) and the desktop page
 # ---------------------------------------------------------------------------
 SERVER_NAME = pairing.computer_name()
 LOCAL_IPS = ("127.0.0.1", "::1")
-# Masaüstü sayfasının dosyaları: sadece bu bilgisayardan açılır
+# Desktop page files: served only to this computer
 DESKTOP_FILES = ("desktop.html", "desktop.js", "desktop.css", "desktop-icon.png")
-PHONE_WINDOW = 10  # sn: bu süre içinde /api/state soran her uzak IP bir "bağlı telefon"
+PHONE_WINDOW = 10  # s: any remote IP asking /api/state within this time is a "connected phone"
 
 _hosts_cache = {"at": 0.0, "hosts": []}
 _qr_cache = {"url": None, "svg": None}
@@ -3383,7 +3384,7 @@ _phones_lock = threading.Lock()
 
 
 def lan_hosts(max_age=15):
-    """Yerel ağ adresleri (arayüz taraması pahalı değil ama her istekte de gerekmiyor)."""
+    """Local network addresses (the interface scan is cheap but not needed on every request)."""
     now = time.time()
     if now - _hosts_cache["at"] > max_age:
         _hosts_cache.update(at=now, hosts=pairing.lan_hosts())
@@ -3394,17 +3395,17 @@ def pair_url():
     return pairing.pair_url(lan_hosts(), PORT, ACCESS_KEY, SERVER_NAME)
 
 
-# Aynı anda tek telefon: son PHONE_WINDOW sn içinde istek gönderen uzak cihaz "bağlı telefon"dur; başka bir
-# cihaz o sürede gelirse PHONE_BUSY (409) alır. Bu bilgisayardaki tarayıcı sayılmaz. Bilgisayarda onaylanan
-# yeni eşleşme eski telefonun yerini alır.
+# One phone at a time: the remote device that sent a request in the last PHONE_WINDOW s is the "connected phone";
+# another device arriving in that time gets PHONE_BUSY (409). A browser on this computer does not count. A new
+# pairing approved on the computer replaces the old phone.
 _phone = {"ip": None, "seen": 0.0, "name": None, "web": False}
-# Bilgisayardan "Bağlantıyı kes" denen ya da onaylı yeni telefonla yer değiştiren cihazlar: kendiliğinden geri
-# bağlanamaz (PHONE_KICKED); bilgisayarda yeniden izin verilince ya da Kumanda yeniden açılınca açılır.
+# Devices disconnected from the computer or replaced by an approved new phone: cannot reconnect on their own
+# (PHONE_KICKED); unblocked when allowed again on the computer or when the app restarts.
 _kicked = set()
 
 
 def device_from_headers(headers):
-    """(ad, web mi): uygulama `X-Kumanda-Device` gönderir; tarayıcıda ad User-Agent'tan tahmin edilir."""
+    """(name, is web): the app sends `X-Kumanda-Device`; for a browser the name is guessed from User-Agent."""
     name = (headers.get("X-Kumanda-Device") or "").strip()
     if name:
         return discovery.PairRequests.clean_name(name), False
@@ -3417,8 +3418,8 @@ def device_from_headers(headers):
 
 
 def claim_phone(ip, name=None, web=False, now=None, force=False):
-    """[ip]'yi bağlı telefon yapar; başka bir telefon bağlıysa onun adını döner (istek reddedilir)."""
-    if ip in LOCAL_IPS or ip in lan_hosts():  # bu bilgisayarın kendisi (LAN adresiyle açılan tarayıcı dahil)
+    """Makes [ip] the connected phone; if another phone is connected returns its name (request refused)."""
+    if ip in LOCAL_IPS or ip in lan_hosts():  # this computer itself (incl. a browser using the LAN address)
         return None
     now = now or time.time()
     with _phones_lock:
@@ -3427,7 +3428,7 @@ def claim_phone(ip, name=None, web=False, now=None, force=False):
         if force:
             _kicked.discard(ip)
             if cur and cur != ip and now - _phone["seen"] <= PHONE_WINDOW:
-                _kicked.add(cur)  # yerini yeni telefona bıraktı
+                _kicked.add(cur)  # replaced by the new phone
                 replaced = True
         if cur and cur != ip and not force and now - _phone["seen"] <= PHONE_WINDOW:
             return _phone["name"] or "?"
@@ -3435,7 +3436,7 @@ def claim_phone(ip, name=None, web=False, now=None, force=False):
             _phone.update(name=name or (_phone["name"] if cur == ip else None), web=web)
         _phone.update(ip=ip, seen=now)
     if replaced:
-        PUSH.devices.clear()  # yerini bırakan telefon bildirim de almasın (yeni telefon kendisi kaydolur)
+        PUSH.devices.clear()  # the replaced phone gets no notifications either (the new phone registers itself)
     return None
 
 
@@ -3445,16 +3446,16 @@ def phone_kicked(ip):
 
 
 def disconnect_phone():
-    """Bilgisayardan "Bağlantıyı kes": bağlı telefon düşer ve izin istemeden geri bağlanamaz."""
+    """The "Disconnect" button on the computer: the phone drops and cannot reconnect without asking."""
     with _phones_lock:
         if _phone["ip"]:
             _kicked.add(_phone["ip"])
         _phone.update(ip=None, seen=0.0, name=None, web=False)
-    PUSH.devices.clear()  # bağlantısı kesilen telefona bildirim de gitmesin
+    PUSH.devices.clear()  # no notifications to the disconnected phone either
 
 
 def pending_pair_requests(now=None):
-    """Bekleyen istekler; bağlı başka bir telefon varsa onun adı `replaces` (izin verilirse bağlantısı kesilir)."""
+    """Pending requests; if another phone is connected its name is in `replaces` (it is dropped if allowed)."""
     now = now or time.time()
     with _phones_lock:
         active = _phone["ip"] if _phone["ip"] and now - _phone["seen"] <= PHONE_WINDOW else None
@@ -3466,7 +3467,7 @@ def pending_pair_requests(now=None):
 
 
 def connected_phone(now=None):
-    """Bağlı telefon {name, web} ya da None."""
+    """Connected phone {name, web} or None."""
     now = now or time.time()
     with _phones_lock:
         if not _phone["ip"] or now - _phone["seen"] > PHONE_WINDOW:
@@ -3475,7 +3476,7 @@ def connected_phone(now=None):
 
 
 def note_phone(ip, now=None):
-    """Geriye uyumluluk (testler): adsız telefon olarak kaydeder."""
+    """Backward compatibility (tests): records an unnamed phone."""
     claim_phone(ip, now=now)
 
 
@@ -3484,18 +3485,18 @@ def phone_count(now=None):
 
 
 def push_host():
-    """Bildirimdeki `kumanda.host`: telefonun bu sunucuya ulaşacağı ip:port."""
+    """`kumanda.host` in notifications: the ip:port where the phone reaches this server."""
     hosts = lan_hosts()
     return f"{hosts[0]}:{PORT}" if hosts else None
 
 
 PUSH_ERRORS = {
-    "PUSH_BAD_IDS": "Key ID ve Team ID 10 karakter olmalı (büyük harf ve rakam)",
-    "PUSH_BAD_KEY_FILE": "Anahtar dosyası geçersiz (.p8 bekleniyor)",
-    "PUSH_NEED_KEY_FILE": "Önce .p8 anahtar dosyasını seç",
-    "PUSH_DEPS_MISSING": "Bildirim bileşenleri eksik (pip install -r requirements.txt)",
-    "PUSH_NOT_CONFIGURED": "Bildirim anahtarı yok",
-    "PUSH_NO_DEVICES": "Kayıtlı cihaz yok",
+    "PUSH_BAD_IDS": "Key ID and Team ID must be 10 characters (upper case letters and digits)",
+    "PUSH_BAD_KEY_FILE": "Invalid key file (.p8 expected)",
+    "PUSH_NEED_KEY_FILE": "Choose the .p8 key file first",
+    "PUSH_DEPS_MISSING": "Notification components missing (pip install -r requirements.txt)",
+    "PUSH_NOT_CONFIGURED": "No notification key",
+    "PUSH_NO_DEVICES": "No registered devices",
 }
 
 
@@ -3503,16 +3504,16 @@ def push_register(body):
     try:
         reg = push_mod.normalize_registration(body)
     except push_mod.RegistrationError as e:
-        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
-    dropped = PUSH.devices.register(reg, exclusive=True)  # aynı anda tek telefon: yalnızca bu cihaz bildirim alır
-    print(f"  bildirim: cihaz kaydedildi ({reg['name'] or 'adsız'}, {reg['platform']}, {reg['env']})"
-          + (f"; önceki {dropped} kayıt silindi" if dropped else ""))
+        return 400, err("PUSH_INVALID_REGISTRATION", "Invalid notification registration", field=e.field)
+    dropped = PUSH.devices.register(reg, exclusive=True)  # one phone at a time: only this device gets notifications
+    print(f"  push: device registered ({reg['name'] or 'unnamed'}, {reg['platform']}, {reg['env']})"
+          + (f"; removed {dropped} earlier registration(s)" if dropped else ""))
     return 200, {"ok": True, "configured": PUSH.configured_for(reg)}
 
 
 def push_presence(body):
-    """Telefon: {token, appState: foreground|background|closed, liveActivity?}. Kayıt yoksa 404.
-    `state` da `appState` yerine kabul edilir."""
+    """Phone: {token, appState: foreground|background|closed, liveActivity?}. 404 if not registered.
+    `state` is accepted in place of `appState`."""
     body = body if isinstance(body, dict) else {}
     token = push_mod.normalize_token(body.get("token"))
     la = body.get("liveActivity")
@@ -3520,35 +3521,35 @@ def push_presence(body):
         state = body.get("appState", body.get("state"))
         found = PUSH.devices.set_presence(token, state, la if isinstance(la, bool) else None)
     except push_mod.RegistrationError as e:
-        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field=e.field)
+        return 400, err("PUSH_INVALID_REGISTRATION", "Invalid notification registration", field=e.field)
     if not found:
-        return 404, err("PUSH_NOT_REGISTERED", "Bu cihaz kayıtlı değil")
+        return 404, err("PUSH_NOT_REGISTERED", "This device is not registered")
     return 200, {"ok": True}
 
 
 def _client_running():
-    """League istemcisi (LCU) şu an açık mı? Başarısız arama önbelleği atlanır."""
+    """Is the League client (LCU) running now? Skips the failed search cache."""
     lcu._discover_retry_at = 0
     return lcu.discover() is not None
 
 
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
-# Sırada / şampiyon seçiminde / oyundayken bilgisayar boşta kalınca uykuya geçmesin.
+# Keep the computer from sleeping when idle while in queue / champ select / game.
 KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
                                  backend=awake_mod.default_backend())
 
 
 def client_launch():
-    """Telefon: istemci kapalıysa Riot Client üzerinden League'i başlatır."""
+    """Phone: starts League through the Riot Client if the client is closed."""
     t0 = time.monotonic()
     try:
         status = LAUNCHER.launch()
     except OSError as e:
-        print(f"  League istemcisi başlatılamadı: {e}")
+        print(f"  could not start the League client: {e}")
         telemetry.count("client.launch_fail")
         telemetry.event("action", "client_launch", "500 CLIENT_LAUNCH_FAILED", context={"code": "CLIENT_LAUNCH_FAILED"})
-        return 500, err("CLIENT_LAUNCH_FAILED", "League istemcisi başlatılamadı")
+        return 500, err("CLIENT_LAUNCH_FAILED", "Could not start the League client")
     ms = (time.monotonic() - t0) * 1000
     telemetry.count(f"client.launch.{re.sub(r'[^a-z0-9_]', '_', str(status).lower())[:20] or 'x'}", ms)
     telemetry.trail("action", f"client_launch {status} {int(ms)}ms")
@@ -3558,13 +3559,13 @@ def client_launch():
 def push_unregister(body):
     token = push_mod.normalize_token((body or {}).get("token"))
     if not token:
-        return 400, err("PUSH_INVALID_REGISTRATION", "Geçersiz bildirim kaydı", field="token")
+        return 400, err("PUSH_INVALID_REGISTRATION", "Invalid notification registration", field="token")
     PUSH.devices.remove(token=token)
     return 200, {"ok": True}
 
 
 def push_save_config(body):
-    """Masaüstünden: {keyId, teamId, p8?}. p8 dosyanın metni; hiçbir yere yazdırılmaz."""
+    """From the desktop: {keyId, teamId, p8?}. p8 is the file text; it is never printed anywhere."""
     pem = body.get("p8")
     if pem is not None and (not isinstance(pem, str) or len(pem) > 16 * 1024):
         return 400, err("PUSH_BAD_KEY_FILE", PUSH_ERRORS["PUSH_BAD_KEY_FILE"])
@@ -3574,7 +3575,7 @@ def push_save_config(body):
         return 400, err(e.code, PUSH_ERRORS.get(e.code, e.code))
     PUSH.sender.tokens.clear()
     PUSH.sender.last_error = None
-    print("  bildirim: APNs anahtarı kaydedildi")
+    print("  push: APNs key saved")
     return 200, PUSH.desktop_status()
 
 
@@ -3589,7 +3590,7 @@ def push_send_test():
 
 
 def desktop_info():
-    """Masaüstü sayfasının gösterdiği her şey (QR, adres, durum)."""
+    """Everything the desktop page shows (QR, address, state)."""
     hosts = lan_hosts()
     url = pairing.pair_url(hosts, PORT, ACCESS_KEY, SERVER_NAME)
     if _qr_cache["url"] != url:
@@ -3612,23 +3613,23 @@ def desktop_info():
 
 
 def push_ui_visible():
-    """Masaüstü penceresindeki "Bildirimler" (APNs anahtarı) bölümü yalnız geliştiriciye gösterilir.
+    """The "Notifications" (APNs key) section of the desktop window is shown only to developers.
 
-    Normal kullanıcının Apple geliştirici anahtarı yoktur; bölüm onun için anlamsız. Anahtar zaten
-    kurulduysa ya da KUMANDA_DEV=1 ile açıldıysa görünür.
+    Normal users have no Apple developer key; the section means nothing to them. Visible if a key is
+    already set up or the app runs with KUMANDA_DEV=1.
     """
     return PUSH.config.is_set() or os.environ.get("KUMANDA_DEV") == "1"
 
 
 # ---------------------------------------------------------------------------
-# Yerel ağda bulunma ve onaylı eşleşme (kumanda_discovery)
+# Local network discovery and approved pairing (kumanda_discovery)
 # ---------------------------------------------------------------------------
 PAIR_REQUESTS = discovery.PairRequests()
 _advertiser = None
 
 
 def start_discovery():
-    """Bonjour duyurusunu (bir kez) başlatır. make_server'dan ayrı: testler ağda duyuru yapmasın."""
+    """Starts the Bonjour advertisement (once). Separate from make_server so tests do not advertise."""
     global _advertiser
     if _advertiser is None and discovery.available():
         _advertiser = discovery.make_advertiser(SERVER_NAME, PORT, server_version(), lan_hosts).start()
@@ -3636,10 +3637,10 @@ def start_discovery():
 
 
 def hello_summoner():
-    """İstemcide oturum açmış oyuncunun Riot ID'si ve profil simgesi; istemci kapalıysa None.
+    """Riot ID and profile icon of the player signed in to the client; None if the client is closed.
 
-    Eşleşmeden önce telefonda "hangi bilgisayar kimin" diye gösterilir. Aynı ağdaki herkes görebilir:
-    yalnız istemcinin arkadaş listesinde zaten herkese açık olan ad ve simge verilir.
+    Shown on the phone before pairing as "whose computer is this". Anyone on the network can see it:
+    only the name and icon, which are already public in friend lists, are given.
     """
     try:
         me = lcu.get("/lol-summoner/v1/current-summoner", timeout=2) or {}
@@ -3652,83 +3653,83 @@ def hello_summoner():
 
 
 def hello():
-    """Kod istemeyen tanıtım: telefon bulduğu adresin Kumanda olduğunu, bilgisayarın adını ve (istemci açıksa)
-    oturumdaki oyuncuyu öğrenir. Erişim kodu içermez."""
+    """Keyless introduction: the phone learns that the address it found is this server, the computer's name and
+    (if the client is running) the signed-in player. Contains no access key."""
     return {"app": "kumanda", "name": SERVER_NAME, "version": server_version(), "pairRequest": True,
             "minAppVersion": MIN_APP_VERSION, "summoner": hello_summoner()}
 
 
 def hello_icon():
-    """Oturumdaki oyuncunun profil simgesi (yalnız o; başka görsele kodsuz erişim yok)."""
+    """Profile icon of the signed-in player (only that; no keyless access to other images)."""
     s = hello_summoner()
     return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
 
 
-# Masaüstü uygulaması bağlar (kumanda_update.Updater); kaynaktan çalışırken None.
+# Set by the desktop app (kumanda_update.Updater); None when run from source.
 updater = None
 
 
-# Telefonun "hemen güncelle" isteği arasındaki en kısa süre kumanda_update.REQUEST_COOLDOWN'da (GitHub'ı yormasın).
+# The minimum gap between phone "update now" requests is kumanda_update.REQUEST_COOLDOWN (spares GitHub).
 def desktop_update_status():
-    """Telefon için güncelleme durumu: idle | checking | downloading | ready | installing | available | error,
-    ya da kendini güncelleyemeyen kopyada (kaynaktan çalışıyor, KUMANDA_NO_UPDATE) "unsupported"."""
+    """Update state for the phone: idle | checking | downloading | ready | installing | available | error,
+    or "unsupported" for a copy that cannot update itself (run from source, KUMANDA_NO_UPDATE)."""
     if updater is None:
         return {"state": "unsupported", "version": None}
     return updater.status()
 
 
 def desktop_update_request():
-    """POST /api/update/check: telefondaki uygulama daha yeni bir masaüstü istiyor. Olağan 2 saatlik GitHub
-    denetimini öne alır; telefondan hiçbir şey (adres, sürüm) almaz, yalnız yayımlanmış en son sürümü kurar."""
+    """POST /api/update/check: the phone app wants a newer desktop. Brings the regular 2-hourly GitHub check
+    forward; takes nothing (address, version) from the phone, only installs the latest published release."""
     if updater is None:
         return 200, {"ok": True, "started": False, **desktop_update_status()}
     started = updater.request_check()
     if started:
-        print("  güncelleme: telefon istedi, hemen denetleniyor")
+        print("  update: requested by the phone, checking now")
     return 200, {"ok": True, "started": started, **desktop_update_status()}
 
 
 def update_gate():
-    """Güncelleme kurulabilir mi kararı için (oyun aşaması, telefon bağlı mı)."""
+    """Inputs for deciding whether an update may install (game phase, is a phone connected)."""
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2) or "None"
     except LCUOffline:
-        phase = None  # istemci kapalı: kurmak güvenli
-    except Exception:  # noqa: BLE001 - aşama bilinmiyor: telefon bağlıysa bekle
+        phase = None  # client closed: safe to install
+    except Exception:  # noqa: BLE001 - phase unknown: wait if a phone is connected
         phase = "Unknown"
     return phase, connected_phone() is not None
 
 
-# Masaüstü uygulaması bağlar: yeni eşleşme isteğinde pencereyi (tepsideyse) açıp öne getirir.
+# Set by the desktop app: on a new pair request it opens (from the tray) and raises the window.
 on_pair_request = None
 
 
 def other_phone_connected(ip, now=None):
-    """Bu bilgisayara [ip] dışında bağlı (son PHONE_WINDOW içinde görülmüş) bir telefon var mı."""
+    """Is a phone other than [ip] connected to this computer (seen within PHONE_WINDOW)?"""
     now = now or time.time()
     with _phones_lock:
         return bool(_phone["ip"]) and _phone["ip"] != ip and now - _phone["seen"] <= PHONE_WINDOW
 
 
 def pair_request_create(body, ip, authed=False):
-    """Eşleşme isteği. Bağlı başka telefon yoksa hemen onaylanır (telefon ilk yoklamada erişim kodunu alır);
-    varsa bilgisayarda izin sorulur ve izin verilirse eski telefonun bağlantısı kesilir. Kod karşılaştırması yok.
-    [authed]: istek doğru erişim koduyla geldi (eşleşmiş telefon)."""
+    """Pair request. Approved at once if no other phone is connected (the phone gets the key on its first poll);
+    otherwise the computer asks, and if allowed the old phone is disconnected. No code comparison.
+    [authed]: the request came with the right access key (a paired phone)."""
     created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
     if not created:
-        return 429, err("PAIR_BUSY", "Bekleyen çok fazla eşleşme isteği var")
+        return 429, err("PAIR_BUSY", "Too many pending pair requests")
     rid, code = created
     device = pair_request_device(rid)
     if not other_phone_connected(ip):
         PAIR_REQUESTS.decide(rid, True)
-        print(f"  eşleşme: {device} bağlandı (bağlı başka telefon yoktu)")
+        print(f"  pairing: {device} connected (no other phone was connected)")
         return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL,
                      "takeover": authed, "approved": True}
-    print(f"  eşleşme: {device} bağlanmak istiyor (bağlı telefonun yerine)")
+    print(f"  pairing: {device} wants to connect (replacing the connected phone)")
     if on_pair_request is not None:
         try:
             on_pair_request()
-        except Exception:  # noqa: BLE001 - pencere gösterilemese de istek geçerli; masaüstü sorgusu gösterir
+        except Exception:  # noqa: BLE001 - the request stands even without the window; the desktop poll shows it
             pass
     return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL, "takeover": authed}
 
@@ -3738,7 +3739,7 @@ def pair_request_device(rid):
 
 
 # ---------------------------------------------------------------------------
-# Web sunucusu
+# Web server
 # ---------------------------------------------------------------------------
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -3755,11 +3756,11 @@ ERROR_LOG_MAX = 256 * 1024
 
 
 def log_handler_error(method, path):
-    """Uçtaki beklenmeyen hatayı DATA_DIR/error.log'a ekler (büyüyünce baştan başlar). Sorgu dizesi
-    (erişim kodu) yazılmaz."""
+    """Appends an unexpected endpoint error to DATA_DIR/error.log (restarts when too big). The query string
+    (access key) is not written."""
     import traceback
     detail = traceback.format_exc()
-    print(f"  hata: {method} {path}\n{detail}", file=sys.stderr)
+    print(f"  error: {method} {path}\n{detail}", file=sys.stderr)
     telemetry.current_exception("handler", context={"route": telemetry.route_name(method, path)})
     try:
         log = os.path.join(DATA_DIR, "error.log")
@@ -3772,7 +3773,7 @@ def log_handler_error(method, path):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
-        pass  # Terminali her istekle doldurmayalım.
+        pass  # Do not flood the terminal with every request.
 
     def _send(self, code, body, ctype="application/json", cache="no-store"):
         if isinstance(body, (dict, list)):
@@ -3792,40 +3793,40 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass  # Telefon isteği yarıda bıraktı (ör. sayfa değişti); sorun değil.
+            pass  # The phone dropped the request (e.g. page changed); fine.
 
     def _authed(self, qs):
         key = self.headers.get("X-Key") or qs.get("k", [""])[0]
-        # Baytlarla karşılaştır: str hâlinde ASCII dışı karakter compare_digest'te TypeError (500) veriyordu
+        # Compare bytes: as str, non-ASCII characters made compare_digest raise TypeError (500)
         return bool(key) and secrets.compare_digest(key.encode("utf-8", "replace"), ACCESS_KEY.encode("utf-8"))
 
     def _phone_ok(self):
-        """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
+        """One phone rule; sends 409 and returns False if another phone is connected."""
         ip = self.client_address[0]
         if phone_kicked(ip):
             telemetry.count("phone.kicked_refused")
-            self._send(409, err("PHONE_KICKED", "Bağlantı bilgisayardan kesildi"))
+            self._send(409, err("PHONE_KICKED", "Disconnected from the computer"))
             return False
         name, web = device_from_headers(self.headers)
         busy = claim_phone(ip, name, web)
         if busy is None:
             return True
-        self._send(409, err("PHONE_BUSY", f"Başka bir telefon bağlı: {busy}", device=busy))
+        self._send(409, err("PHONE_BUSY", f"Another phone is connected: {busy}", device=busy))
         return False
 
     def _from_local(self):
         return self.client_address[0] in LOCAL_IPS
 
     def _desktop_ok(self):
-        """Masaüstü uçları: kod istemez ama sadece bu bilgisayardan. Host başlığı (DNS rebinding)
-        ve özel başlık (başka sitelerin form/fetch ile tetiklemesi) da denetlenir."""
+        """Desktop endpoints: no key, but only from this computer. The Host header (DNS rebinding)
+        and a custom header (other sites triggering via form/fetch) are checked too."""
         host = (self.headers.get("Host") or "").lower()
         host = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.split(":")[0]
         return (self._from_local() and host in ("127.0.0.1", "localhost", "::1")
                 and self.headers.get("X-Kumanda-Desktop") == "1")
 
     def _json_body(self, max_len=64 * 1024):
-        """JSON gövde (dict). Bozuk veya çok büyükse ValueError."""
+        """JSON body (dict). ValueError if broken or too big."""
         raw = getattr(self, "_raw_body", b"")
         if len(raw) > max_len:
             raise ValueError("body too large")
@@ -3836,64 +3837,64 @@ class Handler(BaseHTTPRequestHandler):
 
     def _desktop(self, method, path):
         if not self._desktop_ok():
-            return self._send(403, err("LOCAL_ONLY", "Sadece bu bilgisayardan kullanılabilir"))
+            return self._send(403, err("LOCAL_ONLY", "Only available from this computer"))
         if path.startswith("/api/desktop/push"):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
             if self.headers.get("X-Kumanda-Visible") == "1":
-                note_demand()  # pencere görünür: istemci açılırsa durum satırı çabuk değişsin
+                note_demand()  # window visible: update the status line quickly if the client starts
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/pair-decide":
             try:
                 body = self._json_body()
             except (ValueError, TypeError):
-                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                return self._send(400, err("BAD_REQUEST", "Bad request"))
             if not PAIR_REQUESTS.decide(str(body.get("id") or ""), bool(body.get("allow"))):
-                return self._send(404, err("PAIR_EXPIRED", "İstek bulunamadı ya da süresi doldu"))
-            print("  eşleşme: " + ("izin verildi" if body.get("allow") else "reddedildi"))
+                return self._send(404, err("PAIR_EXPIRED", "Request not found or expired"))
+            print("  pairing: " + ("allowed" if body.get("allow") else "denied"))
             return self._send(200, desktop_info())
         if method == "POST" and path == "/api/desktop/phone-disconnect":
             disconnect_phone()
-            print("  telefonun bağlantısı kesildi")
+            print("  phone disconnected")
             return self._send(200, desktop_info())
         if path == "/api/desktop/telemetry":
-            # Hata raporları / performans özetleri anahtarları (masaüstü sayfası → Tanılama).
+            # Error report / performance summary switches (desktop page -> Diagnostics).
             if method == "POST":
                 try:
                     body = self._json_body()
                 except (ValueError, TypeError):
-                    return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                    return self._send(400, err("BAD_REQUEST", "Bad request"))
                 pick = lambda k: bool(body[k]) if isinstance(body.get(k), bool) else None  # noqa: E731
                 return self._send(200, telemetry.configure(errors=pick("errors"), perf=pick("perf")))
             return self._send(200, telemetry.status())
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())
-        return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+        return self._send(404, err("NOT_FOUND", "Not found"))
 
     def _desktop_push(self, method, path):
         if method == "GET" and path == "/api/desktop/push":
             return self._send(200, PUSH.desktop_status())
         if method != "POST":
-            return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+            return self._send(404, err("NOT_FOUND", "Not found"))
         try:
             body = self._json_body()
         except (ValueError, TypeError):
-            return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            return self._send(400, err("BAD_REQUEST", "Bad request"))
         if path == "/api/desktop/push/config":
             return self._send(*push_save_config(body))
         if path == "/api/desktop/push/clear":
             PUSH.config.clear()
             PUSH.sender.tokens.clear()
             PUSH.sender.last_error = None
-            print("  bildirim: APNs anahtarı kaldırıldı")
+            print("  push: APNs key removed")
             return self._send(200, PUSH.desktop_status())
         if path == "/api/desktop/push/test":
             return self._send(*push_send_test())
         if path == "/api/desktop/push/remove-device":
             PUSH.devices.remove(dev_id=str(body.get("id") or "") or None)
             return self._send(200, PUSH.desktop_status())
-        return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+        return self._send(404, err("NOT_FOUND", "Not found"))
 
     MAX_BODY = 64 * 1024
 
@@ -3911,22 +3912,22 @@ class Handler(BaseHTTPRequestHandler):
         self._t0 = time.monotonic()
         self._responded = False
         self._note_lang()
-        # Gövdeyi baştan oku: yanıt gövde okunmadan gönderilip bağlantı kapanırsa Windows bağlantıyı
-        # sıfırlar (RST) ve telefon yanıtı (ör. 409, 401) değil "sunucuya ulaşılamadı" görür.
+        # Read the body first: if the reply is sent and the connection closed before reading it, Windows resets
+        # the connection (RST) and the phone sees "server unreachable" instead of the reply (e.g. 409, 401).
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             self.close_connection = True
-            return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+            return self._send(400, err("BAD_REQUEST", "Bad request"))
         if length > self.MAX_BODY:
             self.close_connection = True
-            return self._send(413, err("BAD_REQUEST", "Hatalı istek"))
+            return self._send(413, err("BAD_REQUEST", "Bad request"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
         self._guarded(self._do_post)
 
     def _guarded(self, handler):
-        """Uç işlenirken beklenmeyen hata: bağlantıyı yanıtsız koparmak yerine 500 gönder ve
-        ayrıntıyı veri klasöründeki error.log'a yaz (pencereli Windows paketinde konsol yok)."""
+        """Unexpected error in an endpoint: send 500 instead of dropping the connection, and write
+        the details to error.log in the data folder (the windowed Windows build has no console)."""
         try:
             handler()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -3948,19 +3949,19 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/hello/icon":
             data = hello_icon()
             if data is None:
-                return self._send(404, err("ASSET_NOT_FOUND", "Görsel yok"))
+                return self._send(404, err("ASSET_NOT_FOUND", "No image"))
             return self._send(200, data, "image/jpeg", "max-age=300")
         if u.path == "/api/pair-request":
             rid = qs.get("id", [""])[0]
             res = PAIR_REQUESTS.status(rid, self.client_address[0], lambda: ACCESS_KEY)
             if res.get("status") == "approved":
-                # Bilgisayarda onaylandı: bu telefon eski bağlı telefonun yerini alır.
+                # Approved on the computer: this phone replaces the previously connected one.
                 claim_phone(self.client_address[0], *device_from_headers(self.headers), force=True)
             return self._send(200, res)
 
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
-                return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+                return self._send(401, err("BAD_KEY", "Wrong access key"))
             if u.path.startswith("/api/") and not self._phone_ok():
                 return
             try:
@@ -3981,14 +3982,14 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/queues":
                     return self._send(200, mode_list())
                 if u.path == "/api/spells":
-                    # ?mode=CLASSIC: Otomatik mod rolleri yalnız Sihirdar Vadisi'nde geçerli; istemcide
-                    # o an hangi mod seçili olursa olsun Vadi büyüleri listelenir.
+                    # ?mode=CLASSIC: auto mode roles apply only to Summoner's Rift; Rift spells are listed
+                    # whatever mode is selected in the client.
                     mode = (qs.get("mode") or [""])[0].upper()
                     if not re.fullmatch(r"[A-Z0-9_]{1,32}", mode):
                         mode = current_map()[0]
                     return self._send(200, spells_for_mode(mode))
                 if u.path == "/api/runes":
-                    # ?champion=103&position=MIDDLE: şampiyon seçimi dışında (lobi, otomatik mod) öneriler
+                    # ?champion=103&position=MIDDLE: recommendations outside champ select (lobby, auto mode)
                     cid = (qs.get("champion") or [""])[0]
                     pos = (qs.get("position") or [""])[0].upper()
                     cid = int(cid) if cid.isdigit() and 0 < int(cid) < 100000 else None
@@ -4007,7 +4008,7 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/messages":
                     cid = qs.get("id", [""])[0]
                     if not cid:
-                        return self._send(400, err("NO_CONVERSATION", "Sohbet seçilmedi"))
+                        return self._send(400, err("NO_CONVERSATION", "No conversation selected"))
                     return self._send(200, messages_state(cid))
                 if u.path == "/api/skins":
                     return self._send(200, skins_state())
@@ -4018,27 +4019,27 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, analysis_state(test if test.isdigit() else None))
                 if u.path == "/asset":
                     p = qs.get("p", [""])[0]
-                    # Sadece oyun görsellerine izin ver, istemcinin diğer adreslerine değil.
+                    # Allow only game images, not the client's other endpoints.
                     if not p.startswith("/lol-game-data/assets/") or ".." in p or "?" in p:
-                        return self._send(400, err("INVALID_PATH", "Geçersiz yol"))
+                        return self._send(400, err("INVALID_PATH", "Invalid path"))
                     data = asset(p)
                     if data is None:
-                        return self._send(404, err("ASSET_NOT_FOUND", "Görsel yok"))
+                        return self._send(404, err("ASSET_NOT_FOUND", "No image"))
                     ctype = "image/jpeg" if p.lower().endswith((".jpg", ".jpeg")) else "image/png"
                     return self._send(200, data, ctype, "max-age=86400")
                 m = re.fullmatch(r"/icon/(\d+)", u.path)
                 if m:
                     png = champion_icon(int(m.group(1)))
                     if png is None:
-                        return self._send(404, err("ICON_NOT_FOUND", "Simge yok"))
+                        return self._send(404, err("ICON_NOT_FOUND", "No icon"))
                     return self._send(200, png, "image/png", "max-age=86400")
             except LCUOffline:
-                return self._send(503, err("CLIENT_NOT_FOUND", "League istemcisi bulunamadı"))
-            return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+                return self._send(503, err("CLIENT_NOT_FOUND", "League client not found"))
+            return self._send(404, err("NOT_FOUND", "Not found"))
 
-        # Statik dosyalar: masaüstü penceresinin sayfası (yalnız bu bilgisayardan) ve onun kullandığı yazı tipi, stil,
-        # dil dosyaları. Kök adres, kaldırılan tarayıcı arayüzünün yerine uygulamayı gösteren kısa bir sayfadır.
-        # Bunlarda gizli bilgi yok, kod gerekmez.
+        # Static files: the desktop window page (only from this computer) and the fonts, styles and language
+        # files it uses. The root is a short page pointing to the app, replacing the removed browser UI.
+        # Nothing secret here, no key needed.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
         if rel in DESKTOP_FILES and not self._from_local():
             return self._send(404, b"Not found", "text/plain")
@@ -4058,25 +4059,25 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self._json_body(max_len=4096)
             except (ValueError, TypeError):
-                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                return self._send(400, err("BAD_REQUEST", "Bad request"))
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
                           "/api/client/launch", "/api/update/check"):
-            return self._send(404, err("NOT_FOUND", "Bulunamadı"))
+            return self._send(404, err("NOT_FOUND", "Not found"))
         if not self._authed(parse_qs(u.query)):
-            return self._send(401, err("BAD_KEY", "Erişim kodu hatalı"))
+            return self._send(401, err("BAD_KEY", "Wrong access key"))
         if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
                 and not self._phone_ok():
             return
         if u.path == "/api/update/check":
-            return self._send(*desktop_update_request())  # gövde okunmaz: telefondan adres/sürüm alınmaz
+            return self._send(*desktop_update_request())  # body not read: no address/version is taken from the phone
         if u.path == "/api/client/launch":
             return self._send(*client_launch())
         if u.path.startswith("/api/push/"):
             try:
                 body = self._json_body()
             except (ValueError, TypeError):
-                return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
+                return self._send(400, err("BAD_REQUEST", "Bad request"))
             fn = {"/api/push/register": push_register, "/api/push/presence": push_presence}.get(u.path, push_unregister)
             return self._send(*fn(body))
         t0 = time.monotonic()
@@ -4091,21 +4092,21 @@ class Handler(BaseHTTPRequestHandler):
                 OUTCOME.schedule(body, before)
         except LCUOffline:
             _note_command(body, 503, "CLIENT_NOT_FOUND", t0)
-            return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"})
+            return self._send(503, {"ok": False, "message": "League client not found", "code": "CLIENT_NOT_FOUND"})
         except (KeyError, ValueError, TypeError):
             _note_command(body if isinstance(body, dict) else {}, 400, "BAD_REQUEST", t0)
-            return self._send(400, {"ok": False, "message": "Hatalı istek", "code": "BAD_REQUEST"})
+            return self._send(400, {"ok": False, "message": "Bad request", "code": "BAD_REQUEST"})
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None
         spells_note = data.get("spells") if isinstance(data, dict) else None
         _note_command(body, status, data.get("code") if isinstance(data, Err) else None, t0,
                       lcu_message=None if ok or isinstance(data, Err) else message)
-        print(f"  komut: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
+        print(f"  command: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
-               # Sadece sunucunun kendi ürettiği mesajlarda dolu; istemci (LCU) mesajlarında None
+               # Set only for messages made by this server; None for client (LCU) messages
                "code": data.get("code") if isinstance(data, Err) else None}
         if ok and isinstance(data, dict) and "botsMissing" in data:
-            res["botsMissing"] = data["botsMissing"]  # change_pick_type: geri eklenemeyen bot sayısı
+            res["botsMissing"] = data["botsMissing"]  # change_pick_type: number of bots that could not be added back
         if isinstance(data, Err):
             if data.get("params"):
                 res["params"] = data["params"]
@@ -4116,13 +4117,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _outcome_wanted():
-    """Komut sonucu denetimi yalnız hata raporları açıkken yapılır (kapalıyken istemciye ek istek gitmez)."""
+    """Outcome checks run only while error reports are on (when off, no extra client requests)."""
     st = telemetry.state()
     return bool(st is not None and st.url and st.enabled("errors"))
 
 
 def _report_unexpected(name, expected, observed, after_ms):
-    """İstemci komuta "tamam" dedi ama beklenen sonuç görülmedi: "action" raporu (yalnız kısa durum kodları)."""
+    """The client said "ok" to a command but the expected result was not seen: "action" report (short codes only)."""
     name = re.sub(r"[^a-z0-9_]", "_", name.lower())[:32] or "x"
     telemetry.trail("result", f"{name} unexpected {observed}")
     telemetry.count("cmd.unexpected")
@@ -4135,8 +4136,8 @@ OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpec
 
 
 def _note_command(body, status, code, t0, lcu_message=None):
-    """Telemetri: telefondan gelen komut adımlara yazılır; başarısızsa (çökme olmasa da) "action" raporu gider.
-    Komut adı ve kod dışında gövdeden hiçbir şey alınmaz (şampiyon/oyuncu kimliği, metin yok)."""
+    """Telemetry: a phone command is added to the trail; if it failed (even without a crash) an "action" report goes.
+    Nothing but the command name and code is taken from the body (no champion/player ids, no text)."""
     name = re.sub(r"[^a-z0-9_]", "_", str(body.get("type") or "?").lower())[:32] or "x"
     ms = int((time.monotonic() - t0) * 1000)
     ok = 200 <= status < 300
@@ -4146,7 +4147,7 @@ def _note_command(body, status, code, t0, lcu_message=None):
     if not ok:
         ctx = {"action": name, "status": status, "code": code, "ms": ms}
         if lcu_message:
-            ctx["lcu_message"] = str(lcu_message)[:200]  # istemcinin kendi hata metni (temizlenir)
+            ctx["lcu_message"] = str(lcu_message)[:200]  # the client's own error text (scrubbed)
         telemetry.event("action", name, f"{status} {code}", context=ctx)
 
 
@@ -4163,19 +4164,19 @@ _autopilot_started = False
 
 
 def make_server(port=None, host="0.0.0.0", background=True):
-    """HTTP sunucusunu kurar ve otomatik mod döngüsünü (bir kez) başlatır. serve_forever çağırana kalır.
+    """Builds the HTTP server and starts the auto mode loop (once). serve_forever is up to the caller.
 
-    background=False: süreç geneline dokunan hiçbir şey yapılmaz; ne arka plan döngüleri (otomatik mod,
-    analiz, uyku engeli) ne de tanı günlüğü (stdout/stderr bağlama, özet iş parçacığı). Testler için: bu
-    döngüler modül genelindeki lcu/_auto/PUSH'u her saniye okur; test süreci boyunca yaşayıp başka
-    testlerin sahte istemcisine istek atarlar (ör. fazladan bir "kabul" POST'u)."""
+    background=False: nothing process-wide is touched; no background loops (auto mode, analysis,
+    keep awake) and no diagnostic log (stdout/stderr hook, summary thread). For tests: these loops read
+    the module-level lcu/_auto/PUSH every second; they would live for the whole test run and send
+    requests to other tests' fake clients (e.g. an extra "accept" POST)."""
     global PORT, _autopilot_started
     if port:
         PORT = int(port)
     if background:
         difflog.install(DATA_DIR, secrets=[ACCESS_KEY],
                         header=f"{server_version()} {sys.platform} python {sys.version.split()[0]} port {PORT}")
-        # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
+        # Error reports / performance summaries (kumanda_telemetry). Sends nothing without a server URL.
         telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=telemetry_secrets,
                           log_lines=difflog.recent)
         telemetry.set_context_provider(lambda: {"phase": str(difflog.current_phase() or "-")[:40]})
@@ -4192,10 +4193,10 @@ def make_server(port=None, host="0.0.0.0", background=True):
 def push_banner():
     missing = apns.deps_missing()
     if missing:
-        return f"kapalı (eksik paket: {', '.join(missing)})"
+        return f"off (missing packages: {', '.join(missing)})"
     if not PUSH.config.is_set():
-        return "APNs anahtarı yok (--apns-key, --apns-key-id, --apns-team-id)"
-    return f"hazır, {len(PUSH.devices)} iPhone kayıtlı"
+        return "no APNs key (--apns-key, --apns-key-id, --apns-team-id)"
+    return f"ready, {len(PUSH.devices)} iPhone(s) registered"
 
 
 def print_banner(qr=True):
@@ -4203,47 +4204,48 @@ def print_banner(qr=True):
     ip = hosts[0] if hosts else "127.0.0.1"
     url = pair_url()
     print()
-    print("  LoL Kumanda çalışıyor")
-    print("  ─────────────────────")
-    print(f"  Bilgisayar:    {SERVER_NAME}")
-    print(f"  Adres:         {ip}:{PORT}")
-    print(f"  Eşleştirme:    {url}")
-    print(f"  Bildirimler:   {push_banner()}")
+    print("  League Remote is running")
+    print("  ─────────────────────────")
+    print(f"  Computer:      {SERVER_NAME}")
+    print(f"  Address:       {ip}:{PORT}")
+    print(f"  Pairing:       {url}")
+    print(f"  Notifications: {push_banner()}")
     print()
     if qr and pairing.qr_terminal(url):
-        print("  Kumanda uygulamasında bu QR kodu tarayın.")
+        print("  Scan this QR code in the League Remote app.")
     elif qr:
-        print("  (QR için: pip install -r requirements.txt)")
-    print("  Telefon ve bilgisayar aynı Wi-Fi'da olmalı. Durdurmak için Ctrl+C.")
+        print("  (For QR: pip install -r requirements.txt)")
+    print("  Phone and computer must be on the same Wi-Fi. Press Ctrl+C to stop.")
     print()
 
 
 def configure_apns_cli(key_path, key_id, team_id):
-    """--apns-* bayrakları: yapılandırmayı kaydeder (anahtar verilmezse eskisi kalır)."""
+    """--apns-* flags: saves the configuration (the old key stays if none is given)."""
     try:
         if key_path:
             PUSH.config.save_from_file(os.path.expanduser(key_path), key_id, team_id)
         else:
             PUSH.config.save(key_id, team_id)
     except apns.ConfigError as e:
-        print(f"  Bildirim anahtarı kaydedilemedi: {PUSH_ERRORS.get(e.code, e.code)} [{e.code}]")
+        print(f"  Could not save the notification key: {PUSH_ERRORS.get(e.code, e.code)} [{e.code}]")
         return False
     missing = apns.deps_missing()
-    print(f"  Bildirim anahtarı kaydedildi ({PUSH.config.summary()['keyId']}).")
+    print(f"  Notification key saved ({PUSH.config.summary()['keyId']}).")
     if missing:
-        print(f"  Uyarı: bildirim göndermek için eksik paketler: {', '.join(missing)} (pip install -r requirements.txt)")
+        print(f"  Warning: packages missing for sending notifications: {', '.join(missing)} "
+              "(pip install -r requirements.txt)")
     return True
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description="LoL Kumanda sunucusu (penceresiz)")
-    ap.add_argument("--port", type=int, default=PORT, help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
-    ap.add_argument("--no-qr", action="store_true", help="terminale QR kodu çizme")
-    ap.add_argument("--apns-key", metavar="PATH", help="iPhone bildirimleri: App Store Connect'ten indirilen .p8 anahtarı "
-                    "(veri klasörüne kopyalanır)")
-    ap.add_argument("--apns-key-id", metavar="ID", help="APNs anahtarının Key ID'si (10 karakter)")
-    ap.add_argument("--apns-team-id", metavar="ID", help="Apple Developer Team ID (10 karakter)")
+    ap = argparse.ArgumentParser(description="League Remote server (headless)")
+    ap.add_argument("--port", type=int, default=PORT, help="port to listen on (default: PORT env variable or 8765)")
+    ap.add_argument("--no-qr", action="store_true", help="do not draw the QR code in the terminal")
+    ap.add_argument("--apns-key", metavar="PATH", help="iPhone notifications: the .p8 key downloaded from "
+                    "App Store Connect (copied to the data folder)")
+    ap.add_argument("--apns-key-id", metavar="ID", help="Key ID of the APNs key (10 characters)")
+    ap.add_argument("--apns-team-id", metavar="ID", help="Apple Developer Team ID (10 characters)")
     args = ap.parse_args(argv)
     if args.apns_key or args.apns_key_id or args.apns_team_id:
         if not configure_apns_cli(args.apns_key, args.apns_key_id, args.apns_team_id):
@@ -4254,7 +4256,7 @@ def main(argv=None):
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n  Kapatıldı.")
+        print("\n  Stopped.")
 
 
 if __name__ == "__main__":

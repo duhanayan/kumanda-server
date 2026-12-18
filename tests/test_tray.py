@@ -66,9 +66,9 @@ class AutostartTest(unittest.TestCase):
         self.assertTrue(a.set(True))
         self.assertEqual(reg.value, '"C:\\K\\Kumanda.exe" --background')
         self.assertTrue(a.set(True))
-        self.assertEqual(reg.writes, 1, "değişmemişse yeniden yazılmaz")
+        self.assertEqual(reg.writes, 1, "not rewritten if unchanged")
         self.assertTrue(a.is_enabled())
-        # uygulama taşındı: yol güncellenir
+        # the app moved: the path is updated
         reg.value = '"D:\\old\\Kumanda.exe" --background'
         a.set(True)
         self.assertEqual(reg.value, '"C:\\K\\Kumanda.exe" --background')
@@ -86,7 +86,7 @@ class AutostartTest(unittest.TestCase):
         self.assertTrue(a.is_enabled())
         self.assertTrue(a.set(False))
         self.assertFalse(os.path.exists(kt.mac_agent_path(home)))
-        self.assertTrue(a.set(False), "olmayan dosyayı silmek hata değil")
+        self.assertTrue(a.set(False), "deleting a missing file is not an error")
 
 
 class SettingsTest(unittest.TestCase):
@@ -105,7 +105,7 @@ class SettingsTest(unittest.TestCase):
         self.assertFalse(s2.first_run)
         self.assertFalse(s2.autostart)
         kt.apply_autostart(s2, a)
-        self.assertFalse(a.is_enabled(), "kapatılan seçim sonraki açılışta da kapalı kalmalı")
+        self.assertFalse(a.is_enabled(), "a turned-off option must stay off on the next start")
 
     def test_corrupt_file(self):
         data = tmpdir(self)
@@ -138,7 +138,7 @@ class SingleInstanceTest(unittest.TestCase):
         self.assertFalse(kt.signal_running(data))
         inst = kt.InstanceServer(data, lambda: None)
         inst.start()
-        inst.sock.close()  # süreç öldü, dosya kaldı
+        inst.sock.close()  # the process died, the file stayed
         self.assertFalse(kt.signal_running(data, timeout=0.5))
         with open(os.path.join(data, kt.INSTANCE_NAME), "w") as f:
             f.write("çöp")
@@ -164,7 +164,7 @@ class SingleInstanceTest(unittest.TestCase):
         a = kt.InstanceServer(data, lambda: None)
         a.start()
         b = kt.InstanceServer(data, lambda: None)
-        b.start()  # yeni örnek dosyayı devraldı
+        b.start()  # the new instance took over the file
         a.close()
         self.assertTrue(os.path.exists(os.path.join(data, kt.INSTANCE_NAME)))
         b.close()

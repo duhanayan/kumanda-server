@@ -9,8 +9,8 @@ Every `/api/*` request carries the access key:
 - Header: `X-Key: <key>` (preferred), or
 - Query: `?k=<key>` (required for `/icon` and `/asset`, since images are loaded with `<img>`)
 
-Wrong/missing key → `401 {"message": "Erişim kodu hatalı", "code": "BAD_KEY"}`.
-Client closed → `503 {"message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"}`.
+Wrong/missing key → `401 {"message": "Wrong access key", "code": "BAD_KEY"}`.
+Client closed → `503 {"message": "League client not found", "code": "CLIENT_NOT_FOUND"}`.
 
 (The server's `message` texts are in Turkish; see [Language support](#language-support).)
 
@@ -330,7 +330,7 @@ batch request for recent players.
   },
   "search": {"timeInQueue": 83, "estimate": 140},          // Matchmaking
   "penalty": {                       // None/Lobby/Matchmaking; only when there is a penalty
-    "queueLockout": {"seconds": 272, "reason": "QUEUE_DODGER", "mine": false, "name": "Arkadaş"},  // queue lockout
+    "queueLockout": {"seconds": 272, "reason": "QUEUE_DODGER", "mine": false, "name": "Friend"},  // queue lockout
     "lowPriority": {"seconds": 241, "total": 300, "reason": "LEAVER_BUSTED", "mine": true, "names": []},
     "rankedRestriction": {"games": 2},           // normal games to play before ranked
     "warnings": [{"type": "PunishmentIncurred", "games": 5}],  // warnings awaiting acknowledgement on the computer
@@ -387,7 +387,7 @@ Body: `{"type": "<command>", ...}`. The response is always 200:
 
 If the request can't be parsed (the body must be a JSON object), or a required field is missing or has the wrong
 type (e.g. a `null`/empty `conversationId`, `invitationId` or `botUuid`, a non-text message `body`, a bot `team` other
-than `"100"`/`"200"`): `400 {"ok": false, "message": "Hatalı istek", "code": "BAD_REQUEST"}`;
+than `"100"`/`"200"`): `400 {"ok": false, "message": "Bad request", "code": "BAD_REQUEST"}`;
 if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NOT_FOUND"}`.
 
 | type | Fields | Description |

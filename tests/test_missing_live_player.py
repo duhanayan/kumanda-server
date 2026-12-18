@@ -15,7 +15,7 @@ def entry(puuid, champ):
 SESSION = {"gameData": {
     "gameId": 77,
     "teamOne": [entry(f"e{i}", 10 + i) for i in range(5)],
-    # Benim takımım: istemci Yasuo'yu (157) takım listesinden atlamış.
+    # My team: the client left Yasuo (157) out of the team list.
     "teamTwo": [entry("me", 201), entry("t1", 202), entry("t2", 203), entry("t3", 204)],
     "playerChampionSelections": [{"puuid": f"e{i}", "championId": 10 + i} for i in range(5)] + [
         {"puuid": "me", "championId": 201}, {"puuid": "t1", "championId": 202}, {"puuid": "t2", "championId": 203},

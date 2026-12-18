@@ -1,4 +1,4 @@
-"""Özel oyunu başlat: istemci 2xx dönüp başlatmazsa telefona hata gider."""
+"""Start a custom game: if the client returns 2xx but does not start, the phone gets an error."""
 
 import os
 import sys
@@ -44,7 +44,7 @@ class StartCustomTest(unittest.TestCase):
         fake = FakeLCU(["Lobby"], start=(200, {"success": False, "failedPlayers": []}))
         status, body = self.run_start(fake, wait=5)
         self.assertEqual((status, body["code"]), (409, "CUSTOM_START_FAILED"))
-        self.assertEqual(len(fake.calls), 1, "istemci açıkça başarısız dediyse beklenmez")
+        self.assertEqual(len(fake.calls), 1, "no waiting if the client explicitly reported failure")
 
     def test_client_error_passed_through(self):
         fake = FakeLCU(["Lobby"], start=(500, {"message": "x"}))

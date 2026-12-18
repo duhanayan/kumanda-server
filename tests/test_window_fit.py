@@ -1,4 +1,4 @@
-"""Masaüstü penceresi içeriğe göre yükseklik alır."""
+"""The desktop window takes its height from the content."""
 
 import unittest
 
@@ -7,7 +7,7 @@ import kumanda_desktop as desk
 
 class FittedHeightTest(unittest.TestCase):
     def test_grows_by_missing_content(self):
-        # 660 dış, 632 iç (28 başlık çubuğu), içerik 700 → 728
+        # 660 outer, 632 inner (28 title bar), content 700 → 728
         self.assertEqual(desk.fitted_height(660, 700, 632, 1080), 728)
 
     def test_shrinks_to_content(self):

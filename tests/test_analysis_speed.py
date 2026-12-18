@@ -11,8 +11,8 @@ import server  # noqa: E402
 
 
 class ServerTime:
-    """server.py'nin gördüğü `time`: yalnız sleep değişir, gerisi gerçek time modülü. server.time global time
-    modülü olduğundan mock.patch.object(server.time, "sleep") süreçteki bütün iş parçacıklarını etkilerdi."""
+    """The `time` that server.py sees: only sleep changes, the rest is the real time module. server.time is the
+    global time module, so mock.patch.object(server.time, "sleep") would affect every thread in the process."""
 
     def __init__(self, sleep):
         self.sleep = sleep
@@ -26,8 +26,8 @@ GAME = {"gameType": "MATCHED_GAME", "gameMode": "CLASSIC", "gameDuration": 1800,
 
 
 class FakeLCU:
-    """puuid'e göre yanıt veren sahte istemci; `slow` oyuncuların maç geçmişi `gate` açılana kadar bekler,
-    `fail` oyuncularınki zaman aşımı gibi boş döner (ilk `fail_times` denemede)."""
+    """Fake client that answers by puuid; match history of `slow` players waits until `gate` opens, that of
+    `fail` players comes back empty like a timeout (for the first `fail_times` attempts)."""
 
     def __init__(self, slow=(), fail=(), fail_times=2):
         self.calls = []
@@ -101,8 +101,8 @@ class AnalysisSpeedTest(unittest.TestCase):
         for _ in range(250):
             if cond():
                 return
-            threading.Event().wait(0.02)  # time.sleep sahte (sunucudaki bekleme kısalsın diye)
-        self.fail("zaman aşımı")
+            threading.Event().wait(0.02)  # time.sleep is fake (keeps the server's waits short)
+        self.fail("timed out")
 
     def run_analysis(self, fake, key="g1"):
         self.start(fake, key)
@@ -117,7 +117,7 @@ class AnalysisSpeedTest(unittest.TestCase):
         self.assertEqual(res["status"], "loading")
         players = [p for t in res["data"]["teams"] for p in t["players"]]
         self.assertEqual(len(players), 4)
-        self.assertTrue(players[3].get("pending"), "yavaş oyuncu bekliyor")
+        self.assertTrue(players[3].get("pending"), "slow player is pending")
         self.assertFalse(players[0].get("pending"))
         self.assertEqual(players[0]["rank"]["tier"], "GOLD")
         fake.gate.set()
@@ -130,16 +130,16 @@ class AnalysisSpeedTest(unittest.TestCase):
         self.key = "g2"
         self.state()
         self.wait(lambda: server._analysis["status"] == "ready")
-        self.assertEqual(fake.count("/matches", "pa0"), 1, "10 dk içinde ikinci maçta önbellekten")
+        self.assertEqual(fake.count("/matches", "pa0"), 1, "second match within 10 min comes from the cache")
 
     def test_timed_out_player_retried_last(self):
-        fake = FakeLCU(fail={"pa1"}, fail_times=2)  # ilk tur: iki deneme de boş
+        fake = FakeLCU(fail={"pa1"}, fail_times=2)  # first round: both attempts empty
         res = self.run_analysis(fake)
         self.assertEqual(res["status"], "ready")
         p = res["data"]["teams"][0]["players"][1]
-        self.assertIsNotNone(p["form"], "en sonda tekrar denendi ve tamamlandı")
+        self.assertIsNotNone(p["form"], "retried at the end and completed")
         self.assertEqual(fake.count("/matches", "pa1"), 3)
-        self.assertEqual(server._analysis["done"], 4, "tekrar deneme sayacı şişirmez")
+        self.assertEqual(server._analysis["done"], 4, "a retry does not inflate the counter")
 
     def test_prefetch_in_champ_select_only_my_team(self):
         fake = FakeLCU()
@@ -165,8 +165,8 @@ class AnalysisSpeedTest(unittest.TestCase):
             server.analysis_tick()
             self.assertEqual(server._analysis["key"], "g9")
             n = len(fake.calls)
-            server.analysis_tick()  # başladıktan sonra her turda yeniden sormaz
-            self.assertEqual(len(fake.calls) - n, 1, "yalnız aşama sorusu")
+            server.analysis_tick()  # once started, it does not ask again every round
+            self.assertEqual(len(fake.calls) - n, 1, "only the phase query")
         self.wait(lambda: server._analysis["status"] == "ready")
 
     def test_idle_server_does_not_touch_client(self):

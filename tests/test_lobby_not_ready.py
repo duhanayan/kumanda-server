@@ -1,4 +1,4 @@
-"""Lobiye dönmemiş oyuncu sıraya girmeyi engeller (sahte PlayersNotReady kısıtlaması)."""
+"""A player not back in the lobby blocks queueing (fake PlayersNotReady restriction)."""
 import os
 import sys
 import tempfile

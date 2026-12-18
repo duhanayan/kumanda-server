@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>League Remote</title>
-  <!-- Masaüstü penceresi: eşleştirme QR'ı ve durum. Sadece bu bilgisayardan (127.0.0.1) açılır. -->
+  <!-- Desktop window: pairing QR and status. Opens only from this computer (127.0.0.1). -->
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="desktop.css">
   <script src="i18n.js"></script>
@@ -16,7 +16,7 @@
       <img class="brand-mark" src="desktop-icon.png" alt="" width="48" height="48">
       <div>
         <h1 data-i18n="app.title">League Remote</h1>
-        <p class="eyebrow" data-i18n="desktop.subtitle">Telefonla eşleştir</p>
+        <p class="eyebrow" data-i18n="desktop.subtitle">Pair with your phone</p>
       </div>
     </div>
     <div class="head-tools">
@@ -24,7 +24,7 @@
         <span class="sr" data-i18n="profile.language">Dil</span>
         <select id="lang-select" data-i18n-attr="aria-label:profile.language"></select>
       </label>
-      <!-- Ayarlar sayfası (tanılama seçenekleri) -->
+      <!-- Settings page (diagnostics options) -->
       <button type="button" id="btn-settings" class="icon-btn" aria-pressed="false"
               data-i18n-attr="aria-label:desktop.settings.title;title:desktop.settings.title">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
@@ -37,7 +37,7 @@
   </header>
 
   <main id="home-page" class="desk-main">
-    <!-- Güncelleme indirilirken / kurulurken: ne olduğu ve ilerleme (telefon istediyse pencere öne gelir). -->
+    <!-- While an update downloads / installs: what is happening and progress (the window comes forward if the phone asked). -->
     <section id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
       <p id="update-text" class="update-text" dir="auto"></p>
       <div id="update-track" class="update-track" aria-hidden="true"><i id="update-bar"></i></div>
@@ -52,22 +52,22 @@
 
     <section class="side-col">
       <div class="block">
-        <h2 data-i18n="desktop.scanTitle">Telefonla bağlan</h2>
-        <p class="muted" data-i18n="desktop.scanHelp">League Remote uygulamasında QR kodu tara.</p>
+        <h2 data-i18n="desktop.scanTitle">Connect your phone</h2>
+        <p class="muted" data-i18n="desktop.scanHelp">Scan the QR code in the League Remote app.</p>
         <p id="no-lan" class="error" data-i18n="desktop.noLan" hidden></p>
       </div>
 
       <ul class="status" aria-live="polite">
         <li><span id="st-client-dot" class="dot"></span><span id="st-client">…</span></li>
         <li><span id="st-phones-dot" class="dot"></span><span id="st-phones">…</span>
-          <button id="btn-disconnect" class="outline-btn copper mini" hidden data-i18n="desktop.disconnect">Bağlantıyı kes</button></li>
+          <button id="btn-disconnect" class="outline-btn copper mini" hidden data-i18n="desktop.disconnect">Disconnect</button></li>
       </ul>
 
       <div class="actions">
-        <button id="btn-new-key" class="gold-btn" data-i18n="desktop.newKey">Yeni kod oluştur</button>
+        <button id="btn-new-key" class="gold-btn" data-i18n="desktop.newKey">Generate new code</button>
       </div>
 
-      <!-- iPhone bildirimleri (yalnız geliştirici: anahtar kuruluysa ya da KUMANDA_DEV=1): APNs anahtarı (.p8 içeriği sadece kaydederken sunucuya gider, geri gösterilmez) -->
+      <!-- iPhone notifications (developer only: if a key is set or KUMANDA_DEV=1): APNs key (the .p8 content goes to the server only when saving and is never shown back) -->
       <details id="push" class="manual push" hidden>
         <summary><span data-i18n="desktop.push.title">Bildirimler</span>
           <span class="push-badge"><span id="push-dot" class="dot dim"></span><span id="push-state"></span></span>
@@ -76,9 +76,9 @@
           <p class="muted small" data-i18n="desktop.push.help"></p>
 
           <div class="push-field">
-            <span class="label" data-i18n="desktop.push.keyFile">APNs anahtarı (.p8)</span>
+            <span class="label" data-i18n="desktop.push.keyFile">APNs key (.p8)</span>
             <div class="file-row">
-              <button type="button" id="push-pick" class="outline-btn small-btn" data-i18n="desktop.push.chooseFile">Dosya seç</button>
+              <button type="button" id="push-pick" class="outline-btn small-btn" data-i18n="desktop.push.chooseFile">Choose file</button>
               <span id="push-file" class="muted small" dir="ltr"></span>
             </div>
             <input type="file" id="push-file-input" accept=".p8" class="sr" tabindex="-1" aria-hidden="true">
@@ -96,12 +96,12 @@
           <p class="muted small" data-i18n="desktop.push.envNote"></p>
           <div class="push-actions">
             <button type="button" id="push-save" class="primary small-btn" data-i18n="desktop.push.save">Kaydet</button>
-            <button type="button" id="push-clear" class="outline-btn small-btn copper" data-i18n="desktop.push.remove" hidden>Anahtarı kaldır</button>
+            <button type="button" id="push-clear" class="outline-btn small-btn copper" data-i18n="desktop.push.remove" hidden>Remove key</button>
           </div>
 
-          <span class="label" data-i18n="desktop.push.devices">Kayıtlı cihazlar</span>
+          <span class="label" data-i18n="desktop.push.devices">Registered devices</span>
           <ul id="push-devices" class="push-devices"></ul>
-          <button type="button" id="push-test" class="outline-btn" data-i18n="desktop.push.test">Test bildirimi gönder</button>
+          <button type="button" id="push-test" class="outline-btn" data-i18n="desktop.push.test">Send test notification</button>
           <p id="push-msg" class="small push-msg" aria-live="polite"></p>
         </div>
       </details>
@@ -110,24 +110,24 @@
     </section>
   </main>
 
-  <!-- Ayarlar: başlıktaki dişli simgesiyle açılır. Tanılama: hata raporları ve performans özetleri
-       (ikisi de varsayılan açık); kumanda_telemetry.py -->
+  <!-- Settings: opened with the gear icon in the header. Diagnostics: error reports and performance summaries
+       (both on by default); kumanda_telemetry.py -->
   <main id="settings-page" class="desk-main settings-page" hidden>
     <div class="settings-head">
       <button type="button" id="btn-settings-back" class="outline-btn small-btn" data-i18n="desktop.settings.back">Geri</button>
       <h2 data-i18n="desktop.settings.title">Ayarlar</h2>
     </div>
     <section id="diag" class="manual diag">
-      <h3 data-i18n="desktop.diag.title">Tanılama</h3>
+      <h3 data-i18n="desktop.diag.title">Diagnostics</h3>
       <div class="diag-body">
         <label class="diag-row">
           <input type="checkbox" id="diag-errors">
-          <span><strong data-i18n="desktop.diag.errors">Hata raporları gönder</strong>
+          <span><strong data-i18n="desktop.diag.errors">Send error reports</strong>
             <span class="muted small" data-i18n="desktop.diag.errorsHelp"></span></span>
         </label>
         <label class="diag-row">
           <input type="checkbox" id="diag-perf">
-          <span><strong data-i18n="desktop.diag.perf">Performans istatistikleri gönder</strong>
+          <span><strong data-i18n="desktop.diag.perf">Send performance stats</strong>
             <span class="muted small" data-i18n="desktop.diag.perfHelp"></span></span>
         </label>
         <p class="muted small" data-i18n="desktop.diag.privacy"></p>
@@ -135,26 +135,26 @@
     </section>
   </main>
 
-  <!-- Yeni kod onayı -->
+  <!-- New code confirmation -->
   <div id="confirm" class="confirm-bg" hidden>
     <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <h3 id="confirm-title" data-i18n="desktop.newKey">Yeni kod oluştur</h3>
+      <h3 id="confirm-title" data-i18n="desktop.newKey">Generate new code</h3>
       <p class="muted" data-i18n="desktop.newKeyConfirm"></p>
       <div class="confirm-actions">
-        <button id="confirm-no" class="outline-btn" data-i18n="common.cancel">Vazgeç</button>
-        <button id="confirm-yes" class="primary" data-i18n="desktop.newKeyYes">Oluştur</button>
+        <button id="confirm-no" class="outline-btn" data-i18n="common.cancel">Cancel</button>
+        <button id="confirm-yes" class="primary" data-i18n="desktop.newKeyYes">Generate</button>
       </div>
     </div>
   </div>
-  <!-- Telefondan eşleşme isteği (yerel ağda bulunan Kumanda'ya QR'sız bağlanma) -->
+  <!-- Pairing request from a phone (connecting to a Kumanda found on the local network, without a QR) -->
   <div id="pair-req" class="confirm-bg" hidden>
     <div class="confirm pair-req" role="alertdialog" aria-modal="true" aria-labelledby="pair-req-title">
-      <h3 id="pair-req-title" data-i18n="desktop.pairReq.title">Bağlanma isteği</h3>
+      <h3 id="pair-req-title" data-i18n="desktop.pairReq.title">Connection request</h3>
       <p id="pair-req-text" class="pair-req-text"></p>
       <p id="pair-req-replaces" class="pair-req-replaces" hidden></p>
       <div class="confirm-actions">
         <button id="pair-req-no" class="outline-btn copper" data-i18n="desktop.pairReq.deny">Reddet</button>
-        <button id="pair-req-yes" class="primary" data-i18n="desktop.pairReq.allow">İzin ver</button>
+        <button id="pair-req-yes" class="primary" data-i18n="desktop.pairReq.allow">Allow</button>
       </div>
     </div>
   </div>

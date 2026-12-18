@@ -21,7 +21,7 @@ RIOT_CLIENT = ("/Users/Shared/Riot Games/Riot Client.app/Contents/Frameworks/Rio
 
 class ParseTest(unittest.TestCase):
     def test_riot_client_is_ignored(self):
-        # Riot Client satırı önce gelse de League istemcisi seçilmeli (yoksa her istek 404 "Invalid URI format").
+        # Pick League even if the Riot Client line comes first (else every request 404s "Invalid URI format").
         self.assertEqual(server.parse_client_args(RIOT_CLIENT + "\n" + MAC), (49294, "Xy-12_ab"))
         self.assertIsNone(server.parse_client_args(RIOT_CLIENT))
 
@@ -43,7 +43,7 @@ class DiscoverTest(unittest.TestCase):
                 mock.patch.object(server, "lockfile_candidates", return_value=[]):
             self.assertIsNone(lcu.discover())
             self.assertIsNone(lcu.discover())
-            self.assertEqual(cmd.call_count, 1, "istemci kapalıyken her sorguda süreç listesi taranmamalı")
+            self.assertEqual(cmd.call_count, 1, "with the client closed, do not scan the process list on every query")
 
     def test_found_from_command_line(self):
         lcu = server.LCU()

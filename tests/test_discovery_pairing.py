@@ -1,4 +1,4 @@
-"""Yerel ağda bulunma: onaylı eşleşme istekleri ve kod istemeyen uçlar."""
+"""Local network discovery: approved pairing requests and endpoints that need no code."""
 import json
 import os
 import sys
@@ -30,7 +30,7 @@ class PairRequestsTest(unittest.TestCase):
 
     def test_key_only_after_approval_and_only_once(self):
         rid, code = self.reqs.create("Duhan'ın iPhone'u", "192.168.1.5")
-        self.assertEqual(code, "", "karşılaştırma kodu yok")
+        self.assertEqual(code, "", "no comparison code")
         self.assertEqual(self.reqs.status(rid, "192.168.1.5", lambda: "KEY"), {"status": "pending"})
         self.assertEqual(self.reqs.pending()[0]["device"], "Duhan'ın iPhone'u")
         self.assertTrue(self.reqs.decide(rid, True))
@@ -76,11 +76,11 @@ class EndpointsTest(unittest.TestCase):
     def setUpClass(cls):
         import socket
 
-        with socket.socket() as sock:  # gerçek uygulamanın 8765'ine dokunmamak için boş port
+        with socket.socket() as sock:  # a free port so the real app's 8765 is left alone
             sock.bind(("127.0.0.1", 0))
             free = sock.getsockname()[1]
         cls.old_port = server.PORT
-        # Arka plan döngüleri olmadan: test süreci boyunca yaşayıp başka testlerin sahte istemcisine istek atarlardı
+        # Without background loops: they would live for the whole test process and call other tests' fake clients
         cls.httpd = server.make_server(port=free, host="127.0.0.1", background=False)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -160,7 +160,7 @@ class EndpointsTest(unittest.TestCase):
         self.assertNotIn("approved", body)
         rid = body["id"]
         self.assertEqual(self.call("GET", f"/api/pair-request?id={rid}")[1], {"status": "pending"})
-        # Masaüstü başlığı olmadan karar verilemez
+        # No decision without the desktop header
         status, _ = self.call("POST", "/api/desktop/pair-decide", {"id": rid, "allow": True})
         self.assertEqual(status, 403)
         desk = {"X-Kumanda-Desktop": "1"}
@@ -174,13 +174,13 @@ class EndpointsTest(unittest.TestCase):
 
 
 class BackgroundLoopsTest(unittest.TestCase):
-    """make_server arka plan döngülerini uygulamada başlatır, background=False ile başlatmaz."""
+    """make_server starts the background loops in the app, not with background=False."""
 
     def started_targets(self, **kwargs):
         from unittest import mock
         import socket
 
-        with socket.socket() as sock:  # gerçek uygulamanın 8765'ine dokunmamak için boş port
+        with socket.socket() as sock:  # a free port so the real app's 8765 is left alone
             sock.bind(("127.0.0.1", 0))
             free = sock.getsockname()[1]
         old_port = server.PORT

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-LoL Kumanda - masaüstü uygulaması.
+LoL Kumanda - desktop app.
 
-HTTP sunucusunu (server.py) arka planda başlatır ve yerel bir pencerede eşleştirme
-QR kodunu, bağlantı durumunu ve "Yeni kod oluştur" düğmesini gösterir. Pencere
-kapatılınca uygulama tepside (macOS'te menü çubuğunda) çalışmaya devam eder; tamamen kapatmak için
-tepsi menüsünden Çıkış (macOS'te ⌘Q). İkinci kez açılırsa çalışan pencere öne gelir.
+Starts the HTTP server (server.py) in the background and shows the pairing QR code, the connection
+status and the "New key" button in a local window. Closing the window keeps the app running in the
+tray (menu bar on macOS); to quit fully use Quit in the tray menu (⌘Q on macOS). A second launch
+brings the running window forward.
 
     pip install -r requirements.txt
     python3 kumanda_desktop.py [--port 8765]
@@ -20,19 +20,19 @@ import threading
 import time
 
 __version__ = "1.6.4"
-_T0 = time.monotonic()  # açılış süresi (telemetri performans özeti)
+_T0 = time.monotonic()  # startup time (telemetry performance summary)
 APP_NAME = "League Remote"
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="LoL Kumanda masaüstü uygulaması")
+    ap = argparse.ArgumentParser(description="LoL Kumanda desktop app")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")),
-                    help="dinlenecek port (varsayılan: PORT ortam değişkeni veya 8765)")
-    ap.add_argument("--debug", action="store_true", help="pencerede geliştirici araçlarını aç")
+                    help="port to listen on (default: PORT env variable or 8765)")
+    ap.add_argument("--debug", action="store_true", help="open developer tools in the window")
     ap.add_argument("--background", action="store_true",
-                    help="pencereyi göstermeden tepside / menü çubuğunda başla (açılışta başlatma)")
-    ap.add_argument("--self-test", metavar="RAPOR", help="pencere açmadan paketi denetle, sonucu JSON dosyasına yaz")
-    # macOS bazen uygulamaya -psn_… gibi argümanlar verir; bilinmeyenleri yok say
+                    help="start in the tray / menu bar without showing the window (launch at login)")
+    ap.add_argument("--self-test", metavar="REPORT", help="check the package without a window, write the result as JSON")
+    # macOS sometimes passes arguments like -psn_…; ignore unknown ones
     args, _ = ap.parse_known_args(argv)
     return args
 
@@ -49,14 +49,14 @@ Port {port} is already in use: League Remote may already be running.</p></div></
 
 WINDOW_SIZE = (900, 660)
 WINDOW_MIN_HEIGHT = 420
-SCREEN_MARGIN = 80  # görev çubuğu / menü çubuğu payı
+SCREEN_MARGIN = 80  # room for the taskbar / menu bar
 
 
 def fitted_height(outer, content, inner, screen_height=None):
-    """Pencerenin içeriği tam sığdıracak dış yüksekliği (başlık çubuğu dahil).
+    """The outer window height that fits the content exactly (title bar included).
 
-    [outer] şimdiki dış yükseklik, [inner] sayfanın gördüğü yükseklik, [content] sayfanın doğal
-    yüksekliği. Ekrana sığmazsa ekran boyu kadar olur (sayfa kayar). Değişmesi gerekmiyorsa `None`.
+    [outer] current outer height, [inner] height the page sees, [content] the page's natural
+    height. Capped at the screen height if it does not fit (the page scrolls). `None` if no change is needed.
     """
     if outer <= 0 or content <= 0 or inner <= 0:
         return None
@@ -68,7 +68,7 @@ def fitted_height(outer, content, inner, screen_height=None):
 
 
 class WindowApi:
-    """Sayfanın çağırdığı yerel işlevler (`window.pywebview.api`)."""
+    """Native functions the page calls (`window.pywebview.api`)."""
 
     def __init__(self):
         self._window = None
@@ -77,7 +77,7 @@ class WindowApi:
         self._window = window
 
     def fit(self, content, inner):
-        """Pencere yüksekliğini sayfanın doğal yüksekliğine göre ayarlar (üst kenar yerinde kalır)."""
+        """Fits the window height to the page's natural height (the top edge stays in place)."""
         window = self._window
         if window is None:
             return False
@@ -91,17 +91,17 @@ class WindowApi:
             if height is not None:
                 window.resize(window.width, height, FixPoint.NORTH | FixPoint.WEST)
             return True
-        except Exception:  # noqa: BLE001 - boyut ayarı yapılamazsa pencere eski boyutunda kalır
+        except Exception:  # noqa: BLE001 - if resizing fails, the window keeps its old size
             return False
-SELF_TEST_PORT = 8796  # öz denetim kullanıcının 8765 portuna dokunmaz
+SELF_TEST_PORT = 8796  # the self-test does not touch the user's port 8765
 
 
 def lock_window(window):
-    """Pencereyi tam ekrana alınamaz hale getirir.
+    """Makes the window unable to go full screen.
 
-    Windows'ta `resizable=False` büyütme düğmesini zaten kapatır. macOS'ta yeşil düğme ve
-    Görünüm > Tam Ekran (⌃⌘F) hâlâ çalışır; pencerenin tam ekran davranışını kapatıp menü
-    öğesini kaldırıyoruz.
+    On Windows `resizable=False` already disables the maximize button. On macOS the green button and
+    View > Enter Full Screen (⌃⌘F) still work; we turn off the window's full screen behavior and remove
+    the menu item.
     """
     if sys.platform != "darwin":
         return
@@ -115,7 +115,7 @@ def lock_window(window):
         ns = window.native
         if ns is None:
             return
-        # NSWindowCollectionBehaviorFullScreenNone: tam ekran alanına hiç girmesin.
+        # NSWindowCollectionBehaviorFullScreenNone: never enter a full screen space.
         ns.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorFullScreenNone)
         zoom = ns.standardWindowButton_(AppKit.NSWindowZoomButton)
         if zoom is not None:
@@ -135,10 +135,10 @@ def lock_window(window):
 
 
 def self_test(report_path, port):
-    """Paketlenmiş uygulamayı pencere açmadan denetler (CI'da Windows/macOS derlemesi için).
+    """Checks the packaged app without opening a window (for the Windows/macOS builds in CI).
 
-    Tüm modülleri ve pencere altyapısını içe aktarır, sunucuyu başlatıp birkaç istek atar.
-    Sonuç JSON olarak yazılır; başarısızsa çıkış kodu 1."""
+    Imports all modules and the window stack, starts the server and sends a few requests.
+    The result is written as JSON; exit code 1 on failure."""
     import json
     import traceback
     import urllib.request
@@ -148,13 +148,13 @@ def self_test(report_path, port):
     def step(name, fn):
         try:
             report["steps"][name] = {"ok": True, "info": fn()}
-        except Exception:  # noqa: BLE001 - rapora tam hata yazılır
+        except Exception:  # noqa: BLE001 - the full error goes into the report
             report["steps"][name] = {"ok": False, "error": traceback.format_exc()}
 
     def import_webview():
         import webview
         if sys.platform.startswith("win"):
-            import clr  # noqa: F401  pythonnet (WebView2 köprüsü)
+            import clr  # noqa: F401  pythonnet (WebView2 bridge)
             from webview.platforms import edgechromium  # noqa: F401
         elif sys.platform == "darwin":
             from webview.platforms import cocoa  # noqa: F401
@@ -205,12 +205,12 @@ def self_test(report_path, port):
 
 
 def write_crash_log(detail=None):
-    """Beklenmeyen çökmede hatayı veri klasörüne yazar (Windows'ta pencereli uygulamanın konsolu yok)."""
+    """Writes the error to the data folder on an unexpected crash (the windowed app has no console on Windows)."""
     import traceback
     try:
         server = sys.modules.get("server")
         if server is not None:
-            folder = server.DATA_DIR  # sunucunun kullandığı klasör (KUMANDA_DATA_DIR dahil)
+            folder = server.DATA_DIR  # the folder the server uses (honors KUMANDA_DATA_DIR)
         else:
             import kumanda_paths
             folder = os.environ.get("KUMANDA_DATA_DIR") or kumanda_paths.user_data_dir()
@@ -224,8 +224,8 @@ def write_crash_log(detail=None):
 
 
 def show_message(text, error=False):
-    """Yerel ileti kutusu (pencere altyapısı yokken de çalışır). Windows: MessageBox, macOS: osascript.
-    Kullanıcı kapatana kadar bekler."""
+    """Native message box (works without the window stack). Windows: MessageBox, macOS: osascript.
+    Blocks until the user closes it."""
     title = APP_NAME
     try:
         if sys.platform.startswith("win"):
@@ -238,14 +238,14 @@ def show_message(text, error=False):
             subprocess.run(["osascript", "-e", f'display dialog "{esc}" with title "{title}" buttons {{"OK"}}'
                             + (" with icon stop" if error else "")], timeout=24 * 3600)
             return
-    except Exception:  # noqa: BLE001 - ileti gösterilemezse sessizce geç
+    except Exception:  # noqa: BLE001 - skip quietly if the message cannot be shown
         pass
     print(text, file=sys.stderr)
 
 
 def run_in_browser(port, reason):
-    """Pencere açılamadı (ör. WebView2 yok): sunucu çalışmaya devam eder, ekran varsayılan tarayıcıda açılır.
-    İleti kutusu kapatılınca Kumanda da kapanır."""
+    """The window failed to open (e.g. no WebView2): the server keeps running, the UI opens in the default browser.
+    Closing the message box quits Kumanda."""
     import webbrowser
     log = write_crash_log(reason)
     lines = (reason or "").strip().splitlines()
@@ -284,9 +284,9 @@ def clear_download_marks(root):
 def main(argv=None):
     args = parse_args(argv)
     if args.self_test:
-        os.environ["KUMANDA_TELEMETRY"] = "off"  # paket denetimi rapor göndermesin
+        os.environ["KUMANDA_TELEMETRY"] = "off"  # the package check must not send reports
         return self_test(args.self_test, SELF_TEST_PORT)
-    os.environ["PORT"] = str(args.port)  # server.py içe aktarılırken okunur
+    os.environ["PORT"] = str(args.port)  # read when server.py is imported
 
     import server
 
@@ -294,26 +294,26 @@ def main(argv=None):
         try:
             n = clear_download_marks(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)))
             if n:
-                __import__("kumanda_log").write(f"indirme işareti kaldırıldı: {n} dosya")
+                __import__("kumanda_log").write(f"download marks removed: {n} files")
         except Exception:  # noqa: BLE001 - best effort; the window code reports its own errors
             pass
 
     try:
         import webview  # pywebview
-    except Exception:  # noqa: BLE001 - pencere altyapısı yüklenemedi (ör. pythonnet/.NET)
+    except Exception:  # noqa: BLE001 - window stack failed to load (e.g. pythonnet/.NET)
         webview = None
         window_error = __import__("traceback").format_exc()
 
     import kumanda_tray
 
-    # Tek örnek: Kumanda zaten çalışıyorsa penceresini öne getir ve sessizce çık.
+    # Single instance: if Kumanda is already running, bring its window forward and exit quietly.
     if kumanda_tray.signal_running(server.DATA_DIR):
         return 0
 
     try:
         httpd = server.make_server(args.port)
     except OSError:
-        # Diğer Kumanda henüz açılıyor olabilir: kısa süre sinyal göndermeyi dene.
+        # The other Kumanda may still be starting: keep trying to signal it for a short while.
         for _ in range(6):
             time.sleep(0.5)
             if kumanda_tray.signal_running(server.DATA_DIR):
@@ -326,14 +326,14 @@ def main(argv=None):
         return 1
 
     threading.Thread(target=httpd.serve_forever, name="kumanda-http", daemon=True).start()
-    __import__("kumanda_telemetry").note_startup((time.monotonic() - _T0) * 1000)  # açılıştan hizmete hazıra
-    server.start_discovery()  # telefon uygulaması bilgisayarı QR'sız bulsun (Bonjour)
-    # macOS: gizli pencereyle menü çubuğunda dururken App Nap sunucuyu uyutmasın.
+    __import__("kumanda_telemetry").note_startup((time.monotonic() - _T0) * 1000)  # from launch to ready to serve
+    server.start_discovery()  # let the phone app find the computer without a QR (Bonjour)
+    # macOS: keep App Nap from suspending the server while it sits in the menu bar with a hidden window.
     __import__("kumanda_awake").prevent_app_nap()
-    if sys.stdout:  # pencereli pakette stdout genelde yok
+    if sys.stdout:  # the windowed build usually has no stdout
         try:
             server.print_banner(qr=False)
-        except Exception:  # noqa: BLE001 - bilgi çıktısı; yazılamaması uygulamayı durdurmamalı
+        except Exception:  # noqa: BLE001 - informational output; failing to write must not stop the app
             pass
 
     if webview is None:
@@ -345,7 +345,7 @@ def main(argv=None):
         APP_NAME,
         f"http://127.0.0.1:{args.port}/desktop.html",
         width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],
-        # Sabit boyutlu pencere: yeniden boyutlandırma ve tam ekran yok.
+        # Fixed-size window: no resizing and no full screen.
         resizable=False,
         fullscreen=False,
         hidden=args.background,
@@ -357,10 +357,10 @@ def main(argv=None):
     window.events.shown += lambda: lock_window(window)
     instance = setup_tray(window, server.DATA_DIR, args.background)
     updater = start_updater(server, window)
-    # private_mode=False: dil seçimi (localStorage) yeniden açılışta korunsun
+    # private_mode=False: keep the language choice (localStorage) across launches
     try:
         webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
-    except Exception:  # noqa: BLE001 - ör. WebView2 çalışma zamanı yok
+    except Exception:  # noqa: BLE001 - e.g. no WebView2 runtime
         run_in_browser(args.port, __import__("traceback").format_exc())
     if instance is not None:
         instance.close()
@@ -400,8 +400,8 @@ def start_updater(server, window):
 
 
 def setup_tray(window, data_dir, background):
-    """Tepsi / menü çubuğu simgesi, açılışta başlatma ve tek örnek dinleyicisi.
-    Tepsi kurulamazsa (ör. pystray eksik) pencere eskisi gibi çalışır: kapatınca uygulama kapanır."""
+    """Tray / menu bar icon, launch at login and the single-instance listener.
+    If the tray cannot be set up (e.g. pystray missing) the window works as before: closing it quits the app."""
     import kumanda_tray
     try:
         settings = kumanda_tray.DesktopSettings(data_dir)
@@ -429,7 +429,7 @@ def setup_tray(window, data_dir, background):
             _quit_app = controller.quit
             _window_hidden = lambda: not controller.visible
             _show_window = controller.show
-        # Telefondan eşleşme isteği gelince onay penceresi görünsün (tepsideyse aç, öne getir).
+        # Show the approval window when a pairing request comes from a phone (open from tray, bring forward).
         sys.modules["server"].on_pair_request = on_show
         instance = kumanda_tray.InstanceServer(data_dir, on_show)
         instance.start()
@@ -438,12 +438,12 @@ def setup_tray(window, data_dir, background):
         write_crash_log()
         sys.modules["server"].on_pair_request = window.show
         if background:
-            window.show()  # simge yoksa gizli pencereye ulaşılamaz
+            window.show()  # without an icon a hidden window would be unreachable
         return None
 
 
 def shutdown(httpd):
-    """Pencere (veya ileti) kapandı: sunucuyu durdur ve çık."""
+    """The window (or message) closed: stop the server and exit."""
     httpd.shutdown()
     httpd.server_close()
     return 0

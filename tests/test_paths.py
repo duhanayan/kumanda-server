@@ -1,4 +1,4 @@
-"""Veri klasörü seçimi, eski kodun taşınması ve kod yenileme."""
+"""Data folder choice, migration of the old code and code renewal."""
 import os
 import stat
 import sys

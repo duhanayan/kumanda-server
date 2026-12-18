@@ -159,8 +159,8 @@ class DownloadTest(unittest.TestCase):
         with u._checking:  # the 2-hourly loop is in the middle of a check
             u.state = "checking"
             self.assertEqual(u.check(), "checking")
-        self.assertEqual(calls, [], "ikinci denetim ağa çıkmamalı")
-        self.assertEqual(u.check(), "ready")  # kilit bırakılınca olağan denetim çalışır
+        self.assertEqual(calls, [], "the second check must not hit the network")
+        self.assertEqual(u.check(), "ready")  # once the lock is released the regular check runs
         self.assertEqual(len(calls), 2)
 
     def test_download_reports_progress_when_the_size_is_known(self):
@@ -185,7 +185,7 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(states[0], 0)
         self.assertEqual(states, sorted(states), "ilerleme geri gitmemeli")
         self.assertEqual(states[-1], 100)
-        self.assertIsNone(u.status()["progress"], "indirme bitince yüzde gösterilmez")
+        self.assertIsNone(u.status()["progress"], "no percentage once the download is done")
 
     def test_download_without_a_size_has_no_percentage(self):
         u = self.updater(windows_zip())

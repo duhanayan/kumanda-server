@@ -1,22 +1,22 @@
-"""Kumanda - bildirim cihaz kayıtları ve gönderim servisi.
+"""Kumanda - push device registrations and the sending service.
 
-iPhone uygulaması APNs cihaz belirtecini, Android uygulaması FCM kayıt belirtecini (`platform: android`; yalnızca
-push rölesi üzerinden gönderilir, relay/fcm.ts) `POST /api/push/register` ile kaydeder; kayıtlar veri
-klasöründe `push_devices.json` (0600) dosyasında durur. `PushService` olay tespitinden gelen
-olayları ilgili cihazlara (olay tercihine göre) APNs göndericisine kuyruklar.
+The iPhone app registers its APNs device token, the Android app its FCM registration token (`platform: android`;
+sent only through the push relay, relay/fcm.ts) with `POST /api/push/register`; registrations live in
+`push_devices.json` (0600) in the data folder. `PushService` queues the events from event detection
+to the matching devices (by event preference) on the APNs sender.
 
-Kimin neyi alacağı uygulamanın durumuna bağlıdır (`POST /api/push/presence`):
+Who gets what depends on the app's state (`POST /api/push/presence`):
 
-| uygulama                                   | gönderilen                                  |
+| app                                        | sent                                        |
 |--------------------------------------------|---------------------------------------------|
-| ön planda                                  | hiçbir şey (uygulama kendisi gösterir)       |
-| arka planda, Live Activity açık            | yalnızca Live Activity (Dynamic Island)      |
-| arka planda, Live Activity kapalı          | yalnızca bildirim                            |
-| kapalı / bilinmiyor / PRESENCE_LEASE aşıldı | hiçbir şey                                 |
-| durumunu hiç bildirmemiş (eski uygulama)   | eskisi gibi: bildirim + Live Activity       |
+| foreground                                 | nothing (the app shows it itself)           |
+| background, Live Activity on               | Live Activity only (Dynamic Island)         |
+| background, Live Activity off              | notification only                           |
+| closed / unknown / PRESENCE_LEASE expired  | nothing                                     |
+| never reported its state (old app)         | as before: notification + Live Activity     |
 
-iOS, kaydırılıp kapatılan (askıdaki) uygulamaya haber vermez; bu yüzden "arka planda" durumu
-PRESENCE_LEASE süresi sonra kendiliğinden düşer. Uygulama her öne gelişinde durumu yeniler.
+iOS does not notify an app that is swiped away (suspended), so the "background" state expires by itself
+after PRESENCE_LEASE. The app renews its state every time it comes to the foreground.
 """
 
 import hashlib
@@ -31,12 +31,12 @@ from kumanda_push_events import EVENTS, OPT_IN_EVENTS, READY_CHECK_TTL
 
 DEVICES_NAME = "push_devices.json"
 TOKEN_RE = re.compile(r"^[0-9a-f]{64,512}$")  # Apple: length varies (simulator: 128 bytes)
-FCM_TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-]{100,4096}$")  # Firebase: büyük/küçük harf duyarlı, biçimi belgelenmemiş
+FCM_TOKEN_RE = re.compile(r"^[A-Za-z0-9_:\-]{100,4096}$")  # Firebase: case-sensitive, format undocumented
 PLATFORMS = ("ios", "android")
 BUNDLE_RE = re.compile(r"^[A-Za-z0-9.\-]{1,155}$")
 MAX_DEVICES = 20
 APP_STATES = ("foreground", "background", "closed")
-PRESENCE_LEASE = 6 * 3600  # sn: arka plana geçtikten bu kadar sonra uygulama kapanmış sayılır
+PRESENCE_LEASE = 6 * 3600  # s: this long after going to background the app counts as closed
 DEFAULT_BUNDLE = "com.duhanayan.kumanda"
 
 
@@ -47,24 +47,24 @@ class RegistrationError(ValueError):
 
 
 def device_id(token):
-    """Belirteci açığa çıkarmadan cihazı anmak için kısa kimlik (masaüstü listesi)."""
+    """A short id to name the device without exposing the token (desktop list)."""
     return hashlib.sha256(token.encode()).hexdigest()[:12]
 
 
 def normalize_token(raw):
-    """Gelen belirteç: boşluklar atılır; APNs (onaltılık) belirteci küçük harfe çevrilir, FCM'inki olduğu gibi kalır."""
+    """Incoming token: spaces removed; an APNs (hex) token is lowercased, an FCM token stays as is."""
     token = str(raw or "").strip().replace(" ", "")
     return token.lower() if re.fullmatch(r"[0-9a-fA-F]+", token) else token
 
 
 def valid_token(dev):
-    """Kayıttaki belirteç platformuna uygun mu (dosyadan okurken)."""
+    """Whether the stored token fits its platform (when reading from file)."""
     token = str(dev.get("token", ""))
     return bool(FCM_TOKEN_RE.match(token) if dev.get("platform") == "android" else TOKEN_RE.match(token))
 
 
 def normalize_registration(body):
-    """İstek gövdesini doğrular → kayıt. Hatalıysa RegistrationError(alan)."""
+    """Validates the request body → registration. RegistrationError(field) if invalid."""
     if not isinstance(body, dict):
         raise RegistrationError("body")
     platform = body.get("platform")
@@ -74,7 +74,7 @@ def normalize_registration(body):
     token = normalize_token(body.get("token"))
     if not (FCM_TOKEN_RE if android else TOKEN_RE).match(token):
         raise RegistrationError("token")
-    # FCM'de ortam yok: Android kaydı her zaman "production".
+    # FCM has no environments: Android registrations are always "production".
     env = "production" if android else (body.get("env") or "production")
     if env not in apns.HOSTS:
         raise RegistrationError("env")
@@ -96,8 +96,8 @@ def normalize_registration(body):
         if state not in APP_STATES:
             raise RegistrationError("appState")
         reg["appState"] = state
-    # Live Activity belirteçleri (isteğe bağlı): etkinliğin güncelleme belirteci ve push-to-start (iOS 17.2+)
-    # Android'de ayrı belirteç yok: süren bildirim (Live Activity karşılığı) cihaz belirtecine gider.
+    # Live Activity tokens (optional): the activity's update token and push-to-start (iOS 17.2+)
+    # Android has no separate token: the ongoing notification (Live Activity equivalent) goes to the device token.
     for field in ("activityToken", "activityStartToken"):
         raw = None if android else body.get(field)
         if raw in (None, ""):
@@ -110,7 +110,7 @@ def normalize_registration(body):
     return reg
 
 
-# Live Activity aşaması → yerine geçecek uyarı bildirimi (etkinlik gönderilemezse)
+# Live Activity phase → fallback alert notification (if the activity cannot be sent)
 ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn", "started": "game_start"}
 
 
@@ -144,9 +144,9 @@ class DeviceRegistry:
             return len(self._devices)
 
     def register(self, reg, exclusive=False):
-        """Aynı belirteç yeniden kaydolursa günceller. En eski kayıt MAX_DEVICES aşılınca düşer.
-        `exclusive`: bilgisayara aynı anda tek telefon bağlıdır; diğer kayıtlar (eski telefonlar, aynı telefonun
-        yeniden kurulumdan kalan belirteçleri) silinir. Silinen kayıt sayısını döner."""
+        """Updates if the same token registers again. The oldest entry drops past MAX_DEVICES.
+        `exclusive`: only one phone is connected to the computer at a time; other entries (old phones, tokens left
+        from a reinstall of the same phone) are removed. Returns the number removed."""
         now = int(self.clock())
         if "appState" in reg:
             reg = {**reg, "appStateAt": now}
@@ -167,7 +167,7 @@ class DeviceRegistry:
             return dropped
 
     def set_presence(self, token, state, live_activity=None):
-        """Uygulama ön plana / arka plana geçti ya da kapandı. Kayıt yoksa False."""
+        """The app went to foreground / background or closed. False if not registered."""
         if state not in APP_STATES:
             raise RegistrationError("appState")
         now = int(self.clock())
@@ -182,7 +182,7 @@ class DeviceRegistry:
             return True
 
     def clear_activity_token(self, token):
-        """Biten/eskiyen etkinlik belirtecini kayıtlardan siler."""
+        """Removes an ended/stale activity token from the registrations."""
         with self._lock:
             changed = False
             for d in self._devices:
@@ -194,7 +194,7 @@ class DeviceRegistry:
             return changed
 
     def clear(self):
-        """Tüm kayıtları siler (telefonun bağlantısı kesildi / erişim kodu yenilendi). Silinen sayı."""
+        """Removes all registrations (phone disconnected / access key renewed). Returns the number removed."""
         with self._lock:
             n = len(self._devices)
             if n:
@@ -214,7 +214,7 @@ class DeviceRegistry:
 
 
 class PushService:
-    """Kayıtlar + APNs yapılandırması + gönderici. Sunucuda tek örnek."""
+    """Registrations + APNs config + sender. A single instance in the server."""
 
     def __init__(self, data_dir, host_fn=lambda: None, transport_factory=None, log=print, **sender_kw):
         self.config = apns.ApnsConfig(data_dir)
@@ -224,19 +224,19 @@ class PushService:
         self.sender = apns.ApnsSender(self.config, on_dead_token=self._dead_token,
                                       transport_factory=transport_factory, log=log, **sender_kw)
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
-        self._started = set()  # bu döngüde push-to-start gönderilen cihazlar (belirteç)
-        self._android_live = set()  # bu döngüde süren bildirimi gösterilen Android cihazlar (belirteç)
-        self._activity_phase = None  # son gönderilen Live Activity aşaması (uyarıyı bir kez vermek için)
-        self._activity_last = None  # son gönderilen içerik (eski uygulamaya "oyun başladı" yerine bu gider)
+        self._started = set()  # devices sent a push-to-start in this cycle (token)
+        self._android_live = set()  # Android devices showing the ongoing notification in this cycle (token)
+        self._activity_phase = None  # last Live Activity phase sent (to alert only once)
+        self._activity_last = None  # last content sent (old apps get this instead of "game started")
 
     def _dead_token(self, token):
         self.devices.remove(token=token)
 
     def delivery(self, dev, now=None):
-        """Bu cihaza ne gönderilir: "activity" (Live Activity), "alert" (bildirim), "both" ya da None.
+        """What this device gets: "activity" (Live Activity), "alert" (notification), "both" or None.
 
-        Uygulama durumunu hiç bildirmemiş cihaz (1.6.0 ve öncesi uygulama) eski davranışı korur: bildirim her
-        zaman, Live Activity açık ve belirteci varsa o da ("both")."""
+        A device that never reported its app state (app 1.6.0 and older) keeps the old behavior: always the
+        notification, plus the Live Activity if it is on and has a token ("both")."""
         la = dev.get("liveActivity") is not False and (
             dev.get("platform") == "android" or bool(dev.get("activityToken") or dev.get("activityStartToken")))
         if "appState" not in dev:
@@ -246,33 +246,33 @@ class PushService:
             return None
         return "activity" if la else "alert"
 
-    # --- durum ---
+    # --- status ---
     def local_key(self):
-        """Geliştiricinin kendi APNs anahtarı kayıtlı ve bağımlılıklar kurulu."""
+        """The developer's own APNs key is saved and the dependencies are installed."""
         return not apns.deps_missing() and self.config.is_set()
 
     def configured(self):
-        """Gönderim mümkün: yerel anahtar ya da Kumanda push rölesi."""
+        """Sending is possible: a local key or the Kumanda push relay."""
         return self.local_key() or self.sender.relay() is not None
 
     def configured_for(self, reg):
-        """Bu kayda gönderilebilir mi: Android yalnızca röleyle (FCM), iOS röle ya da yerel APNs anahtarıyla."""
+        """Can this registration be reached: Android only via the relay (FCM), iOS via the relay or a local APNs key."""
         if reg.get("platform") == "android":
             return self.sender.relay() is not None
         return self.configured()
 
     def active(self):
-        """Olay tespiti çalışmalı mı (gönderilecek biri var mı)?"""
+        """Should event detection run (is there anyone to send to)?"""
         return len(self.devices) > 0 and self.configured()
 
     def public_status(self):
-        """GET /api/push/status (telefon): belirteç yok."""
+        """GET /api/push/status (phone): no tokens."""
         return {"configured": self.configured(),
                 "devices": [{"name": d.get("name") or "", "platform": d["platform"], "events": d["events"]}
                             for d in self.devices.all()]}
 
     def desktop_status(self):
-        """Masaüstü penceresi: anahtar içeriği değil sadece kimlikler."""
+        """Desktop window: only ids, never the key content."""
         return {
             "configured": self.configured(),
             "via": "key" if self.local_key() else ("relay" if self.configured() else None),
@@ -280,7 +280,7 @@ class PushService:
             **self.config.summary(),
             "devices": [{"id": device_id(d["token"]), "name": d.get("name") or "", "platform": d["platform"],
                          "env": d["env"], "events": d["events"], "updatedAt": d.get("updatedAt"),
-                         # Telefonda canlı etkinlikler kapalıysa (uygulama bildirir) belirteç olsa da kapalı.
+                         # Off if Live Activities are off on the phone (the app reports it), even with a token.
                          "liveActivity": d.get("liveActivity") is not False
                          and bool(d.get("activityToken") or d.get("activityStartToken"))}
                         for d in self.devices.all()],
@@ -288,9 +288,9 @@ class PushService:
             "lastOk": self.sender.last_ok,
         }
 
-    # --- gönderim ---
+    # --- sending ---
     def notify(self, ev):
-        """Tespit edilen olayı isteyen cihazlara kuyruklar (bekletmez). Kuyruklanan sayı."""
+        """Queues a detected event for the devices that want it (non-blocking). Returns the number queued."""
         if not self.configured():
             return 0
         host = self.host_fn()
@@ -302,11 +302,11 @@ class PushService:
                                                  seconds=ev.get("seconds"), expires_in=ev.get("expiresIn") or 30))
             n += 1
         if n:
-            self.log(f"  bildirim: {ev['event']}{' (otomatik)' if ev.get('auto') else ''} → {n} cihaz")
+            self.log(f"  push: {ev['event']}{' (auto)' if ev.get('auto') else ''} → {n} devices")
         return n
 
     def send_test(self, timeout=15.0):
-        """PUSH_TEST'i tüm cihazlara gönderir ve sonuçları bekler (HTTP iş parçacığında çağrılır)."""
+        """Sends PUSH_TEST to all devices and waits for the results (called on the HTTP thread)."""
         devs = self.devices.all()
         results, lock, done = [], threading.Lock(), threading.Event()
         if not devs:
@@ -335,13 +335,13 @@ class PushService:
 
     # --- Live Activity ---
     def activity_wanted(self):
-        """Live Activity alacak ya da bitirilmesi gereken etkinliği olan bir cihaz var mı?"""
+        """Is there a device that will get a Live Activity or has one that must be ended?"""
         return bool(self._android_live) or any(
             d.get("activityToken") or self.delivery(d) in ("activity", "both") for d in self.devices.all())
 
     def _fallback(self, dev, state, host):
-        """Uyarılı etkinlik gönderimi başarısız olursa (belirteç eskimiş, röle reddetti, ağ) aynı olayın
-        bildirimini gönderen geri çağrı: oyuncu maç bulunduğunu / sırasını yine öğrensin."""
+        """Callback that sends the same event as a notification if an alerting activity send fails (stale token,
+        relay rejected, network): the player still learns about the match found / their turn."""
         event = ACTIVITY_FALLBACK.get((state or {}).get("phase"))
         if not event or not dev["events"].get(event, True):
             return None
@@ -351,16 +351,16 @@ class PushService:
                 return
             deadline = state.get("deadline")
             secs = max(0, int(deadline - self.devices.clock())) if isinstance(deadline, (int, float)) else None
-            self.log(f"  bildirim: Live Activity gönderilemedi, yerine {event} bildirimi")
+            self.log(f"  push: Live Activity failed, sending {event} notification instead")
             self.sender.submit(apns.Notification(
                 dev, event, f"la-{state.get('since')}-{deadline}", host, auto=state.get("auto"),
                 seconds=None if event == "ready_check" else secs,
                 expires_in=READY_CHECK_TTL if event == "ready_check" else 30))
         return done
     def end_orphan_activities(self, now=None):
-        """Bu çalışmanın bilmediği etkinlikleri bitirir: etkinlik gerektirmeyen bir aşamadayken hâlâ güncelleme
-        belirteci kayıtlı cihaz (masaüstü yeniden başladı, bitiş gönderilemedi...). Yoksa telefondaki etkinlik
-        saatlerce sayıp durur. Belirteç silinir: her etkinlik için bir kez. Kuyruklanan sayı."""
+        """Ends activities this run does not know about: a device that still has an update token while in a phase that
+        needs no activity (desktop restarted, end failed to send...). Otherwise the phone's activity keeps counting
+        for hours. The token is removed: once per activity. Returns the number queued."""
         if not self.configured():
             return 0
         t = int(self.devices.clock() if now is None else now)
@@ -376,13 +376,13 @@ class PushService:
         return n
 
     def activity(self, change):
-        """ActivityTracker çıktısını (("update"|"end", state)) cihazlara iletir. Kuyruklanan sayı.
-        Güncelleme belirteci olan cihaza update/end; olmayana (iOS 17.2+) bir kez push-to-start."""
+        """Forwards ActivityTracker output (("update"|"end", state)) to devices. Returns the number queued.
+        update/end to devices with an update token; one push-to-start (iOS 17.2+) to those without."""
         if not change or not self.configured():
             return 0
         kind, state = change
         host = self.host_fn() or ""
-        # Oyuncuyu bekleyen aşamaya (maç bulundu, ban/pick sırası) yeni geçildiyse etkinlik "uyarı" ile güncellenir.
+        # On entering a phase that waits for the player (match found, ban/pick turn) the update carries an alert.
         phase = (state or {}).get("phase") if kind != "end" else None
         alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
         self._activity_phase = phase
@@ -394,16 +394,16 @@ class PushService:
             if dev.get("platform") == "android":
                 n += self._activity_android(dev, kind, state, host, alert, started)
                 continue
-            # Bitiş her zaman gider (eski etkinlik ekranda kalmasın); başlatma / güncelleme yalnızca arka plandaki,
-            # Live Activity'si açık cihaza.
+            # The end always goes out (no stale activity left on screen); start / update only to a device in the
+            # background with Live Activities on.
             if kind != "end" and self.delivery(dev) not in ("activity", "both"):
                 continue
             tok, start_tok = dev.get("activityToken"), dev.get("activityStartToken")
             done = self._fallback(dev, state, host) if alert and not started else None
             if tok and started:
-                # Oyun başladı. Durumunu bildirmeyen eski uygulama (1.6.0) bu aşamayı bilmez: son içerikle biter.
-                # Arka plandaki cihaza önce uyarılı güncelleme (bitişte uyarı verilemez), sonra bitiş; öndeki
-                # uygulama bunu kendisi gösterir.
+                # Game started. The old app (1.6.0) that does not report its state does not know this phase: end with
+                # the last content. A background device first gets an alerting update (an end cannot alert), then the
+                # end; a foreground app shows it itself.
                 if "appState" not in dev:
                     self.sender.submit(apns.ActivityNote(dev, tok, "end", last or state, host))
                 else:
@@ -428,9 +428,9 @@ class PushService:
         return n
 
     def _activity_android(self, dev, kind, state, host, alert, started):
-        """Android: iOS'taki Live Activity yerine uygulamanın süren bildirimi, cihaz belirtecine (FCM). Belirteç
-        başına güncelleme her seferinde gider (push-to-start yok); bitiş yalnızca bu döngüde güncelleme almış
-        cihaza. Kuyruklanan sayı."""
+        """Android: the app's ongoing notification instead of the iOS Live Activity, to the device token (FCM).
+        Updates go out every time (no push-to-start); the end only to a device that got an update in this cycle.
+        Returns the number queued."""
         tok = dev["token"]
         wanted = self.delivery(dev) in ("activity", "both")
         if kind == "update" and wanted:
@@ -440,7 +440,7 @@ class PushService:
             return 1
         if kind == "end" and tok in self._android_live:
             if started and wanted:
-                # Oyun başladı: önce uyarılı güncelleme ("Oyun başladı" sesi), sonra bitiş (bildirim 1 dk kalır).
+                # Game started: first an alerting update ("Game started" sound), then the end (stays 1 min).
                 self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=True,
                                                      done=self._fallback(dev, state, host)))
             self.sender.submit(apns.ActivityNote(dev, tok, "end", state, host))

@@ -1,17 +1,17 @@
-"""Kumanda - QR ile eşleştirme (sözleşme v1).
+"""Kumanda - QR pairing (contract v1).
 
-QR içeriği:
-    https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+QR content:
+    https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=ALEX-PC
 
-Telefonda uygulama yüklüyse bağlantı onu doğrudan açar (Universal Link / App Link); yüklü değilse
-kumanda.site/pair sayfası mağazaya yönlendirir. Bilgiler `#` sonrasında durur: tarayıcı onları siteye
-göndermez. Telefon uygulaması eski `kumanda://pair?...` biçimini de kabul eder.
+If the app is installed, the link opens it directly (Universal Link / App Link); if not, the
+kumanda.site/pair page redirects to the store. The data sits after `#`: the browser never sends it
+to the site. The phone app also accepts the old `kumanda://pair?...` format.
 
-`hosts`: bilgisayarın yerel ağ IPv4 adresleri, en olası ilk sırada (varsayılan rotanın
-arayüzü önce; loopback, 169.254.* ve sanal bağdaştırıcılar atlanır).
+`hosts`: the computer's local network IPv4 addresses, most likely first (default route
+interface first; loopback, 169.254.* and virtual adapters are skipped).
 
-QR çizimi için `segno` gerekir (requirements.txt). Yüklü değilse sunucu yine çalışır,
-sadece QR gösterilmez.
+Drawing the QR needs `segno` (requirements.txt). Without it the server still runs,
+only the QR is not shown.
 """
 
 import ipaddress
@@ -23,16 +23,16 @@ import sys
 from urllib.parse import quote
 
 PAIR_VERSION = 1
-# Eski alan adı bilerek kalıyor: 1.6.0 uygulaması (QR tarayıcısı ve Universal Link) yalnız kumanda.site'ı tanır.
-# kumanda.site leagueremote.com'a yönlenir. 1.6.0 kullanımdan kalkınca "https://leagueremote.com/pair#" yapılacak.
+# The old domain stays on purpose: the 1.6.0 app (QR scanner and Universal Link) only knows kumanda.site.
+# kumanda.site redirects to leagueremote.com. Switch to "https://leagueremote.com/pair#" once 1.6.0 is gone.
 PAIR_BASE = "https://kumanda.site/pair#"
 
-# Sanal / tünel bağdaştırıcıları: ad bu öneklerden biriyle başlarsa…
+# Virtual / tunnel adapters: skipped if the name starts with one of these prefixes…
 VIRTUAL_PREFIXES = (
     "docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "utun", "tun", "tap", "awdl", "llw",
     "bridge", "anpi", "gif", "stf", "zt", "tailscale", "wg", "ham",
 )
-# …ya da bu sözcüklerden birini içerirse (Windows bağdaştırıcı adları) atlanır
+# …or contains one of these words (Windows adapter names)
 VIRTUAL_WORDS = (
     "vethernet", "virtualbox", "vmware", "hyper-v", "wsl", "docker", "loopback", "pseudo",
     "tailscale", "zerotier", "wireguard", "hamachi", "tunnel", "vpn", "bluetooth", "tap-windows",
@@ -49,25 +49,25 @@ def is_virtual(name):
 
 
 def usable_ip(ip):
-    """Telefonun ulaşabileceği türden bir IPv4 mü (loopback, 169.254.*, çoklu yayın vb. değil)."""
+    """Whether this is an IPv4 the phone can reach (not loopback, 169.254.*, multicast etc.)."""
     try:
         a = ipaddress.IPv4Address(ip)
     except ValueError:
         return False
     if a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified or a.is_reserved:
         return False
-    if a in ipaddress.IPv4Network("198.18.0.0/15"):  # bazı VPN'lerin sahte ağı
+    if a in ipaddress.IPv4Network("198.18.0.0/15"):  # fake network used by some VPNs
         return False
     return True
 
 
 def select_hosts(default_ip, interfaces):
-    """Eşleştirmede kullanılacak adresleri sıralar.
+    """Orders the addresses used for pairing.
 
-    default_ip: varsayılan rotanın kaynak adresi (None olabilir)
-    interfaces: [(arayüz_adı, ipv4), ...]
-    Sıra: varsayılan rota (sanal bir arayüzde değilse) → özel ağ (192.168/10/172.16)
-    adresleri → diğerleri. Tekrarlar atılır.
+    default_ip: source address of the default route (may be None)
+    interfaces: [(interface_name, ipv4), ...]
+    Order: default route (unless on a virtual interface) → private network (192.168/10/172.16)
+    addresses → others. Duplicates are dropped.
     """
     virtual_ips = {ip for name, ip in interfaces if is_virtual(name)}
     real = [ip for name, ip in interfaces if not is_virtual(name) and usable_ip(ip)]
@@ -83,7 +83,7 @@ def select_hosts(default_ip, interfaces):
 
 
 def pair_url(hosts, port, key, name=None):
-    """QR'a yazılacak eşleşme bağlantısı (https://kumanda.site/pair#...)."""
+    """The pairing link written into the QR (https://kumanda.site/pair#...)."""
     parts = [f"v={PAIR_VERSION}", "hosts=" + ",".join(hosts), f"port={int(port)}", "key=" + quote(key, safe="")]
     if name:
         parts.append("name=" + quote(name, safe=""))
@@ -91,17 +91,17 @@ def pair_url(hosts, port, key, name=None):
 
 
 def pair_info(name, hosts, port):
-    """GET /api/pair-info yanıtı."""
+    """The GET /api/pair-info response."""
     return {"v": PAIR_VERSION, "name": name, "hosts": list(hosts), "port": int(port)}
 
 
 # ---------------------------------------------------------------------------
-# Sistemden okuma (test edilmeyen, işletim sistemine bağlı kısım)
+# Reading from the system (untested, OS-dependent part)
 # ---------------------------------------------------------------------------
 def _run(cmd, timeout=3):
     kw = {}
     if sys.platform.startswith("win"):
-        kw["creationflags"] = 0x08000000  # CREATE_NO_WINDOW: pencereli uygulamada konsol açılmasın
+        kw["creationflags"] = 0x08000000  # CREATE_NO_WINDOW: no console window from the windowed app
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace", **kw).stdout
     except Exception:
@@ -109,7 +109,7 @@ def _run(cmd, timeout=3):
 
 
 def default_route_ip():
-    """Varsayılan rotanın kaynak adresi (dışarı paket göndermez)."""
+    """Source address of the default route (sends no packets out)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))
@@ -121,7 +121,7 @@ def default_route_ip():
 
 
 def parse_ifconfig(text):
-    """macOS/BSD/Linux `ifconfig` çıktısı → [(ad, ip)]."""
+    """macOS/BSD/Linux `ifconfig` output → [(name, ip)]."""
     out, name = [], None
     for line in text.splitlines():
         m = re.match(r"^([^\s:]+):?\s", line)
@@ -135,7 +135,7 @@ def parse_ifconfig(text):
 
 
 def parse_ip_addr(text):
-    """Linux `ip -4 -o addr` çıktısı → [(ad, ip)]."""
+    """Linux `ip -4 -o addr` output → [(name, ip)]."""
     out = []
     for line in text.splitlines():
         m = re.match(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)", line)
@@ -145,8 +145,8 @@ def parse_ip_addr(text):
 
 
 def parse_ipconfig(text):
-    """Windows `ipconfig` çıktısı → [(bağdaştırıcı adı, ip)]. Dil bağımsız: başlıklar
-    girintisiz ve ':' ile biter, adres satırları girintili ve 'IPv4' içerir."""
+    """Windows `ipconfig` output → [(adapter name, ip)]. Language independent: headers are
+    unindented and end with ':', address lines are indented and contain 'IPv4'."""
     out, name = [], None
     for line in text.splitlines():
         if line and not line[0].isspace() and line.rstrip().endswith(":"):
@@ -170,7 +170,7 @@ def list_interfaces():
 
 
 def lan_hosts():
-    """Bu bilgisayarın telefondan ulaşılabilecek IPv4 adresleri (en olası ilk)."""
+    """This computer's IPv4 addresses reachable from the phone (most likely first)."""
     hosts = select_hosts(default_route_ip(), list_interfaces())
     if not hosts:
         try:
@@ -182,7 +182,7 @@ def lan_hosts():
 
 
 def computer_name():
-    """Uygulamada gösterilecek bilgisayar adı (ör. "Duhan'ın MacBook'u", "DUHAN-PC")."""
+    """The computer name shown in the app (e.g. "Alex's MacBook", "ALEX-PC")."""
     if sys.platform == "darwin":
         name = _run(["scutil", "--get", "ComputerName"]).strip()
         if name:
@@ -205,7 +205,7 @@ def _segno():
 
 
 def qr_svg(text, dark="#0B1220", light="#F4EBD3"):
-    """QR'ı satır içi SVG olarak döndürür (boyutsuz, CSS ile ölçeklenir). segno yoksa None."""
+    """Returns the QR as inline SVG (unsized, scaled by CSS). None without segno."""
     segno = _segno()
     if not segno:
         return None
@@ -214,7 +214,7 @@ def qr_svg(text, dark="#0B1220", light="#F4EBD3"):
 
 
 def qr_terminal(text, out=None):
-    """QR'ı terminale yazar. Başarılıysa True."""
+    """Prints the QR to the terminal. True on success."""
     segno = _segno()
     out = out or sys.stdout
     if not segno or out is None:

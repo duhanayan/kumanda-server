@@ -1,4 +1,4 @@
-"""Eşleştirmenin saf parçaları: adres seçimi, QR adresi, ipconfig/ifconfig çözümleme."""
+"""Pure parts of pairing: address choice, QR URL, ipconfig/ifconfig parsing."""
 import os
 import sys
 import unittest
@@ -52,7 +52,7 @@ class PairUrlTest(unittest.TestCase):
         name, key = "Duhan'ın MacBook'u & 2", "a-b_c+d/="
         u = urlparse(p.pair_url(["192.168.1.4"], 8799, key, name))
         self.assertEqual((u.scheme, u.netloc, u.path), ("https", "kumanda.site", "/pair"))
-        self.assertEqual(u.query, "")  # bilgiler sunucuya gitmesin diye # sonrasında
+        self.assertEqual(u.query, "")  # after # so the details never reach a server
         q = parse_qs(u.fragment)
         self.assertEqual(q["v"], ["1"])
         self.assertEqual(q["port"], ["8799"])
@@ -126,10 +126,10 @@ Kablosuz LAN bağdaştırıcısı Wi-Fi:
 class QrTest(unittest.TestCase):
     def test_qr_svg_when_segno_available(self):
         if p._segno() is None:
-            self.skipTest("segno yüklü değil")
+            self.skipTest("segno not installed")
         svg = p.qr_svg("https://kumanda.site/pair#v=1")
         self.assertTrue(svg.startswith("<svg"))
-        self.assertNotIn("width=", svg.split(">")[0])  # boyutsuz: CSS ile ölçeklenir
+        self.assertNotIn("width=", svg.split(">")[0])  # no size: scaled by CSS
 
 
 if __name__ == "__main__":

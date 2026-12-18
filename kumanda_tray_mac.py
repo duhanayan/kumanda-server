@@ -1,15 +1,14 @@
-"""Kumanda - macOS menü çubuğu simgesi (PyObjC, ana iş parçacığında).
+"""Kumanda - macOS menu bar icon (PyObjC, on the main thread).
 
-pywebview ve pystray ikisi de macOS'te ana iş parçacığını ister; bu yüzden pystray yerine
-NSStatusItem doğrudan kullanılır ve her AppKit çağrısı AppHelper.callAfter ile ana iş
-parçacığına gönderilir.
+pywebview and pystray both want the main thread on macOS, so NSStatusItem is used directly
+instead of pystray and every AppKit call is sent to the main thread with AppHelper.callAfter.
 
-- Pencerenin kırmızı düğmesi pencereyi gizler (pywebview'in pencere temsilcisine kategoriyle
-  windowShouldClose: eklenir); uygulama Dock'tan çekilip yalnız menü çubuğunda kalır
-  (NSApplicationActivationPolicyAccessory). Sarı düğme macOS alışkanlığı gereği Dock'a küçültür.
-- Menü çubuğu simgesine sol tık pencereyi açar, sağ tık (veya ⌃ tık) menüyü gösterir.
-- Dock simgesine / Finder'da uygulamaya tekrar tıklamak (applicationShouldHandleReopen) pencereyi açar.
-- ⌘Q ve menüdeki Çıkış gerçekten kapatır (applicationShouldTerminate: değişmedi).
+- The window's red button hides the window (windowShouldClose: is added to pywebview's window
+  delegate via a category); the app leaves the Dock and stays only in the menu bar
+  (NSApplicationActivationPolicyAccessory). The yellow button minimizes to the Dock, as usual on macOS.
+- Left click on the menu bar icon opens the window, right click (or ⌃ click) shows the menu.
+- Clicking the Dock icon / the app in Finder again (applicationShouldHandleReopen) opens the window.
+- ⌘Q and Quit in the menu really quit (applicationShouldTerminate: unchanged).
 """
 
 import os
@@ -106,11 +105,11 @@ class MacTray:
             ns = self.window.native
             if ns is not None:
                 ns.orderOut_(None)
-            AppKit.NSApp.setActivationPolicy_(ACCESSORY)  # Dock'tan çekil, menü çubuğunda kal
+            AppKit.NSApp.setActivationPolicy_(ACCESSORY)  # leave the Dock, stay in the menu bar
         AppHelper.callAfter(hide)
 
     def notify(self, title, text):
-        # İmzasız uygulamada da çalışan en basit yol; en iyi çaba (izin yoksa görünmez).
+        # Simplest way that also works in an unsigned app; best effort (not shown without permission).
         try:
             subprocess.Popen(
                 ["osascript", "-e", f"display notification {applescript_string(text)} "
@@ -122,7 +121,7 @@ class MacTray:
     def quit_app(self):
         AppHelper.callAfter(AppKit.NSApp.terminate_, None)
 
-    # --- kurulum ---
+    # --- setup ---
     def pop_menu(self):
         self.item.setMenu_(self.menu)
         self.item.button().performClick_(None)

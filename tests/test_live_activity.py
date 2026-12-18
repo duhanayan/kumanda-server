@@ -27,7 +27,7 @@ class LiveActivityTest(unittest.TestCase):
         kind, st = self.up("Matchmaking", search={"timeInQueue": 42})
         self.assertEqual((kind, st["phase"], st["since"]), ("update", "queue", self.now - 42))
         self.now += 1
-        self.assertIsNone(self.up("Matchmaking", search={"timeInQueue": 43}))  # aynı durum: gönderme
+        self.assertIsNone(self.up("Matchmaking", search={"timeInQueue": 43}))  # same state: do not send
         kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "None", "timer": 2})
         self.assertEqual((st["phase"], st["deadline"]), ("found", self.now + 10))
         kind, st = self.up("ReadyCheck", ready_check={"playerResponse": "Accepted", "timer": 5})
@@ -74,13 +74,13 @@ class LiveActivityTest(unittest.TestCase):
         kind, st = self.up("GameStart")
         self.assertEqual((kind, st["phase"], st["champion"]), ("end", "started", "Ahri"))
         self.assertNotIn("deadline", st)
-        self.assertIsNone(self.up("InProgress"))  # zaten bitti
+        self.assertIsNone(self.up("InProgress"))  # already ended
 
     def test_lobby_ends_with_last_state(self):
         self.up("Matchmaking")
         kind, st = self.up("Lobby")
         self.assertEqual((kind, st["phase"]), ("end", "queue"))
-        self.assertIsNone(self.up("Lobby"))  # zaten bitti
+        self.assertIsNone(self.up("Lobby"))  # already ended
 
     def test_small_timer_drift_is_ignored(self):
         self.up("ChampSelect", session=session([{"id": 1, "type": "ban", "isInProgress": True}]))
@@ -119,7 +119,7 @@ if __name__ == "__main__":
 
 
 class StaleDateTest(unittest.TestCase):
-    """Güncelleme gelmezse kilit ekranı "güncellenmiyor" göstersin, sayaç sonsuza dek saymasın."""
+    """Without updates the lock screen shows "not updating" and the timer does not count forever."""
 
     def test_rule(self):
         import kumanda_apns as apns

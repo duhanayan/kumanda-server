@@ -1,12 +1,12 @@
-"""Tanı günlüğü: sorun çıktığında ne zaman neyin olduğunu sonradan bulabilmek için.
+"""Diagnostic log: to find out later what happened when, after a problem.
 
-* Sunucunun stdout/stderr'e yazdığı her satır (komutlar, bildirimler, otomatik mod, hatalar) zaman damgasıyla
-  DATA_DIR/logs/kumanda.log dosyasına da gider. Paketli uygulamada stdout yoktur; dosya yine yazılır.
-* Dakikada bir istek özeti: kaç istek, hangi uçlar, ortalama ve en yavaş süre, hangi adresler. Telefonun ne sıklıkla
-  sorduğu (ör. ısınma şikâyetinde) buradan görülür.
-* Oyun aşaması geçişleri (Lobby → ChampSelect → ...).
+* Every line the server writes to stdout/stderr (commands, notifications, autopilot, errors) also goes to
+  DATA_DIR/logs/kumanda.log with a timestamp. The packaged app has no stdout; the file is still written.
+* A request summary once a minute: how many requests, which endpoints, average and slowest time, which addresses.
+  Shows how often the phone polls (e.g. for an overheating complaint).
+* Game phase transitions (Lobby → ChampSelect → ...).
 
-Dosya 2 MB'ı geçince kumanda.log.1, .2, .3'e kaydırılır. Erişim anahtarı gibi gizli değerler yazılmaz.
+Past 2 MB the file rotates to kumanda.log.1, .2, .3. Secrets such as the access key are never written.
 """
 
 import os
@@ -30,7 +30,7 @@ _stats = {}
 _clients = set()
 _UNSET = object()
 _phase = _UNSET
-_recent = deque(maxlen=200)  # son satırlar (telemetri hata raporuna bağlam olarak ekler)
+_recent = deque(maxlen=200)  # recent lines (telemetry attaches them to error reports as context)
 
 
 def _stamp(t=None):
@@ -67,7 +67,7 @@ def _rotate():
 
 
 def write(line, tag="   "):
-    """Günlüğe tek satır (zaman damgası ve etiketle). Kurulmadıysa hiçbir şey yapmaz."""
+    """One log line (with timestamp and tag). Does nothing if not installed."""
     if not _path:
         return
     with _lock:
@@ -84,7 +84,7 @@ def write(line, tag="   "):
 
 
 class _Tee:
-    """stdout/stderr yerine geçer: satırları günlüğe yazar, varsa asıl akışa da iletir."""
+    """Replaces stdout/stderr: writes lines to the log and forwards them to the real stream, if any."""
 
     def __init__(self, stream, tag):
         self.stream, self.tag, self.buf = stream, tag, ""
@@ -118,7 +118,7 @@ class _Tee:
 
 
 def install(data_dir, secrets=(), header=""):
-    """Günlüğü açar ve stdout/stderr'i ona bağlar (bir kez). Günlük dosyasının yolunu döndürür."""
+    """Opens the log and hooks stdout/stderr into it (once). Returns the log file path."""
     global _path, _installed
     with _lock:
         _secrets[:] = [s for s in secrets if s]
@@ -133,25 +133,25 @@ def install(data_dir, secrets=(), header=""):
         _installed = True
         sys.stdout = _Tee(sys.stdout, "   ")
         sys.stderr = _Tee(sys.stderr, "ERR")
-    write("=" * 20 + f" başladı {header}".rstrip(), "---")
+    write("=" * 20 + f" started {header}".rstrip(), "---")
     _hook_exceptions()
     threading.Thread(target=_summary_loop, name="log-summary", daemon=True).start()
     return _path
 
 
 def _hook_exceptions():
-    """Yakalanmayan hatalar (ana iş parçacığı ve diğerleri) de günlüğe düşsün."""
+    """Uncaught exceptions (main thread and others) go to the log too."""
     import traceback
 
     old_sys, old_thread = sys.excepthook, threading.excepthook
 
     def on_sys(t, e, tb):
-        write("yakalanmayan hata:\n" + "".join(traceback.format_exception(t, e, tb)), "EXC")
+        write("uncaught error:\n" + "".join(traceback.format_exception(t, e, tb)), "EXC")
         old_sys(t, e, tb)
 
     def on_thread(args):
         name = getattr(args.thread, "name", "?")
-        write(f"iş parçacığı {name} hatası:\n"
+        write(f"thread {name} error:\n"
               + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)), "EXC")
         old_thread(args)
 
@@ -163,18 +163,18 @@ def path():
 
 
 def recent(n=30):
-    """Günlüğe yazılan son n satır (gizli değerler zaten çıkarılmış)."""
+    """The last n log lines (secrets already removed)."""
     with _lock:
         return list(_recent)[-n:]
 
 
 def note_request(method, route, status, ms, client):
-    """Biten bir HTTP isteğini dakikalık özete ekler. Hatalı (5xx) ve çok yavaş istekler hemen yazılır."""
+    """Adds a finished HTTP request to the per-minute summary. 5xx and very slow requests are logged at once."""
     if not _path:
         return
     key = f"{method} {route}"
     with _lock:
-        s = _stats.setdefault(key, [0, 0.0, 0.0, 0])  # sayı, toplam ms, en yavaş ms, hata sayısı
+        s = _stats.setdefault(key, [0, 0.0, 0.0, 0])  # count, total ms, slowest ms, error count
         s[0] += 1
         s[1] += ms
         s[2] = max(s[2], ms)
@@ -183,11 +183,11 @@ def note_request(method, route, status, ms, client):
         if client:
             _clients.add(client)
     if status >= 500 or ms >= 3000:
-        write(f"istek: {key} → {status} ({ms:.0f} ms, {client})", "REQ")
+        write(f"request: {key} → {status} ({ms:.0f} ms, {client})", "REQ")
 
 
 def summary(reset=True):
-    """Son özet satırı (test ve dakikalık döngü için)."""
+    """The latest summary line (for tests and the per-minute loop)."""
     with _lock:
         stats, clients = dict(_stats), sorted(_clients)
         if reset:
@@ -200,8 +200,8 @@ def summary(reset=True):
     slowest = max(stats.items(), key=lambda kv: kv[1][2])
     top = sorted(stats.items(), key=lambda kv: -kv[1][0])[:6]
     parts = ", ".join(f"{k} {s[0]}×{s[1] / s[0]:.0f}ms" for k, s in top)
-    return (f"istek/dk: {total} ({parts}); hata {errors}; en yavaş {slowest[0]} {slowest[1][2]:.0f} ms; "
-            f"istemci: {', '.join(clients) or '-'}")
+    return (f"req/min: {total} ({parts}); errors {errors}; slowest {slowest[0]} {slowest[1][2]:.0f} ms; "
+            f"clients: {', '.join(clients) or '-'}")
 
 
 def _summary_loop():
@@ -213,19 +213,19 @@ def _summary_loop():
 
 
 def note_phase(phase):
-    """Oyun aşamasını izler; değişince yazar. Aşamayı aynen döndürür (sarmalayıcı olarak kullanılabilir)."""
+    """Tracks the game phase; logs on change. Returns the phase unchanged (usable as a wrapper)."""
     global _phase
     if phase != _phase:
-        write(f"aşama: {'-' if _phase is _UNSET else _phase} → {phase}", "PHS")
+        write(f"phase: {'-' if _phase is _UNSET else _phase} → {phase}", "PHS")
         _phase = phase
         try:
             import kumanda_telemetry
             kumanda_telemetry.trail("phase", str(phase))
-        except Exception:  # noqa: BLE001 - telemetri günlüğü asla bozmasın
+        except Exception:  # noqa: BLE001 - telemetry must never break the log
             pass
     return phase
 
 
 def current_phase():
-    """Son bilinen oyun aşaması (henüz yoksa None)."""
+    """The last known game phase (None if none yet)."""
     return None if _phase is _UNSET else _phase

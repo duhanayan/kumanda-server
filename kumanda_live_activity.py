@@ -1,24 +1,24 @@
-"""Kumanda - iPhone Live Activity (kilit ekranı / Dynamic Island) durumu (saf mantık, LCU'ya dokunmaz).
+"""Kumanda - iPhone Live Activity (lock screen / Dynamic Island) state (pure logic, does not touch the LCU).
 
-Otomatik mod döngüsü saniyede bir oyun akışını okur; bu modül o anlık görüntülerden etkinliğin içerik
-durumunu üretir ve yalnızca görünür bir şey değiştiğinde yeni durum verir. Durum alanları iOS widget
-eklentisindeki `KumandaActivityAttributes.ContentState` ile ve relay/main.ts'deki doğrulamayla aynıdır:
+The autopilot loop reads the gameflow once a second; this module turns those snapshots into the activity's
+content state and only returns a new state when something visible changes. The state fields match
+`KumandaActivityAttributes.ContentState` in the iOS widget extension and the validation in relay/main.ts:
 
-| phase        | ne zaman                                              | deadline                  |
+| phase        | when                                                  | deadline                  |
 |--------------|-------------------------------------------------------|---------------------------|
-| `queue`      | aşama `Matchmaking` (since = sıraya giriş)            | yok                       |
-| `found`      | `ReadyCheck`, benim yanıtım `None`                    | kabul süresinin sonu      |
-| `accepted`   | `ReadyCheck`, kabul ettim                             | yok                       |
-| (biter)      | `ReadyCheck`, reddettim                               |                           |
-| `ban`/`pick` | şampiyon seçiminde sıra bende                         | seçim sayacının sonu      |
-| `waiting`    | şampiyon seçimi, sıra başkasında                      | sayaç (varsa)             |
-| `locked`     | şampiyonum kilitli, seçim sürüyor                     | sayaç (varsa)             |
-| `finalizing` | son aşama (kostüm, rün düzenleme)                     | sayaç                     |
-| `started`    | oyun başladı (yalnızca bitişte, uyarıyla)             | yok                       |
+| `queue`      | phase `Matchmaking` (since = queue entry)             | none                      |
+| `found`      | `ReadyCheck`, my response `None`                      | end of the accept timer   |
+| `accepted`   | `ReadyCheck`, I accepted                              | none                      |
+| (ends)       | `ReadyCheck`, I declined                              |                           |
+| `ban`/`pick` | my turn in champ select                               | end of the pick timer     |
+| `waiting`    | champ select, someone else's turn                     | timer (if any)            |
+| `locked`     | my champion is locked, select still running           | timer (if any)            |
+| `finalizing` | final phase (skins, rune edits)                       | timer                     |
+| `started`    | game started (only at the end, with an alert)         | none                      |
 
-Oyun başlayınca (`GameStart`/`InProgress`/`Reconnect`) etkinlik `started` içeriğiyle biter; lobiye dönülünce
-son içerikle biter (`end`). Gizli bilgi yok:
-yalnızca oyuncunun kendi sırası, kendi şampiyonu ve istemcinin zaten gösterdiği sayaçlar.
+When the game starts (`GameStart`/`InProgress`/`Reconnect`) the activity ends with `started` content; back in
+the lobby it ends with the last content (`end`). No hidden info:
+only the player's own turn, own champion and the timers the client already shows.
 """
 
 import time
@@ -47,13 +47,13 @@ def my_pick_locked(session):
 
 
 class ActivityTracker:
-    """`update(...)` → `None` (değişiklik yok), `("update", state)` ya da `("end", state)`."""
+    """`update(...)` → `None` (no change), `("update", state)` or `("end", state)`."""
 
     def __init__(self):
         self.reset()
 
     def reset(self):
-        self.state = None  # en son gönderilen durum
+        self.state = None  # last state sent
         self.queue_since = None
 
     def _deadline(self, session, now):
@@ -62,7 +62,7 @@ class ActivityTracker:
 
     def compute(self, phase, ready_check=None, session=None, search=None, queue="", champ_name=None,
                 auto=False, now=None):
-        """O anki durum ya da etkinlik olmaması gerekiyorsa None."""
+        """The current state, or None if there should be no activity."""
         now = time.time() if now is None else now
         champ_name = champ_name or (lambda cid: "")
         if phase == "Matchmaking":
@@ -73,7 +73,7 @@ class ActivityTracker:
                 self.queue_since = int(now)
             return {"phase": "queue", "since": self.queue_since, "queue": queue, "champion": "", "auto": auto}
         if phase in ("ReadyCheck", "ChampSelect") and self.queue_since is None:
-            self.queue_since = int(now)  # sıra görülmeden başladıysa (özel oyun vb.) sabitle
+            self.queue_since = int(now)  # started without a queue being seen (custom game etc.): pin it
         if phase == "ReadyCheck":
             rc = ready_check or {}
             since = self.queue_since
@@ -108,13 +108,13 @@ class ActivityTracker:
                 st["deadline"] = deadline
             return st
         if phase in ("ChampSelect", "Matchmaking", "ReadyCheck"):
-            return self.state  # oturum henüz okunamadı: durumu koru
+            return self.state  # session not readable yet: keep the state
         self.queue_since = None
         return None
 
     @staticmethod
     def _same(a, b):
-        """Görünür fark yoksa aynı say (sayacın 2 sn'den az kayması güncelleme gerektirmez)."""
+        """Treat as equal if nothing visible differs (a timer drift under 2 s needs no update)."""
         if a is None or b is None:
             return a is b
         keys = ("phase", "queue", "champion", "auto", "since")

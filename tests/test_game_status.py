@@ -9,7 +9,7 @@ import server  # noqa: E402
 
 class GameStartedTest(unittest.TestCase):
     def test_loading_screen_is_not_started(self):
-        # Yükleme ekranı: veri servisi cevap verir ama GameStart olayı yok, süre 0.
+        # Loading screen: the data service answers but there is no GameStart event, time 0.
         self.assertFalse(server.game_started([], 0.0))
         self.assertFalse(server.game_started(None, 0.4))
 
@@ -31,7 +31,7 @@ class GameStatusTest(unittest.TestCase):
 
     def test_unreachable_live_api_is_loading_with_elapsed(self):
         def boom(path):
-            raise OSError("bağlantı yok")
+            raise OSError("no connection")
         server._live_json = boom
         st = server.game_status()
         self.assertFalse(st["loaded"])

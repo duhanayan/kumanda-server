@@ -1,17 +1,17 @@
-"""Kumanda - Apple Push Notification service (APNs) gönderici.
+"""Kumanda - Apple Push Notification service (APNs) sender.
 
-- Kimlik: .p8 anahtarıyla ES256 JWT (token tabanlı), 45 dk önbellekli (Apple: 20–60 dk).
-- Taşıma: HTTP/2 (httpx[http2]); cihazın `env`ine göre api.sandbox.push.apple.com veya api.push.apple.com.
-- Gönderim arka planda tek bir iş parçacığında, sırayla ve zaman aşımlı yapılır; LCU döngüsünü hiç bekletmez.
+- Auth: ES256 JWT with the .p8 key (token based), cached for 45 min (Apple: 20–60 min).
+- Transport: HTTP/2 (httpx[http2]); api.sandbox.push.apple.com or api.push.apple.com by the device's `env`.
+- Sending runs on a single background thread, in order and with timeouts; it never blocks the LCU loop.
 
-İki yol var:
-- Röle (varsayılan): yerel anahtar yoksa bildirimler Kumanda push rölesine (`KUMANDA_PUSH_RELAY`,
-  varsayılan https://push.leagueremote.com; "off" kapatır) düz HTTPS ile gider. Röle durumsuzdur, hiçbir şey
-  saklamaz ve yükü kendi sabit sözlüğünden kurar (relay/main.ts). Ek paket gerektirmez.
-- Yerel anahtar: geliştirici kendi .p8 anahtarını kaydederse doğrudan APNs'e gider. Bunun için
-  httpx[http2] ve cryptography gerekir; yoksa `deps_missing()` eksikleri söyler.
+Two paths:
+- Relay (default): without a local key, notifications go over plain HTTPS to the Kumanda push relay
+  (`KUMANDA_PUSH_RELAY`, default https://push.leagueremote.com; "off" disables it). The relay is stateless,
+  stores nothing and builds the payload from its own fixed dictionary (relay/main.ts). No extra packages.
+- Local key: if a developer saves their own .p8 key, it goes straight to APNs. This needs
+  httpx[http2] and cryptography; otherwise `deps_missing()` reports what is missing.
 
-Özel anahtarın içeriği hiçbir zaman loglanmaz, API'de dönmez.
+The private key's content is never logged or returned by the API.
 """
 
 import base64
@@ -28,12 +28,12 @@ import urllib.error
 import urllib.request
 
 HOSTS = {"sandbox": "https://api.sandbox.push.apple.com", "production": "https://api.push.apple.com"}
-TOKEN_TTL = 45 * 60  # sn: ≤ 50 dk önbellek; Apple 60 dk'dan eskiyi reddeder, 20 dk'dan sık yenilemeyi de sevmez
+TOKEN_TTL = 45 * 60  # s: ≤ 50 min cache; Apple rejects tokens older than 60 min and dislikes refreshes under 20 min
 ID_RE = re.compile(r"^[A-Z0-9]{10}$")
 CONFIG_NAME = "apns.json"
 KEY_COPY_NAME = "apns_key.p8"
 
-# Sözleşmedeki yerelleştirme anahtarları (iOS uygulamasının Localizable.strings'i)
+# Localization keys from the contract (the iOS app's Localizable.strings)
 LOC = {
     "ready_check": ("PUSH_READY_CHECK_TITLE", "PUSH_READY_CHECK_BODY", "PUSH_READY_CHECK_BODY_AUTO"),
     "ban_turn": ("PUSH_BAN_TURN_TITLE", "PUSH_BAN_TURN_BODY", "PUSH_BAN_TURN_BODY_AUTO"),
@@ -42,7 +42,7 @@ LOC = {
     "game_start": ("PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
-# Uygulamaya gömülü sesler (kumanda-app ios/Runner/Sounds). Sesi olmayan eski uygulamada iOS varsayılan sesi çalar.
+# Sounds bundled in the app (kumanda-app ios/Runner/Sounds). Old apps without them play the iOS default sound.
 SOUNDS = {"ready_check": "kumanda_match.caf", "ban_turn": "kumanda_ban.caf", "pick_turn": "kumanda_pick.caf",
           "push_test": "kumanda_match.caf"}
 TEST_EVENT = "push_test"
@@ -51,7 +51,7 @@ DEFAULT_RELAY = "https://push.leagueremote.com"
 
 
 def relay_url():
-    """Röle adresi ya da None (KUMANDA_PUSH_RELAY=off). Yalnızca https (yerel test için http://localhost)."""
+    """The relay address or None (KUMANDA_PUSH_RELAY=off). https only (http://localhost for local tests)."""
     raw = os.environ.get("KUMANDA_PUSH_RELAY", DEFAULT_RELAY).strip().rstrip("/")
     if raw.lower() in ("", "off", "0", "false", "no"):
         return None
@@ -61,7 +61,7 @@ def relay_url():
 
 
 # ---------------------------------------------------------------------------
-# Bağımlılıklar
+# Dependencies
 # ---------------------------------------------------------------------------
 @functools.lru_cache(maxsize=1)
 def _deps_missing():
@@ -69,7 +69,7 @@ def _deps_missing():
 
 
 def deps_missing():
-    """Eksik Python paketleri (boş liste = hazır). Süreç boyunca bir kez bakılır."""
+    """Missing Python packages (empty list = ready). Checked once per process."""
     return list(_deps_missing())
 
 
@@ -81,7 +81,7 @@ def _b64url(data):
 
 
 def load_private_key(pem):
-    """PEM (.p8) → P-256 özel anahtar. Geçersizse ValueError."""
+    """PEM (.p8) → P-256 private key. ValueError if invalid."""
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -89,7 +89,7 @@ def load_private_key(pem):
         pem = pem.encode()
     try:
         key = serialization.load_pem_private_key(pem, password=None)
-    except Exception as e:  # içeriği mesaja koymuyoruz
+    except Exception as e:  # keep the content out of the message
         raise ValueError("not a PEM private key") from e
     if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
         raise ValueError("not a P-256 key")
@@ -97,7 +97,7 @@ def load_private_key(pem):
 
 
 def make_jwt(private_key, key_id, team_id, iat=None):
-    """APNs sağlayıcı belirteci: header {alg: ES256, kid}, claims {iss: teamId, iat}."""
+    """APNs provider token: header {alg: ES256, kid}, claims {iss: teamId, iat}."""
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
@@ -107,7 +107,7 @@ def make_jwt(private_key, key_id, team_id, iat=None):
     signing_input = (_b64url(json.dumps(header, separators=(",", ":")).encode()) + "."
                      + _b64url(json.dumps(claims, separators=(",", ":")).encode()))
     der = private_key.sign(signing_input.encode(), ec.ECDSA(hashes.SHA256()))
-    r, s = decode_dss_signature(der)  # JOSE: DER değil, 32+32 bayt r||s
+    r, s = decode_dss_signature(der)  # JOSE: not DER, 32+32 bytes r||s
     return signing_input + "." + _b64url(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
 
 
@@ -131,7 +131,7 @@ class TokenCache:
 
 
 # ---------------------------------------------------------------------------
-# Yük ve başlıklar
+# Payload and headers
 # ---------------------------------------------------------------------------
 def build_payload(event, host, auto=False, seconds=None):
     title, body, body_auto = LOC[event]
@@ -140,7 +140,7 @@ def build_payload(event, host, auto=False, seconds=None):
     aps = {
         "alert": {"title-loc-key": title, "loc-key": loc_key, "loc-args": args},
         "sound": SOUNDS.get(event, "default"),
-        # Oyun başladı bilgi amaçlı: Odak modunu delmez.
+        # Game started is informational: it does not break through Focus.
         "interruption-level": "active" if event in (TEST_EVENT, "game_start") else "time-sensitive",
         "thread-id": "kumanda",
     }
@@ -165,13 +165,13 @@ ACTIVITY_EVENTS = ("start", "update", "end")
 
 
 ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
-STARTED_DISMISS = 60  # sn: "Oyun başladı" kilit ekranında bu kadar kalır
+STARTED_DISMISS = 60  # s: "Game started" stays on the lock screen this long
 
 
 def activity_stale_date(state, now):
-    """İçerik ne zamana kadar geçerli (iOS sonra "güncellenmiyor" gösterir, sayaç durur): sayaçlı aşamada
-    sayacın bitişinden 30 sn sonra, kabul edildi'de 1 dk, diğerlerinde 30 dk. relay/main.ts ve uygulamadaki
-    LiveActivityBridge.staleDate ile aynı kural."""
+    """How long the content is valid (then iOS shows it as stale and the timer stops): in a timed phase
+    30 s after the timer ends, 1 min for accepted, 30 min otherwise. Same rule as relay/main.ts and the app's
+    LiveActivityBridge.staleDate."""
     t = int(now)
     deadline = (state or {}).get("deadline")
     if isinstance(deadline, (int, float)):
@@ -180,8 +180,8 @@ def activity_stale_date(state, now):
 
 
 def build_activity_payload(event, state, host="", now=None, alert=False, dismiss_now=False):
-    """Live Activity yükü (relay/main.ts buildActivity ile aynı). `alert`: oyuncuyu bekleyen aşamaya
-    geçildi; Dynamic Island açılır, kilit ekranı yanar (sessiz: ayrı uyarı bildirimi zaten çalıyor)."""
+    """Live Activity payload (same as relay/main.ts buildActivity). `alert`: entered a phase that waits for the
+    player; the Dynamic Island expands, the lock screen lights up (silent: the separate alert already plays)."""
     t = int(time.time() if now is None else now)
     aps = {"timestamp": t, "event": event, "content-state": state}
     name = ACTIVITY_ALERTS.get((state or {}).get("phase"))
@@ -192,7 +192,7 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
         body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not started else f"PUSH_{name}_BODY"
         aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
         if started:
-            aps["alert"]["sound"] = "default"  # oyun başladı için ayrı bildirim yok: etkinlik kendisi çalar
+            aps["alert"]["sound"] = "default"  # no separate push for game start: the activity plays the sound
     if event == "end":
         started = (state or {}).get("phase") == "started"
         aps["dismissal-date"] = t if dismiss_now else t + (STARTED_DISMISS if started else 30)
@@ -216,12 +216,12 @@ def build_activity_headers(event, bundle_id, jwt, now=None):
 
 
 def is_dead_token(status, reason):
-    """Cihaz belirteci artık geçersiz: kaydı silinmeli."""
+    """The device token is no longer valid: the registration must be removed."""
     return status == 410 or (status == 400 and reason == "BadDeviceToken")
 
 
 # ---------------------------------------------------------------------------
-# Yapılandırma (veri klasöründe apns.json + anahtarın 0600 kopyası)
+# Configuration (apns.json in the data folder + a 0600 copy of the key)
 # ---------------------------------------------------------------------------
 class ConfigError(ValueError):
     def __init__(self, code):
@@ -246,7 +246,7 @@ class ApnsConfig:
         self.data_dir = data_dir
         self.path = os.path.join(data_dir, CONFIG_NAME)
         self._lock = threading.Lock()
-        self._key = None  # yüklenmiş özel anahtar (önbellek)
+        self._key = None  # loaded private key (cache)
         self._key_src = None
 
     def read(self):
@@ -262,7 +262,7 @@ class ApnsConfig:
         p = cfg.get("keyPath")
         if p and os.path.isfile(p):
             return p
-        # Veri klasörü taşındıysa kopyayı yanında ara
+        # If the data folder moved, look for the copy next to it
         local = os.path.join(self.data_dir, KEY_COPY_NAME)
         return local if os.path.isfile(local) else None
 
@@ -275,7 +275,7 @@ class ApnsConfig:
         return bool(s["keyId"] and s["teamId"] and s["hasKey"])
 
     def credentials(self):
-        """(private_key, key_id, team_id) ya da None. Anahtar dosyası değişmedikçe bir kez okunur."""
+        """(private_key, key_id, team_id) or None. Read once unless the key file changes."""
         cfg = self.read()
         path = self.key_path(cfg)
         if not (path and cfg.get("keyId") and cfg.get("teamId")):
@@ -289,8 +289,8 @@ class ApnsConfig:
             return self._key, cfg["keyId"], cfg["teamId"]
 
     def save(self, key_id=None, team_id=None, pem=None):
-        """Anahtarı ve kimlikleri kaydeder. pem None ise var olan anahtar kalır.
-        Hata: ConfigError(code) - PUSH_BAD_IDS, PUSH_BAD_KEY_FILE, PUSH_NEED_KEY_FILE, PUSH_DEPS_MISSING."""
+        """Saves the key and ids. If pem is None the existing key stays.
+        Error: ConfigError(code) - PUSH_BAD_IDS, PUSH_BAD_KEY_FILE, PUSH_NEED_KEY_FILE, PUSH_DEPS_MISSING."""
         cur = self.read()
         key_id = str(key_id if key_id is not None else cur.get("keyId") or "").strip().upper()
         team_id = str(team_id if team_id is not None else cur.get("teamId") or "").strip().upper()
@@ -334,10 +334,10 @@ class ApnsConfig:
 
 
 # ---------------------------------------------------------------------------
-# HTTP/2 taşıma
+# HTTP/2 transport
 # ---------------------------------------------------------------------------
 class HttpxTransport:
-    """httpx ile HTTP/2. Sadece gönderici iş parçacığından kullanılır."""
+    """HTTP/2 via httpx. Used only from the sender thread."""
 
     def __init__(self, timeout=10.0):
         import httpx
@@ -345,7 +345,7 @@ class HttpxTransport:
         self._client = httpx.Client(http2=True, timeout=httpx.Timeout(timeout, connect=5.0))
 
     def post(self, url, headers, body):
-        """→ (status, reason | None). Ağ hatasında OSError."""
+        """→ (status, reason | None). OSError on network errors."""
         try:
             r = self._client.post(url, headers=headers, content=body)
         except self._httpx.HTTPError as e:
@@ -363,8 +363,8 @@ class HttpxTransport:
 
 
 def relay_ssl_context():
-    """Paketlenmiş uygulama (PyInstaller) sistemin sertifika deposunu göremeyebilir; varsa certifi'nin paketi
-    kullanılır. Yoksa röleye HTTPS bağlantısı CERTIFICATE_VERIFY_FAILED ile düşer."""
+    """The packaged app (PyInstaller) may not see the system certificate store; certifi's bundle is used if
+    present. Otherwise HTTPS to the relay fails with CERTIFICATE_VERIFY_FAILED."""
     try:
         import certifi  # noqa: PLC0415
 
@@ -374,14 +374,14 @@ def relay_ssl_context():
 
 
 class RelayTransport:
-    """Röleye düz HTTPS (urllib). Röle {status, reason} döner: APNs'in sonucu."""
+    """Plain HTTPS to the relay (urllib). The relay returns {status, reason}: the APNs result."""
 
     def __init__(self, base, timeout=10.0, context=None):
         self.base, self.timeout = base, timeout
         self.context = context or relay_ssl_context()
 
     def post(self, path, payload):
-        """→ (status, reason | None). Ağ hatasında OSError."""
+        """→ (status, reason | None). OSError on network errors."""
         req = urllib.request.Request(self.base + path, data=json.dumps(payload, separators=(",", ":")).encode(),
                                      headers={"content-type": "application/json", "user-agent": "kumanda-desktop"},
                                      method="POST")
@@ -394,11 +394,11 @@ class RelayTransport:
                 d = json.loads(body or b"{}")
             except ValueError:
                 d = {}
-            if "status" in d:  # röle APNs'e ulaştı, APNs reddetti
+            if "status" in d:  # the relay reached APNs, APNs rejected
                 return int(d.get("status") or 0), d.get("reason") or None
             return e.code, d.get("error") or "Relay"
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            try:  # telemetri: röleye ulaşılamıyor (aynıları sayaçla tek rapor)
+            try:  # telemetry: relay unreachable (duplicates counted in one report)
                 import kumanda_telemetry
                 kumanda_telemetry.event("relay", "RelayUnreachable", type(e).__name__)
             except Exception:  # noqa: BLE001
@@ -415,7 +415,7 @@ class RelayTransport:
 
 
 # ---------------------------------------------------------------------------
-# Gönderici
+# Sender
 # ---------------------------------------------------------------------------
 class Notification:
     kind = "alert"
@@ -426,19 +426,19 @@ class Notification:
 
 
 class ActivityNote:
-    """Live Activity gönderimi: `token` etkinliğin güncelleme belirteci (update/end) ya da
-    push-to-start belirteci (start)."""
+    """A Live Activity send: `token` is the activity's update token (update/end) or the
+    push-to-start token (start)."""
     kind = "activity"
 
     def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False):
         self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
         self.alert = alert
-        self.dismiss_now = dismiss_now  # bitişte hemen kaldır (yetim etkinlik: gösterecek son durum yok)
+        self.dismiss_now = dismiss_now  # dismiss at once on end (orphan activity: no final state to show)
 
 
 class ApnsSender:
-    """Kuyruktan sırayla gönderir. `on_dead_token(token)`: belirteç silinmeli.
-    `transport_factory()`: HttpxTransport benzeri nesne (testlerde sahte)."""
+    """Sends from the queue in order. `on_dead_token(token)`: the token must be removed.
+    `transport_factory()`: an HttpxTransport-like object (a fake in tests)."""
 
     QUEUE_MAX = 100
     RETRY_DELAY = 2.0
@@ -448,7 +448,7 @@ class ApnsSender:
         self.config = config
         self.on_dead_token = on_dead_token or (lambda token: None)
         self.transport_factory = transport_factory or HttpxTransport
-        self.relay = relay  # () → adres | None
+        self.relay = relay  # () → address | None
         self.relay_factory = relay_factory or RelayTransport
         self.on_dead_activity_token = lambda token: None
         self._relay_t = None
@@ -461,15 +461,15 @@ class ApnsSender:
         self._thread = None
         self._lock = threading.Lock()
 
-    # --- dış arayüz (her iş parçacığından) ---
+    # --- public interface (from any thread) ---
     def submit(self, note):
-        """Bekletmez. Kuyruk doluysa bildirimi bırakır (False)."""
+        """Never blocks. Drops the notification if the queue is full (False)."""
         self._ensure_thread()
         try:
             self.queue.put_nowait(note)
             return True
         except queue.Full:
-            self.log("  bildirim: kuyruk dolu, atlandı")
+            self.log("  push: queue full, dropped")
             if note.done:
                 note.done({"ok": False, "status": None, "reason": "QueueFull"})
             return False
@@ -485,7 +485,7 @@ class ApnsSender:
             note = self.queue.get()
             try:
                 result = self.deliver(note)
-            except Exception as e:  # gönderici hiçbir zaman ölmesin
+            except Exception as e:  # the sender must never die
                 result = {"ok": False, "status": None, "reason": type(e).__name__}
                 self._error(None, type(e).__name__)
             if note.done:
@@ -494,7 +494,7 @@ class ApnsSender:
                 except Exception:
                     pass
 
-    # --- tek bildirim (senkron; testler doğrudan çağırır) ---
+    # --- single notification (synchronous; tests call it directly) ---
     def _error(self, status, reason):
         self.last_error = {"status": status, "reason": reason, "time": int(self.clock())}
 
@@ -512,12 +512,12 @@ class ApnsSender:
                 pass
 
     def uses_relay(self):
-        """Yerel anahtar yoksa ve röle kapatılmadıysa röle kullanılır."""
+        """The relay is used when there is no local key and the relay is not disabled."""
         return self.config.credentials() is None and self.relay() is not None
 
     def _relay_request(self, note):
         dev = note.device
-        # Android (FCM): röle aynı istekleri `platform: android` ile Firebase'e gönderir; ses uygulamanın kanalında.
+        # Android (FCM): the relay forwards the same requests to Firebase with `platform: android`; sound: app channel.
         android = {"platform": "android"} if dev.get("platform") == "android" else {}
         if note.kind == "activity":
             body = {**android, "token": note.token, "env": dev.get("env") or "production", "event": note.event,
@@ -551,7 +551,7 @@ class ApnsSender:
                                           self.clock()), body)
 
     def deliver(self, note):
-        # Android cihazlar yalnızca röle üzerinden (FCM anahtarı rölede); yerel APNs anahtarı onlar için kullanılmaz.
+        # Android devices go only through the relay (the FCM key lives there); a local APNs key is not used for them.
         creds = None if note.device.get("platform") == "android" else self.config.credentials()
         base = None if creds else self.relay()
         if creds is None and base is None:
@@ -573,7 +573,7 @@ class ApnsSender:
         dev = note.device
         label = note.event if note.kind == "alert" else f"live activity {note.event}"
         force = False
-        for attempt in range(2):  # en fazla bir yeniden deneme
+        for attempt in range(2):  # at most one retry
             try:
                 status, reason = send(force)
             except OSError as e:
@@ -582,7 +582,7 @@ class ApnsSender:
                 self._error(None, str(e) or "NetworkError")
                 if attempt == 1:
                     cause = getattr(e.__cause__, "reason", None) or e.__cause__ or e
-                    self.log(f"  bildirim: {'röleye' if via_relay else 'APNs’e'} ulaşılamadı ({cause})")
+                    self.log(f"  push: {'relay' if via_relay else 'APNs'} unreachable ({cause})")
                 if attempt == 0:
                     self.sleep(self.RETRY_DELAY)
                     continue
@@ -590,28 +590,28 @@ class ApnsSender:
             name = dev.get("name") or "?"
             if status == 200:
                 self.last_ok, self.last_error = int(self.clock()), None
-                self.log(f"  bildirim: {label} → {name}")
+                self.log(f"  push: {label} → {name}")
                 return {"ok": True, "status": 200, "reason": None}
             if is_dead_token(status, reason):
                 if note.kind == "activity" and dev.get("platform") != "android":
-                    # etkinlik bitti/belirteç eskidi: cihaz kaydı kalsın (Android'de belirteç cihazın kendisi)
+                    # activity ended/token stale: keep the device (on Android the token is the device itself)
                     self.on_dead_activity_token(note.token)
                     return {"ok": False, "status": status, "reason": reason or "Unregistered", "removed": True}
-                self.log(f"  bildirim: {name} cihazı artık geçersiz ({status} {reason}), kaldırıldı")
+                self.log(f"  push: device {name} no longer valid ({status} {reason}), removed")
                 self.on_dead_token(dev["token"])
                 return {"ok": False, "status": status, "reason": reason or "Unregistered", "removed": True}
             if status == 403:
                 self._error(status, reason)
                 if via_relay:
-                    self.log(f"  bildirim: röle APNs kimlik hatası (403 {reason})")
+                    self.log(f"  push: relay APNs auth error (403 {reason})")
                     return {"ok": False, "status": status, "reason": reason}
-                self.log(f"  bildirim: APNs kimlik hatası (403 {reason}) - Key ID / Team ID / .p8 anahtarını kontrol et")
+                self.log(f"  push: APNs auth error (403 {reason}) - check the Key ID / Team ID / .p8 key")
                 if reason == "ExpiredProviderToken" and attempt == 0:
                     force = True
                     continue
                 return {"ok": False, "status": status, "reason": reason}
             self._error(status, reason)
-            self.log(f"  bildirim: APNs hatası ({status} {reason})")
+            self.log(f"  push: APNs error ({status} {reason})")
             if status in (429, 500, 503) and attempt == 0:
                 self.sleep(self.RETRY_DELAY)
                 continue

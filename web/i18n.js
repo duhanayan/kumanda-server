@@ -1,9 +1,9 @@
-// LoL Kumanda - dil desteği
-// Dil dosyaları web/i18n/<locale>.js içinde; sadece etkin dilin dosyası yüklenir.
-// Varsayılan dil telefonun dili; Profil sekmesinden seçilen dil telefonda saklanır.
+// LoL Kumanda - language support
+// Language files live in web/i18n/<locale>.js; only the active language's file is loaded.
+// The default language is the device language; a language picked in the Profile tab is saved on the device.
 
 (function () {
-  // League of Legends'ın desteklediği diller (kendi dillerindeki adlarıyla)
+  // Languages League of Legends supports (with their native names)
   const LOCALES = {
     tr_TR: "Türkçe",
     en_US: "English",
@@ -30,7 +30,7 @@
   };
   const RTL = new Set(["ar_AE"]);
   const STORE_KEY = "kumanda_lang";
-  // "İstemci dili" seçiliyken League istemcisinin son bilinen dili (istemci kapalıyken de dil gidip gelmesin)
+  // With "Client language" selected: the League client's last known language (so it does not flip while the client is closed)
   const CLIENT = "client";
   const CLIENT_KEY = "kumanda_client_lang";
   const FALLBACK = "en_US";
@@ -40,7 +40,7 @@
     set(v) { try { v ? localStorage.setItem(STORE_KEY, v) : localStorage.removeItem(STORE_KEY); } catch {} },
   };
 
-  // Tarayıcı dil etiketi (ör. "pt-PT", "es-419", "zh-Hant-HK") → desteklenen en yakın dil
+  // Browser language tag (e.g. "pt-PT", "es-419", "zh-Hant-HK") → closest supported language
   function matchTag(tag) {
     const parts = String(tag || "").replace(/_/g, "-").split("-");
     const lang = (parts[0] || "").toLowerCase();
@@ -69,12 +69,12 @@
   }
 
   const saved = store.get();
-  const auto = phoneLocale(); // "Telefonun dili" seçilince kullanılacak dil
+  const auto = phoneLocale(); // language used when "Device language" is selected
   const clientSaved = (() => { try { return localStorage.getItem(CLIENT_KEY); } catch { return null; } })();
   const followClient = saved === CLIENT;
   const locale = saved && LOCALES[saved] ? saved
     : followClient && clientSaved && LOCALES[clientSaved] ? clientSaved : auto;
-  const lang = locale.replace("_", "-"); // BCP 47 (tarih/sayı biçimi, sıralama)
+  const lang = locale.replace("_", "-"); // BCP 47 (date/number format, sorting)
   const rtl = RTL.has(locale);
   const strings = {};
   let plural = null;
@@ -87,7 +87,7 @@
     return Object.prototype.hasOwnProperty.call(strings, key) ? strings[key] : undefined;
   }
 
-  // t("lobby.teamCount", {n: 3, max: 5}). Çoğul biçimler: {one: "…", other: "…"} (params.n'e göre)
+  // t("lobby.teamCount", {n: 3, max: 5}). Plural forms: {one: "…", other: "…"} (by params.n)
   function t(key, params) {
     let v = lookup(key);
     if (v == null) return key;
@@ -102,7 +102,7 @@
 
   const has = (key) => lookup(key) != null;
 
-  // Metindeki {yer} tutucularına DOM düğümü koyar: nodes("key.help", {code: el("code", {}, "?k=")})
+  // Puts DOM nodes into the text's {placeholder} slots: nodes("key.help", {code: el("code", {}, "?k=")})
   function nodes(key, parts) {
     const text = t(key);
     const out = [];
@@ -117,7 +117,7 @@
     return out.filter((x) => x !== "");
   }
 
-  // index.html'deki sabit metinler: data-i18n="anahtar", data-i18n-attr="aria-label:anahtar;placeholder:anahtar"
+  // Static texts in index.html: data-i18n="key", data-i18n-attr="aria-label:key;placeholder:key"
   function apply(root) {
     (root || document).querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = t(e.dataset.i18n); });
     (root || document).querySelectorAll("[data-i18n-attr]").forEach((e) => {
@@ -143,19 +143,19 @@
     });
   }
 
-  // Etkin dil dosyasını yükle; bulunamazsa İngilizceye düş
+  // Load the active language file; fall back to English if missing
   const ready = load(locale)
     .catch(() => (locale !== FALLBACK ? load(FALLBACK) : null))
     .catch(() => null)
     .then(() => { document.documentElement.classList.remove("i18n-loading"); });
 
-  // Seçilen dili kaydet (null = telefonun dili, "client" = istemci dili) ve sayfayı yenile
+  // Save the chosen language (null = device language, "client" = client language) and reload the page
   function setLocale(loc) {
     store.set(loc === CLIENT || (loc && LOCALES[loc]) ? loc : null);
     location.reload();
   }
 
-  // Sunucunun bildirdiği istemci dili (ör. "tr_TR"): hatırlanır; "İstemci dili" seçiliyse ve değiştiyse uygulanır.
+  // Client language reported by the server (e.g. "tr_TR"): remembered; applied if "Client language" is selected and it changed.
   function noteClientLocale(tag) {
     const m = tag ? matchTag(tag) : null;
     if (!m || m === clientSaved) return;

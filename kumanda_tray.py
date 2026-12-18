@@ -1,16 +1,16 @@
-"""Kumanda - tepsi / menü çubuğu, tek örnek ve açılışta başlatma (platformdan bağımsız kısım).
+"""Kumanda - tray / menu bar, single instance and launch at login (platform-independent part).
 
-- Pencere kapatılınca (Windows'ta küçültülünce de) uygulama kapanmaz, tepside (macOS'te menü
-  çubuğunda) çalışmaya devam eder. Oturumdaki ilk gizlemede bir bildirim bunu söyler.
-- Tek örnek: çalışan Kumanda, veri klasörüne `desktop-instance.json` (port + rastgele belirteç)
-  yazar ve 127.0.0.1'de küçük bir soket dinler. İkinci açılış bu sokete "show" gönderip sessizce
-  çıkar; çalışan pencere öne gelir. Dosya bayatsa (çökme) bağlantı kurulamaz, yok sayılır.
-- Açılışta başlatma: ilk açılışta açık, kullanıcının seçimi `desktop.json`'da saklanır.
+- Closing the window (also minimizing on Windows) does not quit the app; it keeps running in the tray
+  (menu bar on macOS). A notification says so on the first hide of the session.
+- Single instance: the running Kumanda writes `desktop-instance.json` (port + random token) to the data
+  folder and listens on a small socket on 127.0.0.1. A second launch sends "show" to it and exits
+  quietly; the running window comes forward. A stale file (crash) fails to connect and is ignored.
+- Launch at login: on by default at first run; the user's choice is stored in `desktop.json`.
   Windows: HKCU\\...\\Run "Kumanda"; macOS: ~/Library/LaunchAgents/com.kumanda.server.plist.
-  Yalnız paketlenmiş uygulamada (sys.frozen); kaynaktan çalışırken "kullanılamaz" der.
+  Only in the packaged app (sys.frozen); from source it reports "unavailable".
 
-Platforma özgü arayüz: kumanda_tray_win.py (pystray), kumanda_tray_mac.py (PyObjC).
-Bu dosya yalnız Python'un yerleşik kütüphanelerini kullanır.
+Platform-specific UI: kumanda_tray_win.py (pystray), kumanda_tray_mac.py (PyObjC).
+This file uses only the Python standard library.
 """
 
 import hmac
@@ -32,7 +32,7 @@ MAC_AGENT_LABEL = "com.kumanda.server"
 
 
 # ---------------------------------------------------------------------------
-# Metinler (masaüstü sayfasının dili web tarafında; burada işletim sistemi dili: TR / EN)
+# Texts (the desktop page language lives on the web side; here the OS language: TR / EN)
 # ---------------------------------------------------------------------------
 TEXTS = {
     "tr": {
@@ -51,7 +51,7 @@ TEXTS = {
 
 
 def pick_language(codes):
-    """Dil kodlarından ("tr_TR", "tr-TR", "en-US"…) ilkini TR/EN'e indirger."""
+    """Reduces the first of the language codes ("tr_TR", "tr-TR", "en-US"…) to TR/EN."""
     for code in codes:
         if code:
             return "tr" if str(code).lower().replace("-", "_").split("_")[0] == "tr" else "en"
@@ -59,7 +59,7 @@ def pick_language(codes):
 
 
 def os_language():
-    """İşletim sisteminin arayüz dili: "tr" veya "en"."""
+    """The OS UI language: "tr" or "en"."""
     codes = []
     try:
         if sys.platform.startswith("win"):
@@ -70,7 +70,7 @@ def os_language():
         elif sys.platform == "darwin":
             from Foundation import NSLocale
             codes.extend(str(x) for x in NSLocale.preferredLanguages()[:1])
-    except Exception:  # noqa: BLE001 - dil bulunamazsa ortam değişkenlerine düş
+    except Exception:  # noqa: BLE001 - fall back to environment variables if no language found
         pass
     if not codes:
         import locale
@@ -86,7 +86,7 @@ def texts(lang=None):
 # Ayarlar (desktop.json)
 # ---------------------------------------------------------------------------
 class DesktopSettings:
-    """Masaüstü ayarları. Dosya yoksa ilk açılıştır; açılışta başlatma varsayılan olarak açık."""
+    """Desktop settings. No file means first run; launch at login is on by default."""
 
     def __init__(self, data_dir):
         self.path = os.path.join(data_dir, SETTINGS_NAME)
@@ -121,10 +121,10 @@ class DesktopSettings:
 
 
 # ---------------------------------------------------------------------------
-# Açılışta başlatma
+# Launch at login
 # ---------------------------------------------------------------------------
 def windows_run_command(exe):
-    """HKCU\\...\\Run değeri: tırnaklı exe yolu + --background."""
+    """HKCU\\...\\Run value: quoted exe path + --background."""
     return f'"{exe}" {BACKGROUND_FLAG}'
 
 
@@ -134,7 +134,7 @@ def mac_agent_path(home):
 
 
 def mac_agent_plist(exe):
-    """LaunchAgent içeriği: oturum açılınca .app'in çalıştırılabilir dosyası --background ile başlar."""
+    """LaunchAgent content: at login the .app's executable starts with --background."""
     return {
         "Label": MAC_AGENT_LABEL,
         "ProgramArguments": [exe, BACKGROUND_FLAG],
@@ -145,12 +145,12 @@ def mac_agent_plist(exe):
 
 
 def app_executable(exe=None):
-    """Açılışta çalıştırılacak dosya. macOS'te sys.executable zaten Kumanda.app/Contents/MacOS/Kumanda."""
+    """The file to run at login. On macOS sys.executable is already Kumanda.app/Contents/MacOS/Kumanda."""
     return exe or sys.executable
 
 
 class _WinRegistry:
-    """HKCU Run anahtarı (yalnız Windows'ta içe aktarılır). Testler sahtesini verir."""
+    """HKCU Run key (imported on Windows only). Tests pass a fake."""
 
     def get(self):
         import winreg
@@ -175,7 +175,7 @@ class _WinRegistry:
 
 
 class Autostart:
-    """Oturum açılınca başlatma kaydı. Kaynaktan çalışırken (frozen değil) kullanılamaz: hiçbir şey yazmaz."""
+    """Launch-at-login entry. Unavailable from source (not frozen): writes nothing."""
 
     def __init__(self, platform=None, frozen=None, exe=None, home=None, registry=None):
         self.platform = platform or sys.platform
@@ -199,7 +199,7 @@ class Autostart:
         return mac_agent_plist(self.exe)
 
     def current(self):
-        """Kayıtlı değer (Windows: komut metni, macOS: plist sözlüğü) ya da None."""
+        """The stored value (Windows: command text, macOS: plist dict) or None."""
         if self.platform.startswith("win"):
             return self.registry().get()
         try:
@@ -212,7 +212,7 @@ class Autostart:
         return self.available and self.current() is not None
 
     def set(self, enabled):
-        """Kaydı ekler/kaldırır. Uygulama taşındıysa yol güncellenir. Başarılıysa True."""
+        """Adds/removes the entry. Updates the path if the app moved. True on success."""
         if not self.available:
             return False
         try:
@@ -242,7 +242,7 @@ class Autostart:
 
 
 def apply_autostart(settings, autostart):
-    """Açılışta: kayıt kullanıcının seçimine uysun. İlk açılışta seçim (açık) dosyaya yazılır."""
+    """At startup: make the entry match the user's choice. On first run the choice (on) is saved."""
     if settings.first_run:
         settings.data.setdefault("autostart", True)
         settings.save()
@@ -251,10 +251,10 @@ def apply_autostart(settings, autostart):
 
 
 # ---------------------------------------------------------------------------
-# Tek örnek
+# Single instance
 # ---------------------------------------------------------------------------
 class InstanceServer:
-    """Çalışan Kumanda: 127.0.0.1'de rastgele portta "show" isteklerini dinler."""
+    """The running Kumanda: listens for "show" requests on a random port on 127.0.0.1."""
 
     def __init__(self, data_dir, on_show):
         self.path = os.path.join(data_dir, INSTANCE_NAME)
@@ -287,7 +287,7 @@ class InstanceServer:
             try:
                 conn, _ = self.sock.accept()
             except OSError:
-                return  # soket kapandı
+                return  # socket closed
             try:
                 with conn:
                     conn.settimeout(2)
@@ -302,7 +302,7 @@ class InstanceServer:
                         conn.sendall(b"ok\n")
                         try:
                             self.on_show()
-                        except Exception:  # noqa: BLE001 - pencere gösterilemezse dinlemeye devam
+                        except Exception:  # noqa: BLE001 - keep listening if the window cannot be shown
                             pass
                     else:
                         conn.sendall(b"no\n")
@@ -325,7 +325,7 @@ class InstanceServer:
 
 
 def signal_running(data_dir, timeout=2.0):
-    """Başka bir Kumanda çalışıyorsa penceresini öne getirmesini ister. Getirdiyse True."""
+    """If another Kumanda is running, asks it to bring its window forward. True if it did."""
     try:
         with open(os.path.join(data_dir, INSTANCE_NAME), encoding="utf-8") as f:
             info = json.load(f)
@@ -342,10 +342,10 @@ def signal_running(data_dir, timeout=2.0):
 
 
 # ---------------------------------------------------------------------------
-# Denetleyici: pencere + tepsi arayüzü
+# Controller: window + tray UI
 # ---------------------------------------------------------------------------
 class HideNotifier:
-    """Gizleme bildirimi oturum başına yalnız bir kez (her kapatmada çıkması rahatsız eder)."""
+    """The hide notification shows only once per session (on every close it would be annoying)."""
 
     def __init__(self, notify):
         self.notify = notify
@@ -357,13 +357,13 @@ class HideNotifier:
         self.shown = True
         try:
             self.notify()
-        except Exception:  # noqa: BLE001 - bildirim en iyi çaba
+        except Exception:  # noqa: BLE001 - notification is best effort
             pass
         return True
 
 
 class TrayController:
-    """Arayüzden bağımsız davranış. `backend` şunları sağlar:
+    """UI-independent behavior. `backend` provides:
     show_window(), hide_window(), notify(title, text), quit_app()."""
 
     def __init__(self, backend, lang=None):

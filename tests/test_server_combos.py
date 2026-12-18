@@ -968,7 +968,7 @@ class LobbyCombosTest(Base, StateShape):
         for gc, config_id, want in cases:
             with self.subTest(gc=gc, config_id=config_id):
                 routes = base_routes("Lobby")
-                # Kuyruk türü belirlemiyorsa (bilinmeyen özel kuyruk) lobi alanları ve oturum kullanılır
+                # If the queue does not decide the type (unknown custom queue), lobby fields and the session are used
                 routes["/lol-lobby/v2/lobby"] = lobby(custom=True, queue_id=3999, **gc)
                 routes["/lol-gameflow/v1/session"] = {"gameData": {"queue": {"gameTypeConfig": {"id": config_id}}}}
                 self.use(routes)
@@ -1066,8 +1066,8 @@ class LobbyCombosTest(Base, StateShape):
         cases = [
             ({"state": "Pending", "fromSummonerName": "A", "fromSummonerId": 9}, "A", None, 7),
             ({"state": "pending", "fromSummonerId": 9}, "Friend", None, 7),
-            ({"state": "Pending", "fromSummonerId": 0}, "Bir arkadaşın", "unknown_friend", 0),
-            ({"state": "Pending"}, "Bir arkadaşın", "unknown_friend", 0),
+            ({"state": "Pending", "fromSummonerId": 0}, "A friend", "unknown_friend", 0),
+            ({"state": "Pending"}, "A friend", "unknown_friend", 0),
             ({"state": "Declined", "fromSummonerName": "A"}, None, None, None),
             ({"state": None}, None, None, None),
         ]
@@ -1473,7 +1473,7 @@ class AuthCombosTest(HttpBase):
         type(self).client_ip = "10.0.0.2"
         self.assertEqual(self.call("GET", "/api/state", headers={"X-Kumanda-Device": "iPhone 11"})[0], 200)
         type(self).client_ip = "10.0.0.3"
-        # bildirim kaydı da: aynı anda tek telefon bildirim alır
+        # push registration too: one phone at a time gets notifications
         for method, path in (("GET", "/api/state"), ("POST", "/api/action"), ("GET", "/api/queues"),
                              ("POST", "/api/push/register")):
             with self.subTest(path=path):
@@ -1508,7 +1508,7 @@ class AuthCombosTest(HttpBase):
                         status, body = self.call("POST", "/api/pair-request", {"device": "iPhone"}, key=key)
                     self.assertEqual(status, 201, body)
                     self.assertEqual(body["takeover"], takeover)
-                    self.assertEqual(body["code"], "", "karşılaştırma kodu yok")
+                    self.assertEqual(body["code"], "", "no comparison code")
             for raw in (b"[]", b"{", b"x" * 5000):
                 with self.subTest(raw=raw[:10]):
                     status, body = self.call("POST", "/api/pair-request", key=None, raw_body=raw)
