@@ -3207,12 +3207,32 @@ def custom_switch_team():
         return (lm.get("puuid") and m.get("puuid") == lm.get("puuid")) or \
             (lm.get("summonerId") and m.get("summonerId") == lm.get("summonerId"))
 
+    size = gc.get("maxTeamSize") or 5
     mine = next((t for t, ms in teams.items() if any(is_me(m) for m in ms)), None)
     if mine is not None:
-        other = 200 if mine == 100 else 100
-        if len(teams[other]) >= (gc.get("maxTeamSize") or 5):
-            return 409, err("TEAM_FULL", "Diğer takım dolu", team=other)
-    return lcu.request("POST", "/lol-lobby/v1/lobby/custom/switch-teams")
+        target = 200 if mine == 100 else 100
+    else:  # izleyici ya da takımı bilinmiyor: yeri olan ilk takıma geç
+        target = next((t for t in (100, 200) if len(teams[t]) < size), 100)
+    if len(teams[target]) >= size:
+        return 409, err("TEAM_FULL", "Diğer takım dolu", team=target)
+    # İstemcinin kendi "Takıma katıl" düğmesi hedef takımı adıyla gönderir: TEAM1 (mavi) / TEAM2 (kırmızı).
+    return lcu.request("POST", f"/lol-lobby/v2/lobby/team/TEAM{1 if target == 100 else 2}")
+
+
+def invite(summoner_id):
+    """Lobiye davet. İstemci yetkisiz ya da başarısız daveti 200 ile ve "Error" durumuyla döndürür;
+    o yüzden önce yetkiye, sonra yanıttaki davetin durumuna bakılır."""
+    lb = lcu.get("/lol-lobby/v2/lobby")
+    if isinstance(lb, dict):
+        lm = lb.get("localMember") or {}
+        if lm and not (lm.get("isLeader") or lm.get("allowedInviteOthers")):
+            return 403, err("NO_INVITE_PERMISSION", "Davet etme iznin yok")
+    status, data = lcu.request("POST", "/lol-lobby/v2/lobby/invitations", [{"toSummonerId": summoner_id}])
+    if status < 400 and isinstance(data, list):
+        mine = [i for i in data if isinstance(i, dict) and i.get("toSummonerId") == summoner_id] or data
+        if any(isinstance(i, dict) and i.get("state") == "Error" for i in mine):
+            return 409, err("INVITE_FAILED", "Davet gönderilemedi")
+    return status, data
 
 
 MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
@@ -3326,8 +3346,7 @@ def do_action(a):
             raise ValueError("geçersiz mesaj")
         return send_message(_required_id(a, "conversationId"), body, bool(a.get("group")))
     if t == "invite":
-        return lcu.request("POST", "/lol-lobby/v2/lobby/invitations",
-                           [{"toSummonerId": int(a["summonerId"])}])
+        return invite(int(a["summonerId"]))
     if t == "invite_answer":
         op = a.get("op")
         if op not in ("accept", "decline"):

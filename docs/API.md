@@ -413,13 +413,13 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `bench_swap` | `championId` | ARAM: swap my champion with a champion on the bench (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). `409 BENCH_CHAMPION_UNAVAILABLE` if the champion isn't on the bench |
 | `reroll` | - | ARAM: reroll (`POST /lol-champ-select/v1/session/my-selection/reroll`). `409 REROLL_NOT_ALLOWED` if `rerollsRemaining` is 0 |
 | `send_message` | `conversationId`, `body`, `group` | |
-| `invite` | `summonerId` | Invite to lobby |
+| `invite` | `summonerId` | Invite to lobby. `403 NO_INVITE_PERMISSION` when you are neither the leader nor allowed to invite (the client is not asked); `409 INVITE_FAILED` when the client answers with the invitation in the `Error` state |
 | `invite_answer` | `invitationId`, `op`: accept/decline | |
 | `bot_add` | `team` ("100"/"200"), `championId`, `difficulty`, `position?` | Custom game |
 | `bot_update` | `botUuid`, `internalName`, `team`, `championId`, `difficulty`, `position` | |
 | `bot_remove` | `botUuid`, `internalName`, `team` | |
 | `autopilot_save` | `settings`: `{version: 3, enabled, autoAccept, roles: {TOP\|JUNGLE\|MIDDLE\|BOTTOM\|UTILITY: {picks: [{id, spells[0\|2], runes}] (≤3), bans[≤3]}}}`; `runes`: `"none"`, `"recommended"` or a page id. `autoAccept` accepts found matches on its own, even while `enabled` (auto pick/ban) is off; settings without `version: 3` (older apps, older saved settings) are read as `autoAccept = enabled and autoAccept`, so nobody starts auto-accepting without asking. In champion select the assigned role's lists are used; modes without roles get no picks or bans. Spells and runes are applied only after the pick is locked, for the locked champion's entry. Champions banned, picked by the enemy, or picked or hovered by a teammate are skipped (your own hover is never banned); during planning a champion is hovered only if you haven't hovered one yourself; a failed lock is retried up to 3 times; everything resets when champion select ends (also after a dodge). Jungle picks with spells must include Smite (11) → otherwise `400 AUTOPILOT_JUNGLE_NEEDS_SMITE`. Settings without `roles` (old app) → `400 AUTOPILOT_OLD_APP`; old saved settings keep only `enabled`/`autoAccept` (roles start empty) | |
-| `custom_switch_team` | - | Custom game: move yourself to the other team (`POST /lol-lobby/v1/lobby/custom/switch-teams`). `409 NOT_CUSTOM_LOBBY` outside a custom lobby, `409 NOT_IN_LOBBY` without a lobby, `409 TEAM_FULL` (`params.team`: 100 or 200) when the other team already has `maxTeamSize` players and bots. Check `lobby.switchTeam` before offering it |
+| `custom_switch_team` | - | Custom game: move yourself to the other team (`POST /lol-lobby/v2/lobby/team/TEAM1` or `TEAM2`, the same call as the client's own join button; a spectator joins the first team with room). `409 NOT_CUSTOM_LOBBY` outside a custom lobby, `409 NOT_IN_LOBBY` without a lobby, `409 TEAM_FULL` (`params.team`: 100 or 200) when the other team already has `maxTeamSize` players and bots. Check `lobby.switchTeam` before offering it |
 | `member_kick` | `summonerId` | Lobby leader: remove another player from the lobby (`POST /lol-lobby/v2/lobby/members/{summonerId}/kick`) |
 | `member_promote` | `summonerId` | Lobby leader: make another player the lobby owner (`POST /lol-lobby/v2/lobby/members/{summonerId}/promote`) |
 | `member_invite` | `summonerId`, `op`: `grant`/`revoke` | Lobby leader: allow or stop another player inviting (`POST /lol-lobby/v2/lobby/members/{summonerId}/grant-invite` / `revoke-invite`) |
@@ -522,6 +522,8 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `NOT_LEADER` | Only the lobby leader can do this | |
 | `NOT_IN_LOBBY` | You aren't in a lobby (`409`, `member_*`) | |
 | `TEAM_FULL` | The other team is full (`409`, `custom_switch_team`) | `team` |
+| `NO_INVITE_PERMISSION` | You are not allowed to invite in this lobby (`403`, `invite`) | |
+| `INVITE_FAILED` | The client did not send the invitation (`409`, `invite`) | |
 | `MEMBER_NOT_FOUND` | This player isn't in the lobby (`404`, `member_*`) | |
 | `INVALID_POSITION` | Invalid role | |
 | `SPELLS_NOT_ALLOWED` | These spells can't be selected in this mode | |
