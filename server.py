@@ -30,8 +30,6 @@ import subprocess
 import threading
 import sys
 import time
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -1745,14 +1743,65 @@ def bans_for(key):
     return _last_bans["mine"], _last_bans["theirs"]
 
 
+class LiveClient:
+    """The game's live data service (https://127.0.0.1:2999/liveclientdata, up while a match runs). One connection is
+    kept and reused, so the state rebuilds in game do not open a new TLS connection every time."""
+
+    def __init__(self, port=2999):
+        self.port = port
+        self._conn = None
+        self._lock = threading.Lock()
+
+    def get(self, path, timeout=1):
+        """JSON of /liveclientdata/<path>. OSError if the service is not reachable or answers an error."""
+        with self._lock:
+            for attempt in range(2):
+                conn, reused = self._conn, self._conn is not None
+                self._conn = None
+                if conn is None:
+                    conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=lcu.ctx, timeout=timeout)
+                try:
+                    if conn.sock is not None:
+                        conn.sock.settimeout(timeout)
+                    conn.request("GET", f"/liveclientdata/{path}", headers={"Accept": "application/json"})
+                    r = conn.getresponse()
+                    body = r.read()
+                except TimeoutError:
+                    conn.close()
+                    raise
+                except (OSError, http.client.HTTPException) as e:
+                    conn.close()
+                    if reused and attempt == 0:
+                        continue  # the kept connection went stale (a new match): once more on a new one
+                    raise OSError(f"live data: {type(e).__name__}") from e
+                except BaseException:
+                    conn.close()
+                    raise
+                if r.will_close:
+                    conn.close()
+                else:
+                    self._conn = conn
+                if r.status != 200:
+                    raise OSError(f"live data: HTTP {r.status}")
+                return json.loads(body)
+        raise OSError("live data: unreachable")
+
+    def close(self):
+        with self._lock:
+            conn, self._conn = self._conn, None
+        if conn is not None:
+            conn.close()
+
+
+LIVE_CLIENT = LiveClient()
+
+
 def live_client_players():
     """Live game data (on port 2999 once the game has loaded): spells and runes
     of all players, bots included."""
     try:
-        with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/playerlist",
-                                    context=lcu.ctx, timeout=2) as r:
-            data = json.load(r)
-            return data if isinstance(data, list) else None
+        data = LIVE_CLIENT.get("playerlist", timeout=2)
+        return data if isinstance(data, list) else None
     except (OSError, ValueError):
         return None
 
@@ -2868,19 +2917,24 @@ def champ_select_state():
 
 _loading_since = None  # when the loading screen started (on entering the game phase)
 _game_loaded = False   # game start seen once in this match: no more event list requests
-LIVE_API = "https://127.0.0.1:2999/liveclientdata"
+# Once the game runs, its clock is read from the live data service only this often; in between it is counted on from
+# the last read (the phone counts the game time itself, it only needs a starting point).
+GAME_TIME_REFRESH = 30.0  # s
+_game_clock = {"time": None, "at": 0.0}
 
 
 def _live_json(path):
-    with urllib.request.urlopen(f"{LIVE_API}/{path}", context=lcu.ctx, timeout=1) as r:
-        return json.load(r)
+    return LIVE_CLIENT.get(path, timeout=1)
 
 
 def reset_loading_timer():
     """Resets the timer for the next loading screen after leaving the game phase."""
     global _loading_since, _game_loaded
+    if _loading_since is not None or _game_loaded:
+        LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
     _loading_since = None
     _game_loaded = False
+    _game_clock.update(time=None, at=0.0)
 
 
 def game_started(events, game_time):
@@ -2907,6 +2961,8 @@ def game_status():
     now = time.time()
     if _loading_since is None:
         _loading_since = now
+    if _game_loaded and _game_clock["time"] is not None and 0 <= now - _game_clock["at"] < GAME_TIME_REFRESH:
+        return {"loaded": True, "gameTime": int(_game_clock["time"] + now - _game_clock["at"])}
     game_time, events = 0.0, None
     try:
         game_time = float(_live_json("gamestats").get("gameTime") or 0)
@@ -2922,6 +2978,7 @@ def game_status():
         return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
     if _game_loaded or game_started(events, game_time):
         _game_loaded = True
+        _game_clock.update(time=game_time, at=now)
         return {"loaded": True, "gameTime": int(game_time)}
     return {"loaded": False, "loadingSeconds": int(now - _loading_since)}
 

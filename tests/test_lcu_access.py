@@ -300,7 +300,18 @@ class GameLoadedMemoryTest(unittest.TestCase):
         with mock.patch.object(server, "_live_json", side_effect=live):
             self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
             self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
+            self.assertEqual(asked, ["gamestats", "eventdata"], "the running clock is counted on, not read again")
+            server._game_clock["at"] -= server.GAME_TIME_REFRESH + 5  # the refresh interval passed
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 30})
         self.assertEqual(asked, ["gamestats", "eventdata", "gamestats"])
+
+    def test_game_clock_counts_on_between_reads(self):
+        live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
+        with mock.patch.object(server, "_live_json", side_effect=live):
+            server.game_status()
+        server._game_clock["at"] -= 12
+        with mock.patch.object(server, "_live_json", side_effect=AssertionError("no read")):
+            self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 42})
 
     def test_next_game_asks_again(self):
         live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
@@ -314,8 +325,41 @@ class GameLoadedMemoryTest(unittest.TestCase):
         live = lambda path: {"gameTime": 30.0} if path == "gamestats" else {"Events": [{"EventName": "GameStart"}]}  # noqa: E731
         with mock.patch.object(server, "_live_json", side_effect=live):
             server.game_status()
+        server._game_clock["at"] -= server.GAME_TIME_REFRESH + 1
         with mock.patch.object(server, "_live_json", side_effect=OSError("gone")):
             self.assertFalse(server.game_status()["loaded"])
+
+
+class LiveClientTest(unittest.TestCase):
+    """The game's live data service: one kept connection instead of a new TLS connection per read."""
+
+    def setUp(self):
+        FakeConn.made, FakeConn.script = [], []
+        p = mock.patch.object(server.http.client, "HTTPSConnection", FakeConn)
+        p.start()
+        self.addCleanup(p.stop)
+        self.live = server.LiveClient()
+
+    def test_connection_is_reused(self):
+        FakeConn.script = [ok(b'{"gameTime": 1}'), ok(b'{"gameTime": 2}')]
+        self.assertEqual(self.live.get("gamestats"), {"gameTime": 1})
+        self.assertEqual(self.live.get("gamestats"), {"gameTime": 2})
+        self.assertEqual(len(FakeConn.made), 1)
+        self.assertEqual(FakeConn.made[0].port, 2999)
+
+    def test_stale_connection_retried_once_and_errors_raise_oserror(self):
+        FakeConn.script = [ok(b"1"), ok(b"2")]
+        self.live.get("x")
+        FakeConn.made[0].dead = True
+        self.assertEqual(self.live.get("x"), 2)
+        self.assertEqual(len(FakeConn.made), 2)
+        FakeConn.script = [ok(b"{}", 404)]
+        with self.assertRaises(OSError):
+            self.live.get("x")
+        FakeConn.script = [ConnectionRefusedError()]
+        self.live.close()
+        with self.assertRaises(OSError):
+            self.live.get("x")
 
 
 class ByteLruTest(unittest.TestCase):
