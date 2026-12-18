@@ -712,7 +712,7 @@ Device name: the app sends the `X-Kumanda-Device: iPhone 11` header with every r
 
 Disconnecting and takeover:
 - `POST /api/desktop/phone-disconnect` (this computer only): the connected phone drops; that IP gets `409 {code: "PHONE_KICKED"}` until it is allowed on the computer or Kumanda is restarted (or a new code is generated).
-- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
+- The phone sends `POST /api/pair-request {device}`. If it comes with the correct `X-Key`, it is marked `takeover: true`. Either way there is no code: with no other phone connected it is approved at once, otherwise the computer asks. A device that was disconnected on the computer (`PHONE_KICKED`) is never approved at once: the computer always asks, even when no other phone is connected. In `/api/desktop/info` → `pairRequests[]`, each request carries `takeover` and `replaces` (the name of the phone that will be disconnected if allowed, or `null`).
 - Once allowed (`GET /api/pair-request` → `approved`), the requester becomes the connected phone and the old phone gets `PHONE_KICKED`.
 
 ## Telemetry (error reports and performance summaries)

@@ -3964,18 +3964,21 @@ def other_phone_connected(ip, now=None):
 def pair_request_create(body, ip, authed=False):
     """Pair request. Approved at once if no other phone is connected (the phone gets the key on its first poll);
     otherwise the computer asks, and if allowed the old phone is disconnected. No code comparison.
+    A device disconnected on the computer ("Disconnect" or replaced by another phone) is never approved on its own:
+    the computer always asks, so a disconnect cannot be undone from the phone.
     [authed]: the request came with the right access key (a paired phone)."""
     created = PAIR_REQUESTS.create(body.get("device"), ip, takeover=authed)
     if not created:
         return 429, err("PAIR_BUSY", "Too many pending pair requests")
     rid, code = created
     device = pair_request_device(rid)
-    if not other_phone_connected(ip):
+    if not other_phone_connected(ip) and not phone_kicked(ip):
         PAIR_REQUESTS.decide(rid, True)
         print(f"  pairing: {device} connected (no other phone was connected)")
         return 201, {"id": rid, "code": code, "name": SERVER_NAME, "ttl": discovery.PAIR_REQUEST_TTL,
                      "takeover": authed, "approved": True}
-    print(f"  pairing: {device} wants to connect (replacing the connected phone)")
+    print(f"  pairing: {device} wants to connect"
+          + (" (was disconnected on this computer)" if phone_kicked(ip) else " (replacing the connected phone)"))
     if on_pair_request is not None:
         try:
             on_pair_request()
