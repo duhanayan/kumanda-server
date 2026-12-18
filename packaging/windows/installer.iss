@@ -31,7 +31,8 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 OutputDir={#Root}\dist
 OutputBaseFilename=Kumanda-windows-setup
-SetupIconFile={#Root}\assets\icon\kumanda.ico
+; The app icon with a download badge, so the installer is told apart from the app (scripts/make_setup_icon.py).
+SetupIconFile={#Root}\assets\icon\kumanda-setup.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 WizardStyle=modern
