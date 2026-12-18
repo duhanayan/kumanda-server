@@ -265,6 +265,9 @@ class LCU:
                     except (OSError, ValueError):
                         pass
             now = time.time()  # tarama saniyeler sürebilir
+            if found and not self._found:
+                telemetry.count("lcu.found")
+                telemetry.trail("conn", "lcu found")
             self._found = (found[0], found[1], now) if found else None
             watched = 0 <= now - _demand_at < DEMAND_WINDOW
             self._discover_retry_at = 0 if found else now + (
@@ -273,6 +276,10 @@ class LCU:
 
     def _forget(self):
         """Bağlantı bilgisi geçersiz (istemci kapandı / yeniden başladı): port, bağlantılar ve bellek bırakılır."""
+        if self.port is not None:
+            telemetry.count("lcu.lost")
+            telemetry.trail("conn", "lcu lost")
+            telemetry.set_system("league", None)
         self.port = None
         self._found = None
         with self._pool_lock:
@@ -1636,10 +1643,20 @@ def analysis_tick():
         _analysis_auto["phase"] = phase
 
 
+def _note_league_version():
+    """Telemetri kurulum bilgisi: bağlı League istemcisinin sürümü (bağlantı başına bir kez)."""
+    st = telemetry.state()
+    if st is None or not st.url or st.system.get("league") or lcu.port is None:
+        return
+    data = lcu.get("/system/v1/builds") or {}
+    telemetry.set_system("league", str(data.get("version") or ""))
+
+
 def analysis_loop():
     while True:
         time.sleep(2)
         try:
+            _note_league_version()
             analysis_tick()
         except LCUOffline:
             pass
@@ -3523,11 +3540,17 @@ KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gamefl
 
 def client_launch():
     """Telefon: istemci kapalıysa Riot Client üzerinden League'i başlatır."""
+    t0 = time.monotonic()
     try:
         status = LAUNCHER.launch()
     except OSError as e:
         print(f"  League istemcisi başlatılamadı: {e}")
+        telemetry.count("client.launch_fail")
+        telemetry.event("action", "client_launch", "500 CLIENT_LAUNCH_FAILED", context={"code": "CLIENT_LAUNCH_FAILED"})
         return 500, err("CLIENT_LAUNCH_FAILED", "League istemcisi başlatılamadı")
+    ms = (time.monotonic() - t0) * 1000
+    telemetry.count(f"client.launch.{re.sub(r'[^a-z0-9_]', '_', str(status).lower())[:20] or 'x'}", ms)
+    telemetry.trail("action", f"client_launch {status} {int(ms)}ms")
     return 200, {"ok": status != launcher_mod.NOT_FOUND, "status": status}
 
 
@@ -3779,6 +3802,7 @@ class Handler(BaseHTTPRequestHandler):
         """Tek telefon kuralı; başka bir telefon bağlıysa 409 gönderir ve False döner."""
         ip = self.client_address[0]
         if phone_kicked(ip):
+            telemetry.count("phone.kicked_refused")
             self._send(409, err("PHONE_KICKED", "Bağlantı bilgisayardan kesildi"))
             return False
         name, web = device_from_headers(self.headers)
@@ -4054,18 +4078,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, err("BAD_REQUEST", "Hatalı istek"))
             fn = {"/api/push/register": push_register, "/api/push/presence": push_presence}.get(u.path, push_unregister)
             return self._send(*fn(body))
+        t0 = time.monotonic()
+        body = {}
         try:
             body = json.loads(self._raw_body or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
             status, data = do_action(body)
         except LCUOffline:
+            _note_command(body, 503, "CLIENT_NOT_FOUND", t0)
             return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"})
         except (KeyError, ValueError, TypeError):
+            _note_command(body if isinstance(body, dict) else {}, 400, "BAD_REQUEST", t0)
             return self._send(400, {"ok": False, "message": "Hatalı istek", "code": "BAD_REQUEST"})
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None
         spells_note = data.get("spells") if isinstance(data, dict) else None
+        _note_command(body, status, data.get("code") if isinstance(data, Err) else None, t0,
+                      lcu_message=None if ok or isinstance(data, Err) else message)
         print(f"  komut: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
                # Sadece sunucunun kendi ürettiği mesajlarda dolu; istemci (LCU) mesajlarında None
@@ -4079,6 +4109,22 @@ class Handler(BaseHTTPRequestHandler):
                 res["spellsCode"] = data["spellsCode"]
                 res["spellsParams"] = data.get("spellsParams") or {}
         return self._send(200, res)
+
+
+def _note_command(body, status, code, t0, lcu_message=None):
+    """Telemetri: telefondan gelen komut adımlara yazılır; başarısızsa (çökme olmasa da) "action" raporu gider.
+    Komut adı ve kod dışında gövdeden hiçbir şey alınmaz (şampiyon/oyuncu kimliği, metin yok)."""
+    name = re.sub(r"[^a-z0-9_]", "_", str(body.get("type") or "?").lower())[:32] or "x"
+    ms = int((time.monotonic() - t0) * 1000)
+    ok = 200 <= status < 300
+    code = re.sub(r"[^A-Z0-9_]", "", str(code or ""))[:40] or "-"
+    telemetry.trail("result", f"{name} {status} {code} {ms}ms")
+    telemetry.count("cmd.ok" if ok else "cmd.fail", ms)
+    if not ok:
+        ctx = {"action": name, "status": status, "code": code, "ms": ms}
+        if lcu_message:
+            ctx["lcu_message"] = str(lcu_message)[:200]  # istemcinin kendi hata metni (temizlenir)
+        telemetry.event("action", name, f"{status} {code}", context=ctx)
 
 
 def telemetry_secrets():
@@ -4109,6 +4155,7 @@ def make_server(port=None, host="0.0.0.0", background=True):
         # Hata raporları / performans özetleri (kumanda_telemetry). Sunucu adresi yoksa hiçbir şey göndermez.
         telemetry.install(DATA_DIR, server_version() or "0.0.0", secrets=telemetry_secrets,
                           log_lines=difflog.recent)
+        telemetry.set_context_provider(lambda: {"phase": str(difflog.current_phase() or "-")[:40]})
     server = ThreadingHTTPServer((host, PORT), Handler)
     server.daemon_threads = True
     if background and not _autopilot_started:

@@ -39,6 +39,8 @@ I18N.register("zh_CN", {
   "desktop.languageAuto": "自动({lang})",
   "desktop.qrUnavailable": "无法生成二维码。请手动输入地址和访问码。",
   "desktop.serverError": "无法连接服务器",
+  "desktop.settings.title": "设置",
+  "desktop.settings.back": "返回",
   "desktop.diag.title": "诊断",
   "desktop.diag.errors": "发送错误报告",
   "desktop.diag.errorsHelp": "崩溃和错误信息，已去除个人数据。帮助我们更快修复问题。",

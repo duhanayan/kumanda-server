@@ -39,6 +39,8 @@ I18N.register("hu_HU", {
   "desktop.languageAuto": "Automatikus ({lang})",
   "desktop.qrUnavailable": "Nem sikerült létrehozni a QR-kódot. Add meg kézzel a címet és a kódot.",
   "desktop.serverError": "A szerver nem érhető el",
+  "desktop.settings.title": "Beállítások",
+  "desktop.settings.back": "Vissza",
   "desktop.diag.title": "Diagnosztika",
   "desktop.diag.errors": "Hibajelentések küldése",
   "desktop.diag.errorsHelp": "Összeomlások és hibák, személyes adatok nélkül. Segítenek gyorsabban javítani a hibákat.",

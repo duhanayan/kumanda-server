@@ -6,7 +6,13 @@ Sunucu: telemetry/ (Cloudflare Worker, reports.leagueremote.com). Sözleşme: do
   çalışmadan kalan crash.log, League istemcisi (LCU) 5xx/zaman aşımı, güncelleyici ve bildirim rölesi hataları.
   Aynı hata tekrarlanırsa tek rapor + sayaç gider.
 * Performans özetleri (varsayılan açık, kapatılabilir): uç başına istek süreleri (histogram), LCU istek süreleri,
-  sürecin CPU ve bellek kullanımı, açılış süresi. Ham satır değil, 6 saatlik özet.
+  sürecin CPU ve bellek kullanımı, açılış süresi, kalite sayaçları (istemci bağlantısı koptu, League açılış süresi,
+  başarısız komutlar...). Ham satır değil, saatlik özet. Yarım kalan özet birkaç dakikada bir diske yazılır; bilgisayar
+  kapanırsa bir sonraki açılışta gönderilir.
+* Kurulum bilgisi (her rapor): işletim sistemi sürümü ve yapısı, işlemci, çekirdek, bellek (GB), ekran kartı ve
+  sürücüsü, anakart modeli, WebView ve League istemcisi sürümü, dil. Bilgisayar adı, seri numarası yok.
+* Hata raporlarında hatadan önceki adımlar (aşama değişimleri, telefondan gelen komutlar ve sonuçları, istemci
+  bağlantısı): yalnız ad ve kod. Başarısız komutlar çökme olmasa da "action" raporu olarak gider.
 * Gönderilmeden önce temizlenir: erişim anahtarı, LCU şifresi, kullanıcı adı içeren dosya yolları, IP, e-posta,
   Riot kimliği (ad#etiket), PUUID. Sunucu aynı temizliği bir daha yapar.
 * Kimlik: rastgele kurulum kimliği (kişiye bağlı değil); raporlar kapatılınca silinir, açılınca yenisi üretilir.
@@ -42,13 +48,21 @@ def builtin_url(frozen=None):
 SCHEMA = 1
 SETTINGS_NAME = "telemetry.json"
 QUEUE_NAME = "telemetry-queue.json"
+PARTIAL_NAME = "telemetry-perf.json"  # yarım performans özeti (kapanışta kaybolmasın)
 QUEUE_MAX = 20
 FLUSH_DELAY = 15  # yeni hatadan sonra bu kadar bekle (aynı anda gelenler tek gönderide)
 ERROR_EVERY = 300
-PERF_EVERY = 6 * 3600
+PERF_EVERY = 3600
+PARTIAL_EVERY = 300
 SAMPLE_EVERY = 60
 MAX_PENDING = 30
 LOG_LINES = 30
+TRAIL_MAX = 60
+TRAIL_SEND = 40
+TRAIL_KINDS = ("screen", "tap", "action", "phase", "conn", "result", "app")
+_TRAIL_RX = re.compile(r"^[A-Za-z0-9 _./:#=<>{}()+-]{1,80}$")
+_COUNTER_RX = re.compile(r"^[a-z][a-z0-9_.]{0,47}$")
+MAX_COUNTERS = 60
 # Histogram sınırları (ms): telemetry/src/hist.ts LATENCY_BOUNDS ile aynı olmalı.
 LATENCY_BOUNDS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, float("inf")]
 
@@ -183,6 +197,118 @@ def device_model():
     return re.sub(r"[^A-Za-z0-9 ,._()+-]", "", platform.machine() or "pc")[:48] or "pc"
 
 
+_HW_RX = re.compile(r"[^A-Za-z0-9 ,._()@+/-]")
+_LABEL_RX = re.compile(r"[^A-Za-z0-9 ._()+-]")
+
+
+def _clean(value, rx, n):
+    v = re.sub(r"\s+", " ", rx.sub("", str(value or ""))).strip()[:n].strip()
+    return v or None
+
+
+def _win_reg(path, name):
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _sysctl(name, numeric=False):
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None)
+        if numeric:
+            v = ctypes.c_uint64(0)
+            size = ctypes.c_size_t(8)
+            return v.value if libc.sysctlbyname(name.encode(), ctypes.byref(v), ctypes.byref(size), None, 0) == 0 else None
+        size = ctypes.c_size_t(256)
+        buf = ctypes.create_string_buffer(256)
+        if libc.sysctlbyname(name.encode(), buf, ctypes.byref(size), None, 0) == 0:
+            return buf.value.decode(errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _ram_gb():
+    try:
+        if sys.platform.startswith("win"):
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+                    (n, ctypes.c_ulonglong) for n in ("ullTotalPhys", "ullAvailPhys", "ullTotalPageFile",
+                                                      "ullAvailPageFile", "ullTotalVirtual", "ullAvailVirtual",
+                                                      "ullAvailExtendedVirtual")]
+            m = MS()
+            m.dwLength = ctypes.sizeof(MS)
+            if ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
+                return round(m.ullTotalPhys / 2**30)
+            return None
+        if sys.platform == "darwin":
+            v = _sysctl("hw.memsize", numeric=True)
+            return round(v / 2**30) if v else None
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_GPU_CLASS = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+_WEBVIEW2 = [r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+             r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"]
+
+
+def _windows_gpu():
+    """İlk gerçek ekran kartı (Microsoft Basic / Remote Display sürücüleri atlanır): (ad, sürücü sürümü)."""
+    for i in range(8):
+        name = _win_reg(f"{_GPU_CLASS}\\{i:04d}", "DriverDesc")
+        if not name:
+            continue
+        if re.search(r"Microsoft|Remote|Virtual|Parsec|Meta", str(name), re.I):
+            continue
+        return name, _win_reg(f"{_GPU_CLASS}\\{i:04d}", "DriverVersion")
+    return None, None
+
+
+def system_info():
+    """Kurulum bilgisi: performans ve çökmeleri donanıma/sürüme göre ayırmak için. Kimlik yok: bilgisayar adı, seri
+    numarası, kullanıcı adı alınmaz; dil yalnız iki harf (bölge yok). Alınamayan alan gönderilmez."""
+    import locale
+    import platform
+    info = {"arch": _clean((platform.machine() or "").lower(), re.compile(r"[^a-z0-9_]"), 16),
+            "cores": os.cpu_count() or None, "ram_gb": _ram_gb()}
+    try:
+        lang = (locale.getlocale()[0] or os.environ.get("LANG") or "").split("_")[0].split("-")[0].lower()
+    except Exception:  # noqa: BLE001
+        lang = ""
+    if sys.platform.startswith("win"):
+        nt = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+        build, ubr = _win_reg(nt, "CurrentBuild"), _win_reg(nt, "UBR")
+        gpu, driver = _windows_gpu()
+        board = " ".join(str(x) for x in (_win_reg(r"HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardManufacturer"),
+                                          _win_reg(r"HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardProduct")) if x)
+        wv = next((v for v in (_win_reg(k, "pv") for k in _WEBVIEW2) if v and v != "0.0.0.0"), None)
+        info.update({
+            "os_build": _clean(f"{build}.{ubr}" if build and ubr is not None else build, _LABEL_RX, 32),
+            "edition": _clean(" ".join(str(x) for x in (_win_reg(nt, "EditionID"), _win_reg(nt, "DisplayVersion"))
+                                       if x), _LABEL_RX, 32),
+            "cpu": _clean(_win_reg(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString"),
+                          _HW_RX, 64),
+            "gpu": _clean(gpu, _HW_RX, 64), "gpu_driver": _clean(driver, re.compile(r"[^0-9.]"), 32),
+            "board": _clean(board, _HW_RX, 64), "webview": _clean(f"WebView2 {wv}" if wv else None, _LABEL_RX, 40)})
+    elif sys.platform == "darwin":
+        info.update({"os_build": _clean(_sysctl("kern.osversion"), _LABEL_RX, 32),
+                     "cpu": _clean(_sysctl("machdep.cpu.brand_string"), _HW_RX, 64),
+                     "board": _clean(_sysctl("hw.model"), _HW_RX, 64)})
+    if re.fullmatch(r"[a-z]{2,3}", lang or ""):
+        info["locale"] = lang
+    if info.get("gpu_driver") and not re.match(r"[0-9]", info["gpu_driver"]):
+        info.pop("gpu_driver")
+    return {k: v for k, v in info.items() if v not in (None, "", 0) or k == "ram_gb" and v == 0}
+
+
 def platform_name():
     if sys.platform == "darwin":
         return "macos"
@@ -208,6 +334,10 @@ class Telemetry:
         self.clock = clock
         self.settings_path = os.path.join(data_dir, SETTINGS_NAME)
         self.queue_path = os.path.join(data_dir, QUEUE_NAME)
+        self.partial_path = os.path.join(data_dir, PARTIAL_NAME)
+        self.system = {}
+        self.trail_items = []  # (monotonic, tür, metin)
+        self.context_provider = None  # her rapora eklenecek bağlam (ör. aşama)
         self.settings = self._load(self.settings_path, {})
         self.queue = self._load(self.queue_path, [])
         if not isinstance(self.queue, list):
@@ -278,6 +408,7 @@ class Telemetry:
                 self.queue = [q for q in self.queue if q.get("path") != "/v1/errors"]
             if not self.enabled("perf"):
                 self._reset_perf()
+                self._drop_partial()
                 self.queue = [q for q in self.queue if q.get("path") != "/v1/perf"]
             self._save(self.settings_path, self.settings)
             self._save(self.queue_path, self.queue)
@@ -288,9 +419,60 @@ class Telemetry:
                 "queued": len(self.queue), "sent": self.sent}
 
     def envelope(self):
-        return {"v": SCHEMA, "install": self.install_id(), "app": "desktop", "version": self.version,
-                "platform": platform_name(), "os": re.sub(r"[^A-Za-z0-9 ._()-]", "", os_version())[:40] or "?",
-                "device": device_model(), "runtime": f"python {sys.version.split()[0]}"}
+        env = {"v": SCHEMA, "install": self.install_id(), "app": "desktop", "version": self.version,
+               "platform": platform_name(), "os": re.sub(r"[^A-Za-z0-9 ._()-]", "", os_version())[:40] or "?",
+               "device": device_model(), "runtime": f"python {sys.version.split()[0]}"}
+        if self.system:
+            env["system"] = dict(self.system)
+        return env
+
+    def set_system(self, key, value):
+        """Sonradan öğrenilen kurulum bilgisi (ör. League istemcisinin sürümü)."""
+        if key == "league":
+            value = _clean(value, re.compile(r"[^0-9.]"), 32)
+            value = value if value and value[0].isdigit() else None
+        with _lock:
+            if value:
+                self.system[key] = value
+            else:
+                self.system.pop(key, None)
+
+    # --- adımlar ---
+    def trail(self, kind, message):
+        """Hatadan önceki adımlara bir satır: yalnız ad/kod (aşama, komut ve sonucu, bağlantı)."""
+        if kind not in TRAIL_KINDS:
+            return
+        m = re.sub(r"\s+", " ", scrub(str(message), self.secrets)).strip()[:80]
+        if not _TRAIL_RX.fullmatch(m or ""):
+            m = re.sub(r"[^A-Za-z0-9 _./:#=<>{}()+-]", "_", m)[:80]
+            if not m:
+                return
+        with _lock:
+            self.trail_items.append((time.monotonic(), kind, m))
+            del self.trail_items[:-TRAIL_MAX]
+
+    def _trail_for_report(self):
+        now = time.monotonic()
+        with _lock:
+            items = self.trail_items[-TRAIL_SEND:]
+        return [{"t": max(0, min(int(now - at), 86400)), "c": c, "m": m} for at, c, m in items]
+
+    # --- sayaçlar ---
+    def count(self, name, ms=None):
+        """Kalite sayacı (performans özetiyle gider): kaç kez oldu; süre verilirse toplam ve en uzun (ms)."""
+        if not self.enabled("perf") or not _COUNTER_RX.fullmatch(name or ""):
+            return
+        with _lock:
+            c = self.counters.get(name)
+            if c is None:
+                if len(self.counters) >= MAX_COUNTERS:
+                    return
+                c = self.counters[name] = {"name": name, "n": 0, "sum": 0, "max": 0}
+            c["n"] = min(c["n"] + 1, 10_000_000)
+            if ms is not None:
+                ms = max(0, int(ms))
+                c["sum"] = min(c["sum"] + ms, 10**12)
+                c["max"] = min(max(c["max"], ms), 10**9)
 
     # --- hatalar ---
     def event(self, kind, type_, message="", stack="", fatal=False, context=None, log=True):
@@ -306,13 +488,19 @@ class Telemetry:
                 p["count"] = min(p["count"] + 1, 10000)
                 p["fatal"] = p["fatal"] or bool(fatal)
             elif len(self.pending) < MAX_PENDING:
+                base = {}
+                if self.context_provider:
+                    try:
+                        base = dict(self.context_provider() or {})
+                    except Exception:  # noqa: BLE001
+                        base = {}
                 ctx = {k: (scrub(v, self.secrets)[:200] if isinstance(v, str) else v)
-                       for k, v in list((context or {}).items())[:16]
+                       for k, v in list({**base, **(context or {})}.items())[:16]
                        if re.fullmatch(r"[a-z][a-z0-9_]{0,31}", k) and isinstance(v, (str, int, float, bool))}
                 lines = [scrub(x, self.secrets)[:300] for x in self.log_lines(LOG_LINES)] if log else []
                 self.pending[key] = {"kind": kind, "fatal": bool(fatal), "at": int(self.clock()), "type": type_,
                                      "message": message, "stack": stack, "context": ctx, "log": lines[-40:],
-                                     "count": 1}
+                                     "count": 1, "trail": self._trail_for_report() if log else []}
             if self.flush_at is None:
                 self.flush_at = self.clock() + FLUSH_DELAY
         self._wake.set()
@@ -356,6 +544,7 @@ class Telemetry:
         self.perf_start = int(self.clock()) if hasattr(self, "clock") else int(time.time())
         self.sessions = 0
         self.startup = []
+        self.counters = {}
         self._cpu_last = (time.monotonic(), time.process_time())
 
     def note_request(self, kind, method, path, ms, ok=True):
@@ -395,7 +584,7 @@ class Telemetry:
         now = int(self.clock())
         with _lock:
             reqs = [{"kind": k, "name": n, **v} for (k, n), v in self.requests.items()]
-            if not reqs and not self.cpu and not self.sessions:
+            if not reqs and not self.cpu and not self.sessions and not self.counters:
                 return None
             n = len(self.cpu)
             body = {**self.envelope(),
@@ -404,14 +593,71 @@ class Telemetry:
                                  "start_ms": {"n": len(self.startup), "sum": sum(self.startup),
                                               "max": max(self.startup, default=0)}},
                     "screens": [], "requests": reqs,
+                    "counters": [dict(c) for c in self.counters.values()],
                     "process": {"samples": n, "cpu_avg": round(sum(self.cpu) / n, 2) if n else 0,
                                 "cpu_max": round(max(self.cpu, default=0), 2),
                                 "rss_avg_mb": round(sum(self.rss) / len(self.rss), 1) if self.rss else 0,
                                 "rss_max_mb": round(max(self.rss, default=0), 1)} if n else None}
             if body["process"] is None:
                 del body["process"]
+            if not body["counters"]:
+                del body["counters"]
             self._reset_perf()
         return body
+
+    def save_partial(self):
+        """Yarım özeti diske yazar (çıkmadan kapanan bilgisayarda kaybolmasın); bir sonraki açılış gönderir."""
+        if not self.enabled("perf"):
+            return
+        with _lock:
+            reqs = [{"kind": k, "name": n, **v} for (k, n), v in self.requests.items()]
+            data = {"start": self.perf_start, "end": int(self.clock()), "requests": reqs, "cpu": self.cpu[-1440:],
+                    "rss": self.rss[-1440:], "sessions": self.sessions, "startup": self.startup[-50:],
+                    "counters": list(self.counters.values())}
+        self._save(self.partial_path, data)
+
+    def take_partial(self):
+        """Önceki çalışmadan kalan yarım özeti kuyruğa alır (bir kez) ve dosyayı siler."""
+        data = self._load(self.partial_path, None)
+        try:
+            os.remove(self.partial_path)
+        except OSError:
+            pass
+        if not isinstance(data, dict) or not self.enabled("perf"):
+            return
+        try:
+            cpu = [float(x) for x in data.get("cpu", [])]
+            rss = [float(x) for x in data.get("rss", [])]
+            startup = [int(x) for x in data.get("startup", [])]
+            start, end = int(data["start"]), int(data["end"])
+            reqs = [r for r in data.get("requests", []) if isinstance(r, dict)][:80]
+            counters = [c for c in data.get("counters", []) if isinstance(c, dict)][:MAX_COUNTERS]
+        except (KeyError, TypeError, ValueError):
+            return
+        if not reqs and not cpu and not counters:
+            return
+        now = int(self.clock())
+        end = min(max(end, start), now)
+        if now - start > 25 * 86400:  # sunucu 30 günden eskiyi kabul etmez
+            return
+        body = {**self.envelope(), "period": {"start": start, "end": end},
+                "sessions": {"count": 1 if data.get("sessions") else 0, "seconds": max(end - start, 0),
+                             "start_ms": {"n": len(startup), "sum": sum(startup), "max": max(startup, default=0)}},
+                "screens": [], "requests": reqs}
+        if counters:
+            body["counters"] = counters
+        if cpu:
+            body["process"] = {"samples": len(cpu), "cpu_avg": round(sum(cpu) / len(cpu), 2),
+                               "cpu_max": round(max(cpu), 2),
+                               "rss_avg_mb": round(sum(rss) / len(rss), 1) if rss else 0,
+                               "rss_max_mb": round(max(rss, default=0), 1)}
+        self._enqueue("/v1/perf", body)
+
+    def _drop_partial(self):
+        try:
+            os.remove(self.partial_path)
+        except OSError:
+            pass
 
     # --- gönderim ---
     def _enqueue(self, path, body):
@@ -433,6 +679,7 @@ class Telemetry:
             body = self.perf_body()
             if body:
                 self._enqueue("/v1/perf", body)
+            self._drop_partial()  # tam özet kuyrukta: yarımı iki kez gitmesin
 
     def send(self):
         """Kuyruğu sırayla gönderir. 2xx ve kalıcı hatalar (400/413/415) kuyruktan çıkar; 429/5xx/ağ hatası bekler."""
@@ -476,11 +723,15 @@ class Telemetry:
 
     def _run(self):
         next_sample = 0.0
+        next_partial = time.monotonic() + PARTIAL_EVERY
         while not self._stop.is_set():
             try:
                 if time.monotonic() >= next_sample:
                     self.sample()
                     next_sample = time.monotonic() + SAMPLE_EVERY
+                if time.monotonic() >= next_partial:
+                    self.save_partial()
+                    next_partial = time.monotonic() + PARTIAL_EVERY
                 self.tick()
             except Exception:  # noqa: BLE001 - telemetri asla uygulamayı düşürmemeli
                 pass
@@ -542,7 +793,12 @@ def install(data_dir, version, secrets=(), log_lines=None, **kw):
         _state = Telemetry(data_dir, version, secrets=secrets, log_lines=log_lines, **kw)
     if not _state.url:
         return _state  # adres yok: ayarlar okunur/yazılır ama hiçbir şey toplanmaz, dosyalara dokunulmaz
+    try:
+        _state.system = system_info()
+    except Exception:  # noqa: BLE001
+        _state.system = {}
     _state.take_crash_log()
+    _state.take_partial()
     _hook()
     _state.start()
     return _state
@@ -609,6 +865,35 @@ def note_request(kind, method, path, ms, ok=True):
             _state.note_request(kind, method, path, ms, ok)
         except Exception:  # noqa: BLE001
             pass
+
+
+def trail(kind, message):
+    if _active():
+        try:
+            _state.trail(kind, message)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def count(name, ms=None):
+    if _active():
+        try:
+            _state.count(name, ms)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def set_system(key, value):
+    if _active():
+        try:
+            _state.set_system(key, value)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def set_context_provider(fn):
+    if _state is not None:
+        _state.context_provider = fn
 
 
 def note_startup(ms):

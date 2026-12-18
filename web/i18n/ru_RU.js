@@ -39,6 +39,8 @@ I18N.register("ru_RU", {
   "desktop.languageAuto": "Автоматически ({lang})",
   "desktop.qrUnavailable": "Не удалось создать QR-код. Введите адрес и код вручную.",
   "desktop.serverError": "Сервер недоступен",
+  "desktop.settings.title": "Настройки",
+  "desktop.settings.back": "Назад",
   "desktop.diag.title": "Диагностика",
   "desktop.diag.errors": "Отправлять отчёты об ошибках",
   "desktop.diag.errorsHelp": "Сбои и ошибки без личных данных. Помогают быстрее исправлять проблемы.",

@@ -681,8 +681,8 @@ Disconnecting and takeover:
 
 Both apps can send reports to the League Remote report server (`telemetry/`, a Cloudflare Worker at
 `https://reports.leagueremote.com`). The phone never sends them to the desktop app or vice versa. Defaults:
-**error reports on, performance summaries on**; both have a switch (phone: Profile → Diagnostics; desktop:
-Diagnostics section of the window). Only packaged desktop builds use the built-in URL; a copy run from source sends nothing unless
+**error reports on, performance summaries on**; both have a switch (phone: Diagnostics, collapsed at the bottom of
+the settings page; desktop: the gear icon next to the language picker opens Settings → Diagnostics). Only packaged desktop builds use the built-in URL; a copy run from source sends nothing unless
 `KUMANDA_TELEMETRY` is set. `KUMANDA_TELEMETRY=off` disables it, any other value is the server URL.
 
 Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
@@ -695,6 +695,22 @@ Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
 | `version`, `build?` | app version `1.7.0`, build number `"10"` |
 | `platform`, `os`, `device` | `ios`/`android`/`macos`/`windows`/`linux`, OS version `18.2`, model `iPhone14,6` / `MacBookPro18,3` / `AMD64` |
 | `runtime?` | desktop: `python 3.12.4` |
+| `system?` | the device's setup, every key optional (see below) |
+
+`system` holds hardware and software that tells setups apart, never anything that names a person or a device (no
+device or computer name, serial number, vendor id or user name; language without region):
+
+| Key | | Who sends it |
+|---|---|---|
+| `os_build`, `edition` | `19045.5247`, `Professional 22H2` (Windows); `25B78` (macOS build) | desktop, Android |
+| `arch` | `amd64`, `arm64` | both |
+| `cpu`, `cores`, `ram_gb` | `AMD Ryzen 7 5800X 8-Core Processor`, `16`, `32` (total RAM, whole GB) | desktop (cpu), both |
+| `gpu`, `gpu_driver` | `NVIDIA GeForce RTX 3070`, `32.0.15.6094` | Windows |
+| `board` | motherboard maker + model (Windows), model id `Mac16,10` (macOS) | desktop |
+| `webview` | `WebView2 131.0.2903.112` | Windows |
+| `league` | connected League client version `15.24.6987501` | desktop |
+| `locale` | language only, `tr` | both |
+| `refresh_hz`, `text_scale`, `low_power`, `screen` | `120`, `1.15`, `false`, `402x874` (logical size) | phone |
 
 ### `POST /v1/errors`
 
@@ -702,7 +718,7 @@ Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
 
 | Field | |
 |---|---|
-| `kind` | `dart`, `flutter`, `native_crash`, `native_hang`, `connection`, `python`, `handler`, `crash_log`, `lcu`, `updater`, `relay`, `webview` |
+| `kind` | `dart`, `flutter`, `native_crash`, `native_hang`, `connection`, `python`, `handler`, `crash_log`, `lcu`, `updater`, `relay`, `webview`, `action` (something the user tried did not work: a command failed, a screen's data failed to load; not a crash) |
 | `fatal` | the app died (crash, uncaught main-thread exception, `crash.log`) |
 | `at` | unix seconds (≤ 30 days old) |
 | `type` | exception type / signal / code, ≤ 120 chars |
@@ -710,11 +726,16 @@ Every body is JSON, ≤ 96 KB, with this envelope (unknown fields are rejected):
 | `context` | ≤ 16 keys `[a-z][a-z0-9_]*` → string ≤ 200 / number / bool (`screen`, `phase`, `route`, `step`, …) |
 | `log` | ≤ 40 recent diagnostic log lines, ≤ 300 chars each, scrubbed |
 | `count` | same error N times since the last send (client-side dedup), 1..10,000 |
+| `trail?` | ≤ 40 steps right before the report, oldest first: `{t: seconds before, c: screen\|tap\|action\|phase\|conn\|result\|app, m}`, `m` matches `[A-Za-z0-9 _./:#=<>{}()+-]{1,80}`: names and codes only (`champ_select`, `lobby.invite`, `ChampSelect`, `pick_champion 409 NOT_YOUR_TURN 120ms`), never player names, chat or free text |
+
+`action` reports carry `context.action`, `status`, `code`, `ms`, plus `screen` (phone) and `phase` (both). Desktop
+action reports add `lcu_message` (the client's own error text, scrubbed) when the League client refused the command.
 
 ### `POST /v1/perf`
 
 `{...envelope, period: {start, end}, sessions: {count, seconds, start_ms?: {n, sum, max}}, screens: [≤40],
-requests: [≤80], process?}`:
+requests: [≤80], process?, counters?}`. Sent every hour of use, and at the next start for what was left when the app
+or computer was closed (the partial summary is kept on disk every few minutes):
 
 - `screens[]` (phone): `{name, seconds, frames, jank, worst_ms, build: [11], raster: [11], thermal: {fair, serious,
   critical} (seconds), battery: {seconds (on battery), drop (permille)}, requests}`. `build`/`raster` count frames per
@@ -722,6 +743,10 @@ requests: [≤80], process?}`:
 - `requests[]`: `{kind: phone|api|lcu|remote, name: "GET /api/state", count, errors, max_ms, lat: [11]}`; latency
   bucket bounds 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, ∞ ms. Names have ids and query strings removed.
 - `process` (desktop): `{samples, cpu_avg, cpu_max (% of one core), rss_avg_mb, rss_max_mb}`.
+- `counters[]` (≤ 60, unique names `[a-z][a-z0-9_.]{0,47}`): `{name, n, sum?, max?}`: how often a quality event
+  happened in the period, and for timings the total and longest ms. Desktop: `lcu.found`, `lcu.lost`,
+  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `phone.kicked_refused`. Phone:
+  `conn.lost`, `conn.restored` (ms down), `conn.pc_switch`, `pair.ok`, `pair.fail`, `cmd.fail`, `poll.slow` (ms).
 
 Responses: `202 {ok: true}`. `400 SCHEMA/BAD_JSON`, `413 TOO_LARGE`, `415 JSON_ONLY` are permanent (drop the batch);
 `429 RATE_LIMIT/DAILY_QUOTA` and `503 PAUSED` carry `Retry-After`; clients keep the batch and retry later.

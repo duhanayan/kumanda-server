@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **More useful diagnostics, still anonymous:** reports now carry the computer's setup (Windows build and edition, CPU, cores, RAM, GPU and driver, motherboard model, WebView2 version, League client version, language) and, with each error, the last 40 steps before it (game phase changes, commands from the phone with their result code and duration, client connection). A command that fails is reported even when nothing crashes (`action`), with the client's own error text. Performance summaries add quality counters (client connection lost, League launch time, failed commands) and are sent every hour instead of every 6 hours; the unfinished summary is kept on disk and sent at the next start if the computer was switched off. Names, IPs and the access key are still removed. The report server needs migration `0002_system_counters.sql` and a redeploy before this ships (older servers reject the new fields).
+- **Settings page:** a gear icon next to the language picker opens Settings, where the Diagnostics switches now live (they were a collapsible section on the main page).
 - **Custom game team change works:** "Move to the other team" sent a request the client does not know ("invalid uri format"). It now uses the same call as the client's own join button.
 - **Invites without permission:** a lobby member who may not invite now gets `NO_INVITE_PERMISSION` instead of a false "invited", and an invitation the client marks as failed answers `INVITE_FAILED`.
 - **Custom game that does not start:** when the client accepts "start game" but stays in the lobby (for example tournament draft with an empty enemy team), the phone now gets an error (`CUSTOM_START_FAILED`) instead of a silent OK.

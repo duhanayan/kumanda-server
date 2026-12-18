@@ -21,7 +21,7 @@ Clients: `kumanda_telemetry.py` (desktop), `lib/core/telemetry/` (kumanda-app). 
 - **Public endpoint, no secret in the apps.** Anything shipped in an app is public, so the Worker defends itself:
   strict versioned schemas (unknown fields rejected, every string has a pattern/length cap, every number a range),
   96 KB body cap, ≤10 reports per request, per-IP rate limit (Workers Rate Limiting binding, 30 requests/60 s),
-  per-install daily quota (`DAILY_POSTS`, 60), per-report count cap (100), no CORS (browsers can't post to it),
+  per-install daily quota (`DAILY_POSTS`, 200), per-report count cap (100), no CORS (browsers can't post to it),
   kill switch (`INGEST = "off"` → 503 + Retry-After 1 day). Later, if abuse shows up: App Attest / Play Integrity
   tokens (see telemetry-thoughts in the night folder).
 - **Counters, not copies.** Identical errors share a fingerprint (app + kind + type + normalized top frames of our
@@ -44,8 +44,8 @@ D1 (free: 5 GB, 5M rows read/day, 100k rows written/day; indexed writes count ex
 | error report with 1 report | 5-6 (group, daily, installs, sample when kept, quota) |
 | performance summary, 10 screens + 20 endpoints | ~33 |
 
-Phones send at most one summary per ~6 h of use and errors in batches, desktops one summary per 6 h of uptime.
-At ~1,000 daily active devices that is ~30-40k rows/day: inside the free plan. Past ~2,500 daily devices move to
+Phones and desktops send one summary per hour of use (plus a leftover one at the next start) and errors in batches.
+At ~1,000 daily active devices that is roughly 100-150k rows/day: above the free plan's 100k: move to
 Workers Paid ($5/month: 50M rows written/month included) or move per-screen data to Workers Analytics Engine.
 Workers free plan: 100k requests/day, 10 ms CPU per request (validation + hashing fit easily).
 
@@ -69,7 +69,11 @@ Workers free plan: 100k requests/day, 10 ms CPU per request (validation + hashin
 Client rules: 2xx → drop the batch; 400/404/405/413/415 → drop (bad data, never retried); 429/503/5xx/network →
 keep and retry later (honour `Retry-After`, otherwise exponential backoff up to 6 h).
 
-## Deploy (owner, from this folder; nothing here has been deployed)
+## Deploy (owner, from this folder)
+
+Deployed 2026-12-17: D1 `league-remote-telemetry` (region EEUR, id in `wrangler.toml`), secrets `INSTALL_SALT` and
+`ADMIN_TOKEN` set, Worker `league-remote-reports` live at `https://reports.leagueremote.com`. To ship a change:
+`npx wrangler deploy` from this folder. The steps below are for a fresh account.
 
 ```bash
 cd telemetry

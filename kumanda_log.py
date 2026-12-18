@@ -218,6 +218,11 @@ def note_phase(phase):
     if phase != _phase:
         write(f"aşama: {'-' if _phase is _UNSET else _phase} → {phase}", "PHS")
         _phase = phase
+        try:
+            import kumanda_telemetry
+            kumanda_telemetry.trail("phase", str(phase))
+        except Exception:  # noqa: BLE001 - telemetri günlüğü asla bozmasın
+            pass
     return phase
 
 
