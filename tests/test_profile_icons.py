@@ -153,5 +153,29 @@ class EndpointIconTest(Base):
             self.assertEqual(bot["icon"], 0)
 
 
+class CacheCapTest(unittest.TestCase):
+    def test_lookup_caches_drop_the_oldest_entries(self):
+        cache = {}
+        for i in range(5):
+            server._remember(cache, i, str(i), cap=3)
+        self.assertEqual(list(cache), [2, 3, 4])
+        server._remember(cache, 2, "again", cap=3)
+        server._remember(cache, 5, "5", cap=3)
+        self.assertEqual(list(cache), [4, 2, 5], "a rewritten entry counts as new")
+
+    def test_summoner_cache_is_capped(self):
+        saved = dict(server._summoners)
+        server._summoners.clear()
+        try:
+            with mock.patch.object(server, "SUMMONERS_MAX", 4):
+                for i in range(1, 6):
+                    server._remember_summoner({"puuid": f"p{i}", "summonerId": i, "gameName": "x"})
+            self.assertEqual(len(server._summoners), 4)
+            self.assertIn(("id", 5), server._summoners)
+        finally:
+            server._summoners.clear()
+            server._summoners.update(saved)
+
+
 if __name__ == "__main__":
     unittest.main()

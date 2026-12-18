@@ -939,6 +939,18 @@ def custom_name(gc):
 
 
 _names = {}
+NAMES_MAX = 1000  # lookup caches keep at most this many entries (the oldest written go first)
+
+
+def _remember(cache, key, value, cap=NAMES_MAX):
+    """cache[key] = value, dropping the oldest entries above `cap` (a long session sees many players)."""
+    cache.pop(key, None)
+    cache[key] = value
+    while len(cache) > cap:
+        try:
+            del cache[next(iter(cache))]
+        except (StopIteration, KeyError, RuntimeError):  # emptied or changed by another thread meanwhile
+            break
 
 
 def member_name(m):
@@ -954,8 +966,9 @@ def member_name(m):
         found = s.get("gameName") or s.get("displayName")
         if not found:
             return "?"  # Do not cache; try again later.
-        _names[puuid] = found
-    return _names[puuid]
+        _remember(_names, puuid, found)
+        return found
+    return _names.get(puuid) or "?"
 
 
 # ---------------------------------------------------------------------------
@@ -965,6 +978,7 @@ SUMMONER_TTL = 15 * 60  # the profile icon can change; refresh now and then
 _summoners = {}  # ("puuid", p) | ("id", sid) -> (time, {name, tag, icon, puuid, summonerId})
 _summoner_misses = {}  # missing key -> time (so we do not ask again on every request)
 SUMMONER_MISS_TTL = 60
+SUMMONERS_MAX = 2000  # entries (one player is usually two: by puuid and by id)
 
 
 def _summoner_info(s):
@@ -977,10 +991,14 @@ def _remember_summoner(s):
     info = _summoner_info(s)
     now = time.time()
     if info["puuid"]:
-        _summoners[("puuid", info["puuid"])] = (now, info)
+        _remember(_summoners, ("puuid", info["puuid"]), (now, info), SUMMONERS_MAX)
     if info["summonerId"]:
-        _summoners[("id", info["summonerId"])] = (now, info)
+        _remember(_summoners, ("id", info["summonerId"]), (now, info), SUMMONERS_MAX)
     return info
+
+
+def _missed(key):
+    _remember(_summoner_misses, key, time.time(), SUMMONERS_MAX)
 
 
 def _cached_summoner(key):
@@ -1005,7 +1023,7 @@ def summoner_by_puuid(puuid, timeout=5):
         if isinstance(s, dict) and s.get("puuid"):
             info = _remember_summoner(s)
         else:
-            _summoner_misses[key] = time.time()
+            _missed(key)
     return info
 
 
@@ -1020,7 +1038,7 @@ def summoner_by_id(sid, timeout=5):
         if isinstance(s, dict) and (s.get("puuid") or s.get("summonerId")):
             info = _remember_summoner(s)
         else:
-            _summoner_misses[key] = time.time()
+            _missed(key)
     return info
 
 
@@ -1042,7 +1060,7 @@ def summoners_by_ids(ids, timeout=5):
                 out[s["summonerId"]] = _remember_summoner(s)
         for sid in chunk:
             if sid not in out:
-                _summoner_misses[("id", sid)] = time.time()
+                _missed(("id", sid))
     return out
 
 

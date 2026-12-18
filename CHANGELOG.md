@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Bounded player caches:** the caches of player names and profile icons grew with every player seen and were never emptied. They now keep at most 1000 names and 2000 summoner entries, dropping the oldest.
 - **Lighter wait after launching League from the phone:** while the Riot Client waited for sign-in, the desktop app scanned for the League process every 2 s for up to 5 minutes. It now checks every 2 s for the first 30 s, then every 5 and 10 s, and scans for League only once the Riot Client is signed in.
 - **No file reads every second for notifications:** with a phone registered for notifications, the auto mode loop read and parsed the notification config file and checked the key file every second. The config is now parsed again only when the file changes, and "is a key set up" is kept for 30 s.
 - **Analysis loop rests during the match:** once the match analysis has started, the background analysis loop waits for the next phase change (10 s at most) instead of waking every 2 s for the whole game. Without the event stream it keeps its 2 s interval.
