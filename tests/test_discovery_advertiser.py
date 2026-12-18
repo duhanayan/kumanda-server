@@ -1,4 +1,4 @@
-"""Bonjour duyurusu: macOS'te sistem hizmeti, diğerlerinde zeroconf (kumanda_discovery)."""
+"""Bonjour advertising: the system service on macOS, zeroconf elsewhere (kumanda_discovery)."""
 
 import os
 import socket
@@ -13,10 +13,10 @@ import kumanda_discovery as kd  # noqa: E402
 
 
 class FakeDnsSd:
-    """`DNSServiceRegister` ailesinin sahtesi: kayıtları sayar, istenince bağlantı koptu der."""
+    """Fake of the `DNSServiceRegister` family: counts registrations, reports a lost connection on demand."""
 
     def __init__(self):
-        # Soket çifti: Windows'ta select yalnızca soketlerle çalışır.
+        # Socket pair: on Windows select only works with sockets.
         self._r, self._w = socket.socketpair()
         self.read_fd, self.write_fd = self._r.fileno(), self._w.fileno()
         self.registered = []
@@ -98,7 +98,7 @@ class SystemAdvertiserTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: adv.registrations == 1))
         self.lib.fail_next_result = True
         self.lib.poke()
-        self.assertTrue(wait_for(lambda: adv.registrations == 2), "kayıt yenilenmedi")
+        self.assertTrue(wait_for(lambda: adv.registrations == 2), "registration was not renewed")
         self.assertGreaterEqual(self.lib.released, 1)
 
     def test_reply_without_error_keeps_the_registration(self):
@@ -155,7 +155,7 @@ class FakeZeroconf:
 
 
 class ZeroconfAdvertiserTest(unittest.TestCase):
-    """Adres değişince zeroconf baştan kurulur: soketleri açılıştaki arayüzlere bağlıdır."""
+    """zeroconf is rebuilt when the address changes: its sockets are bound to the interfaces at startup."""
 
     def setUp(self):
         FakeZeroconf.made = []

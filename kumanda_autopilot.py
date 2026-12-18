@@ -88,16 +88,16 @@ def _pick(p, strict, role=None):
     spells = _ids(p.get("spells"), 2)
     if len(spells) == 1:
         if strict:
-            raise InvalidSettings("AUTOPILOT_NEED_TWO_SPELLS", "İki büyü seçmelisin")
+            raise InvalidSettings("AUTOPILOT_NEED_TWO_SPELLS", "Pick two summoner spells")
         spells = []
     if role == "JUNGLE" and spells and SMITE not in spells:
         if strict:
-            raise InvalidSettings("AUTOPILOT_JUNGLE_NEEDS_SMITE", "Ormanda Çarp seçili olmalı")
+            raise InvalidSettings("AUTOPILOT_JUNGLE_NEEDS_SMITE", "Jungle needs Smite")
         spells = []
     runes = _runes(p.get("runes"))
     if runes is None:
         if strict:
-            raise InvalidSettings("AUTOPILOT_INVALID_RUNES", "Geçersiz rün seçimi")
+            raise InvalidSettings("AUTOPILOT_INVALID_RUNES", "Invalid rune choice")
         runes = "none"
     return {"id": cid, "spells": spells, "runes": runes}
 
@@ -135,7 +135,7 @@ def load(raw):
 def validate(raw):
     """Settings from the phone → valid version 3 settings. Raises InvalidSettings."""
     if not isinstance(raw, dict) or "roles" not in raw:
-        raise InvalidSettings("AUTOPILOT_OLD_APP", "Bu ayarlar eski bir uygulamadan geldi; uygulamayı güncelle")
+        raise InvalidSettings("AUTOPILOT_OLD_APP", "These settings come from an old app; update the app")
     return {"version": VERSION, "enabled": bool(raw.get("enabled")), "autoAccept": _accept(raw),
             "roles": _roles(raw.get("roles"), strict=True)}
 

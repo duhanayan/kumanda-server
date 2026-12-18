@@ -15,7 +15,7 @@ os.environ.setdefault("KUMANDA_DATA_DIR", tempfile.mkdtemp())
 import kumanda_telemetry as tm  # noqa: E402
 from test_telemetry import Clock, Opener, make  # noqa: E402
 
-# telemetry/src/schema.ts ile aynı desenler
+# same patterns as telemetry/src/schema.ts
 SYSTEM_RX = {
     "os_build": r"[A-Za-z0-9 ._()+-]{1,32}", "edition": r"[A-Za-z0-9 ._()+-]{1,32}", "arch": r"[a-z0-9_]{1,16}",
     "cpu": r"[A-Za-z0-9 ,._()@+/-]{1,64}", "gpu": r"[A-Za-z0-9 ,._()@+/-]{1,64}", "gpu_driver": r"[0-9][0-9.]{0,31}",
@@ -133,7 +133,7 @@ class HourlyAndPartialTest(unittest.TestCase):
         t.cpu, t.rss = [3.0], [90.0]
         clock.t += 1200
         t.save_partial()
-        # Bilgisayar kapandı: shutdown çalışmadı. Yeni açılış:
+        # Computer turned off: shutdown did not run. New start:
         clock2 = Clock(clock.t + 7200)
         opener = Opener()
         t2 = make(dir_=d, clock=clock2, opener=opener)

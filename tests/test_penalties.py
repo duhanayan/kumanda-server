@@ -1,4 +1,4 @@
-"""Sıra cezaları: istemci verisinden penalty alanı (istemci taklit edilir)."""
+"""Queue penalties: the penalty field from client data (client is mocked)."""
 import os
 import sys
 import tempfile

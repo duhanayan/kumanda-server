@@ -1,4 +1,4 @@
-"""Lobi lideri: üyeyi at, liderliği ver, davet yetkisi (LCU taklit)."""
+"""Lobby leader: kick a member, give leadership, invite permission (mocked LCU)."""
 import json
 import os
 import sys
@@ -96,7 +96,7 @@ class MemberActionTest(unittest.TestCase):
 
 
 class EndpointTest(unittest.TestCase):
-    """POST /api/action üzerinden: erişim kodu ve hatalı gövde."""
+    """Through POST /api/action: access code and bad body."""
 
     @classmethod
     def setUpClass(cls):

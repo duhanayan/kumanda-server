@@ -1,4 +1,4 @@
-"""Profil simgeleri: sihirdar önbelleği ve API'ye eklenen icon / fromIcon alanları (istemci taklit edilir)."""
+"""Profile icons: summoner cache and the icon / fromIcon fields added to the API (client is mocked)."""
 import os
 import sys
 import tempfile
@@ -50,7 +50,7 @@ class SummonerCacheTest(Base):
         self.assertEqual(server.summoner_by_puuid("s-puuid")["icon"], 6220)
         self.assertEqual(server.summoner_by_puuid("s-puuid")["icon"], 6220)
         self.assertEqual(len(fake.calls), 1)
-        # aynı kayıt summonerId ile de bulunur
+        # the same entry is found by summonerId too
         self.assertEqual(server.summoner_by_id(22)["name"], "Yabancı")
         self.assertEqual(len(fake.calls), 1)
 
@@ -67,7 +67,7 @@ class SummonerCacheTest(Base):
         self.assertEqual(out[22]["icon"], 6220)
         self.assertNotIn(33, out)
         self.assertEqual(len(fake.calls), 1)
-        server.summoners_by_ids([22, 33])  # 22 önbellekte, 33 yakın zamanda bulunamadı
+        server.summoners_by_ids([22, 33])  # 22 is cached, 33 was recently not found
         self.assertEqual(len(fake.calls), 1)
 
     def test_known_icons_skip_lookup(self):

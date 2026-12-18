@@ -14,7 +14,7 @@ class BotParamsTest(unittest.TestCase):
             return server._bot_params(a)
 
     def test_missing_position_gets_first_free_lane(self):
-        # İstemci boş rolü reddediyor (400 BAD_JSON_FORMAT); rol her zaman dolu gitmeli.
+        # The client rejects an empty role (400 BAD_JSON_FORMAT); the role must always be set.
         p = self.params({"championId": 1, "difficulty": "RSINTRO", "team": "200"}, taken={"TOP", "JUNGLE"})
         self.assertEqual(p["position"], "MIDDLE")
         self.assertEqual(p["teamId"], "200")

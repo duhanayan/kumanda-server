@@ -1,4 +1,4 @@
-"""Rol bazlı otomatik mod: ayar şeması, eski ayarların taşınması ve seçimdeki davranış (sahte LCU)."""
+"""Per-role auto mode: settings schema, migration of old settings and behavior in champ select (fake LCU)."""
 import os
 import sys
 import tempfile
@@ -15,8 +15,8 @@ import server  # noqa: E402
 
 
 class ServerTime:
-    """server.py'nin gördüğü `time`: yalnız sleep değişir, gerisi gerçek time modülü. server.time global time
-    modülü olduğundan mock.patch.object(server.time, "sleep") süreçteki bütün iş parçacıklarını etkilerdi."""
+    """The `time` that server.py sees: only sleep changes, the rest is the real time module. server.time is the
+    global time module, so mock.patch.object(server.time, "sleep") would affect every thread in the process."""
 
     def __init__(self, sleep):
         self.sleep = sleep
@@ -36,7 +36,7 @@ class SchemaTest(unittest.TestCase):
         d = ap.defaults()
         self.assertEqual(set(d["roles"]), set(ap.ROLES))
         self.assertFalse(d["enabled"])
-        self.assertFalse(d["autoAccept"])  # bağımsız otomatik kabul: yeni kurulumda kendiliğinden açılmaz
+        self.assertFalse(d["autoAccept"])  # standalone auto accept: not on by default on a fresh install
 
     def test_auto_accept_independent_from_version_3(self):
         roles = {"roles": ap.empty_roles()}
@@ -45,17 +45,17 @@ class SchemaTest(unittest.TestCase):
         self.assertFalse(ap.validate({"version": 3, "enabled": True, "autoAccept": False, **roles})["autoAccept"])
 
     def test_older_settings_only_accept_with_auto_mode(self):
-        """v2 diskte / eski uygulamadan: kabul yalnız otomatik mod açıkken çalışıyordu; öyle kalsın."""
+        """v2 on disk / from an old app: accept only ran while auto mode was on; keep it that way."""
         roles = {"roles": ap.empty_roles()}
         for raw, want in [({"version": 2, "enabled": False, "autoAccept": True}, False),
                           ({"version": 2, "enabled": True, "autoAccept": True}, True),
-                          ({"enabled": False, "autoAccept": True}, False),  # eski uygulama sürüm göndermez
+                          ({"enabled": False, "autoAccept": True}, False),  # an old app sends no version
                           ({"enabled": True}, True),
                           ({"version": "x", "enabled": False, "autoAccept": True}, False)]:
             with self.subTest(raw=raw):
                 self.assertEqual(ap.load({**raw, **roles})["autoAccept"], want)
                 self.assertEqual(ap.validate({**raw, **roles})["autoAccept"], want)
-                self.assertEqual(ap.load(raw)["autoAccept"], want)  # v1 (rolsüz) göç
+                self.assertEqual(ap.load(raw)["autoAccept"], want)  # v1 (no roles) migration
                 self.assertEqual(ap.load({**raw, **roles})["version"], 3)
 
     def test_old_settings_keep_switches_but_roles_start_empty(self):
@@ -72,7 +72,7 @@ class SchemaTest(unittest.TestCase):
         with self.assertRaises(ap.InvalidSettings) as e:
             ap.validate({"roles": {"JUNGLE": {"picks": [{"id": 64, "spells": [4, 14]}]}}})
         self.assertEqual(e.exception.code, "AUTOPILOT_JUNGLE_NEEDS_SMITE")
-        # diğer rollerde serbest; diskteki hatalı orman ayarı yüklenirken büyüler bırakılır
+        # free on other roles; a bad jungle setting on disk drops its spells on load
         ap.validate({"roles": {"TOP": {"picks": [{"id": 64, "spells": [4, 14]}]}}})
         s = ap.load({"roles": {"JUNGLE": {"picks": [{"id": 64, "spells": [4, 14], "runes": "recommended"}]}}})
         self.assertEqual(s["roles"]["JUNGLE"]["picks"][0], {"id": 64, "spells": [], "runes": "recommended"})

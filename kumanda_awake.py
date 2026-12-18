@@ -1,11 +1,11 @@
-"""Bilgisayarın boşta kalınca uykuya geçmesini maç sürecinde engeller.
+"""Keeps the computer from idle-sleeping during the match flow.
 
-Oyuncu şampiyonunu telefondan seçerken bilgisayara dokunmaz; bilgisayar hareketsizlikten uykuya geçerse istemci
-kopar. İstemci sırada, maç kabulde, şampiyon seçiminde ya da oyundayken sistem uykusu engellenir, sonra bırakılır.
-Ekranın kapanmasına dokunulmaz (yalnız sistem uykusu).
+While picking a champion from the phone the player does not touch the computer; if it idle-sleeps, the client
+disconnects. System sleep is blocked while the client is in queue, ready check, champ select or in game, then released.
+The display may still turn off (system sleep only).
 
-- macOS: `caffeinate -i -w <kumanda pid>` (Kumanda kapanırsa kendiliğinden biter).
-- Windows: `SetThreadExecutionState(ES_SYSTEM_REQUIRED)` her denetimde boşta kalma sayacını sıfırlar.
+- macOS: `caffeinate -i -w <kumanda pid>` (ends by itself if Kumanda quits).
+- Windows: `SetThreadExecutionState(ES_SYSTEM_REQUIRED)` resets the idle timer on every check.
 """
 
 import os
@@ -13,9 +13,9 @@ import subprocess
 import sys
 import threading
 
-# Uykunun engellendiği istemci aşamaları (`/lol-gameflow/v1/gameflow-phase`).
+# Client phases that block sleep (`/lol-gameflow/v1/gameflow-phase`).
 AWAKE_PHASES = frozenset({"Matchmaking", "ReadyCheck", "ChampSelect", "GameStart", "InProgress", "Reconnect"})
-CHECK_EVERY = 20  # sn; Windows'ta boşta kalma süresi en az 1 dk olduğundan yeter
+CHECK_EVERY = 20  # s; enough since the Windows idle timeout is at least 1 min
 
 ES_SYSTEM_REQUIRED = 0x00000001
 
@@ -33,7 +33,7 @@ class _MacBackend:
     def hold(self):
         if self.proc is not None and self.proc.poll() is None:
             return
-        self.proc = self.popen(["/usr/bin/caffeinate", "-i", "-w", str(self.pid)],  # noqa: S603 (sabit argümanlar)
+        self.proc = self.popen(["/usr/bin/caffeinate", "-i", "-w", str(self.pid)],  # noqa: S603 (fixed arguments)
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def release(self):
@@ -45,17 +45,17 @@ class _MacBackend:
 class _WindowsBackend:
     def __init__(self, set_state=None):
         if set_state is None:
-            import ctypes  # noqa: PLC0415 (yalnız Windows)
+            import ctypes  # noqa: PLC0415 (Windows only)
 
             set_state = ctypes.windll.kernel32.SetThreadExecutionState
         self.set_state = set_state
 
     def hold(self):
-        # ES_CONTINUOUS kullanılmaz: o bayrak çağıran iş parçacığına bağlı kalır. Her denetimde sayaç sıfırlanır.
+        # No ES_CONTINUOUS: that flag stays tied to the calling thread. The timer is reset on every check instead.
         self.set_state(ES_SYSTEM_REQUIRED)
 
     def release(self):
-        pass  # sayaç artık sıfırlanmaz; Windows kendi süresinde uyur
+        pass  # timer no longer reset; Windows sleeps on its own schedule
 
 
 def default_backend(plat=None):
@@ -71,7 +71,7 @@ def default_backend(plat=None):
 
 
 class KeepAwake:
-    """`phase()` istemcinin aşamasını verir (istemci kapalıysa None ya da istisna). `tick()` her denetimde çağrılır."""
+    """`phase()` returns the client phase (None or an exception if the client is closed). `tick()` runs per check."""
 
     def __init__(self, phase, backend=None, log=print):
         self.phase = phase
@@ -82,7 +82,7 @@ class KeepAwake:
     def tick(self):
         try:
             phase = self.phase()
-        except Exception:  # noqa: BLE001 - istemci kapalı/ulaşılamıyor: uyku engellenmez
+        except Exception:  # noqa: BLE001 - client closed/unreachable: sleep is not blocked
             phase = None
         if self.backend is None:
             return False
@@ -90,11 +90,11 @@ class KeepAwake:
             self.backend.hold()
             if not self.holding:
                 self.holding = True
-                self.log(f"  uyku engelleniyor ({phase})")
+                self.log(f"  blocking sleep ({phase})")
         elif self.holding:
             self.backend.release()
             self.holding = False
-            self.log("  uyku engeli kalktı")
+            self.log("  sleep block released")
         return self.holding
 
     def run(self, sleep, stop=None):
@@ -102,27 +102,27 @@ class KeepAwake:
         while not stop.is_set():
             try:
                 self.tick()
-            except Exception as e:  # noqa: BLE001 - arka plan iş parçacığı sunucuyu düşürmesin
-                self.log(f"uyku engeli: {e}")
+            except Exception as e:  # noqa: BLE001 - a background thread must not take the server down
+                self.log(f"sleep block: {e}")
             sleep(CHECK_EVERY)
         if self.holding and self.backend is not None:
             self.backend.release()
 
 
 # --- macOS App Nap ---------------------------------------------------------------------------------------------
-# Kumanda çoğunlukla menü çubuğunda, penceresi gizli çalışır. macOS böyle bir uygulamayı bir süre sonra App Nap'e
-# alır: zamanlayıcılar ertelenir, ağ dinleyen iş parçacığı uyandırılmaz. Sonuç: telefonun istekleri kuyrukta
-# bekler, bilgisayar ağda "yok" görünür, menü çubuğundan açılan pencere (127.0.0.1'den yüklenir) boş kalır.
-# Bir "etkinlik" bildirmek bunu önler. Sistem uykusuna izin verilir (onu maç sürecinde caffeinate yönetir).
+# Kumanda mostly runs from the menu bar with its window hidden. After a while macOS puts such an app into App Nap:
+# timers are deferred, the network listener thread is not woken. Result: the phone's requests wait in a queue,
+# the computer looks "gone" on the network, the window opened from the menu bar (loaded from 127.0.0.1) stays blank.
+# Declaring an "activity" prevents this. System sleep is still allowed (caffeinate handles it during the match flow).
 
 # NSActivityUserInitiated (0x00FFFFFF) eksi NSActivityIdleSystemSleepDisabled (1 << 20)
 NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP = 0x00FFFFFF & ~(1 << 20)
 
-_app_nap_activity = None  # bırakılırsa etkinlik biter: uygulama ömrü boyunca tutulur
+_app_nap_activity = None  # releasing it ends the activity: kept for the app's lifetime
 
 
 def prevent_app_nap(process_info=None, platform=None):
-    """macOS'ta App Nap'i kapatır (bir kez). Başarılıysa True. Diğer platformlarda ya da PyObjC yoksa False."""
+    """Disables App Nap on macOS (once). True on success. False on other platforms or without PyObjC."""
     global _app_nap_activity
     if (platform or sys.platform) != "darwin":
         return False
@@ -137,7 +137,7 @@ def prevent_app_nap(process_info=None, platform=None):
             options = NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP
         _app_nap_activity = process_info.beginActivityWithOptions_reason_(
             options, "Kumanda serves the phone app on the local network")
-    except Exception:  # noqa: BLE001 - App Nap kapatılamazsa uygulama yine çalışır
+    except Exception:  # noqa: BLE001 - the app still works if App Nap cannot be disabled
         return False
     return _app_nap_activity is not None
 

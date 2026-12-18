@@ -1,4 +1,4 @@
-"""Android (FCM) cihazları: kayıt, kalıcılık, röle istekleri ve süren bildirim (ağ yok: sahte röle taşıması)."""
+"""Android (FCM) devices: registration, persistence, relay requests, ongoing notification (fake relay transport)."""
 import json
 import os
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import kumanda_push as push  # noqa: E402
 
-# FCM kayıt belirtecinin biçimi (gerçek değil): büyük/küçük harf, ":" ve "-" içerir.
+# Shape of an FCM registration token (not a real one): mixed case, contains ":" and "-".
 FCM = "dQw4w9WgXcQ:APA91b" + "Hk-_Zx9Lm2Qp" * 12
 IOS = "ab" * 32
 STATE = {"phase": "queue", "since": 1, "queue": "Ranked", "champion": "", "auto": False}
@@ -35,7 +35,7 @@ def android(**kw):
 class AndroidRegistrationTest(unittest.TestCase):
     def test_valid_keeps_case_and_forces_production(self):
         r = push.normalize_registration(android(env="sandbox", activityToken="ef" * 32))
-        self.assertEqual(r["token"], FCM, "FCM belirteci büyük/küçük harf duyarlı")
+        self.assertEqual(r["token"], FCM, "FCM token is case sensitive")
         self.assertEqual((r["platform"], r["env"], r["activityToken"], r["activityStartToken"]),
                          ("android", "production", "", ""))
 
@@ -44,7 +44,7 @@ class AndroidRegistrationTest(unittest.TestCase):
             with self.assertRaises(push.RegistrationError) as cm:
                 push.normalize_registration(android(token=tok))
             self.assertEqual(cm.exception.field, "token")
-        # iOS belirteci yerine FCM belirteci gönderilirse de reddedilir.
+        # Also rejected when an FCM token is sent in place of an iOS token.
         with self.assertRaises(push.RegistrationError):
             push.normalize_registration({"platform": "ios", "token": FCM})
 
@@ -79,7 +79,7 @@ class AndroidSendTest(unittest.TestCase):
         self.svc = push.PushService(tempfile.mkdtemp(), host_fn=lambda: "10.0.0.2:8765", log=lambda *_: None,
                                     relay=lambda: "https://relay.test" if self.relay_on else None,
                                     relay_factory=factory)
-        self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # senkron
+        self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # synchronous
 
     def calls(self):
         return [c for r in self.relays for c in r.calls]
@@ -90,7 +90,7 @@ class AndroidSendTest(unittest.TestCase):
         path, body = self.calls()[0]
         self.assertEqual(path, "/v1/notify")
         self.assertEqual((body["platform"], body["token"], body["event"], body["seconds"]), ("android", FCM, "ban_turn", 20))
-        self.assertNotIn("sound", body, "Android'de ses bildirim kanalında")
+        self.assertNotIn("sound", body, "on Android the sound lives in the notification channel")
 
     def test_configured_only_with_relay(self):
         reg = push.normalize_registration(android())
@@ -99,12 +99,12 @@ class AndroidSendTest(unittest.TestCase):
         self.assertFalse(self.svc.configured_for(reg))
         self.svc.devices.register(reg)
         self.svc.devices.set_presence(FCM, "background", live_activity=False)
-        self.svc.configured = lambda: True  # yerel APNs anahtarı olsa bile Android'e gönderemez
+        self.svc.configured = lambda: True  # cannot send to Android even with a local APNs key
         self.svc.notify({"event": "ready_check", "dedupe": "1"})
         self.assertEqual(self.calls(), [])
 
     def test_live_activity_without_token_then_end_once(self):
-        """Android'de Live Activity açıkken (varsayılan) bildirim yerine süren bildirim gider; belirteç gerekmez."""
+        """On Android with Live Activity on (default) an ongoing notification replaces the alert; no token needed."""
         self.svc.devices.register(push.normalize_registration(android()))
         dev = self.svc.devices.all()[0]
         self.assertEqual(self.svc.delivery(dev), "activity")
@@ -113,7 +113,7 @@ class AndroidSendTest(unittest.TestCase):
         self.assertEqual(self.svc.activity(("update", STATE)), 1)
         self.assertEqual(self.svc.activity(("update", dict(STATE, phase="found", deadline=10))), 1)
         self.assertEqual(self.svc.activity(("end", STATE)), 1)
-        self.assertEqual(self.svc.activity(("end", STATE)), 0, "bitiş yalnızca güncelleme almış cihaza, bir kez")
+        self.assertEqual(self.svc.activity(("end", STATE)), 0, "end only to a device that got an update, once")
         bodies = [b for p, b in self.calls()]
         self.assertTrue(all(p == "/v1/activity" for p, _ in self.calls()))
         self.assertEqual([(b["event"], b["state"]["phase"], b.get("alert", False)) for b in bodies],

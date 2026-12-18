@@ -1,4 +1,4 @@
-"""Şampiyon seçimi: rakip adları, bot tespiti ve süren eylemin türü (currentActionType)."""
+"""Champion select: enemy names, bot detection and the type of the running action (currentActionType)."""
 import os
 import sys
 import unittest
@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import server  # noqa: E402
 
-# Kayıtlı gerçek oturumlardan (özel oyun, kuyruk 3100) alınan oyuncu biçimleri.
+# Player shapes taken from recorded real sessions (custom game, queue 3100).
 HUMAN = {"cellId": 0, "team": 1, "summonerId": 103026900, "puuid": "2fb1799c", "gameName": "Oyuncu",
          "nameVisibilityType": "VISIBLE", "isHumanoid": False, "assignedPosition": "utility"}
 ALLY_BOT = {"cellId": 1, "team": 1, "summonerId": 0, "puuid": "ebca729b", "gameName": "",
@@ -45,7 +45,7 @@ class IsBotTest(unittest.TestCase):
 
     def test_humans_are_not_bots(self):
         self.assertFalse(server.is_bot(HUMAN))
-        # Gizli adlı oyuncu hakkında tahmin yürütülmez.
+        # No guessing about a player with a hidden name.
         self.assertFalse(server.is_bot(HIDDEN_ENEMY))
 
     def test_visible_slot_without_account_is_bot(self):
@@ -58,7 +58,7 @@ class EnemyNamesTest(unittest.TestCase):
             HIDDEN_ENEMY,
             {"cellId": 6, "team": 2, "summonerId": 42, "gameName": "Rakip", "nameVisibilityType": "VISIBLE"},
             {"cellId": 7, "team": 2, "summonerId": 0, "gameName": "", "nameVisibilityType": "VISIBLE", "isHumanoid": True},
-            # İstemci gizli bir ad gönderse bile gösterilmez.
+            # Not shown even if the client sends a hidden name.
             {"cellId": 8, "team": 2, "summonerId": 7, "gameName": "Gizli", "nameVisibilityType": "HIDDEN"},
         ]
         st = run_state(session(their=their))

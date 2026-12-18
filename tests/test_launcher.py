@@ -1,4 +1,4 @@
-"""League istemcisini telefondan başlatma: yol bulma, durum ve uç (süreç başlatma taklit)."""
+"""Launching the League client from the phone: path lookup, status and endpoint (process spawning is mocked)."""
 
 import base64
 import json
@@ -154,7 +154,7 @@ class LauncherTest(unittest.TestCase):
         self.api_ok = False
         self.api_calls = 0
         self.followups = []
-        self.signed = None  # None: Riot Client kapalı
+        self.signed = None  # None: Riot Client is closed
 
         def api():
             self.api_calls += 1
@@ -175,10 +175,10 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(lch.launch(), "launching")
         self.now += 10
         self.assertEqual(lch.launch(), "launching")
-        self.assertEqual(self.spawned, [RC], "ikinci basışta yeni süreç açılmaz")
+        self.assertEqual(self.spawned, [RC], "a second press does not spawn a new process")
         self.now += launcher.LAUNCH_COOLDOWN
         self.assertEqual(lch.launch(), "launching")
-        self.assertEqual(self.spawned, [RC, RC], "süre dolunca yeniden denenir")
+        self.assertEqual(self.spawned, [RC, RC], "retried once the time is up")
 
     def test_running_resets_cooldown(self):
         lch = self.make()
@@ -194,25 +194,25 @@ class LauncherTest(unittest.TestCase):
         self.api_ok = True
         self.signed = True
         self.assertEqual(lch.launch(), "launching")
-        self.assertEqual(self.spawned, [], "Riot Client açıkken yeni süreç açılmaz")
+        self.assertEqual(self.spawned, [], "no new process while Riot Client is open")
         self.assertEqual(self.followups, [])
         self.assertEqual(lch.stage(), "league")
         self.now += 10
         self.assertEqual(lch.launch(), "launching")
-        self.assertEqual(self.api_calls, 1, "bekleme süresinde ikinci kez istenmez")
+        self.assertEqual(self.api_calls, 1, "not requested twice during the wait")
 
     def test_follow_up_uses_api_once_riot_client_is_up(self):
         lch = self.make()
         self.assertEqual(lch.launch(), "launching")
         self.assertEqual((self.spawned, len(self.followups)), ([RC], 1))
         self.assertEqual(lch.stage(), "riot_client")
-        # Riot Client açılıyor (None), oturum bekleniyor (False), oturum açıldı (True) → API ile League.
+        # Riot Client starting (None), waiting for sign-in (False), signed in (True) → League via the API.
         answers = iter([None, False, True])
         lch.signed_in = lambda: next(answers)
         self.api_ok = True
         self.followups[0]()
         self.assertRaises(StopIteration, next, answers)
-        self.assertEqual(self.api_calls, 1, "oturum açılmadan League istenmez")
+        self.assertEqual(self.api_calls, 1, "League is not requested before sign-in")
         self.assertEqual(lch.stage(), "league")
 
     def test_follow_up_stops_when_league_runs(self):
@@ -236,18 +236,18 @@ class LauncherTest(unittest.TestCase):
 
     def test_stage_is_cached_expires_and_resets(self):
         lch = self.make()
-        self.assertIsNone(lch.stage(), "başlatma yoksa aşama yok")
+        self.assertIsNone(lch.stage(), "no launch, no stage")
         lch.launch()
         self.signed = False
         self.now += 1
-        self.assertEqual(lch.stage(), "riot_client", "önbellek süresi dolmadan yeniden sorulmaz")
+        self.assertEqual(lch.stage(), "riot_client", "not asked again before the cache expires")
         self.now += launcher.STAGE_CACHE
         self.assertEqual(lch.stage(), "sign_in")
         lch.reset_stage()
         self.assertIsNone(lch.stage())
         lch._stage_at = self.now
         self.now += launcher.STAGE_WINDOW + 1
-        self.assertIsNone(lch.stage(), "çok eski başlatma bildirilmez")
+        self.assertIsNone(lch.stage(), "a very old launch is not reported")
 
     def test_not_found(self):
         lch = self.make(exe=None)
@@ -265,7 +265,7 @@ class LauncherTest(unittest.TestCase):
 
 
 class EndpointTest(unittest.TestCase):
-    """Gerçek HTTP sunucusu; Launcher taklit edilir, hiçbir süreç başlatılmaz."""
+    """Real HTTP server; Launcher is mocked, no process is spawned."""
 
     @classmethod
     def setUpClass(cls):
@@ -285,7 +285,7 @@ class EndpointTest(unittest.TestCase):
         self.running = False
         self.exe = RC
         self.spawned = []
-        # Gerçek Riot Client'a (bu bilgisayarda açıksa) istek gitmesin.
+        # No requests to the real Riot Client (if it runs on this computer).
         server.LAUNCHER = launcher.Launcher(lambda: self.running, find=lambda: self.exe,
                                             spawn=self.spawned.append, log=lambda *_: None,
                                             api_launch=lambda: False, signed_in=lambda: None,
@@ -294,7 +294,7 @@ class EndpointTest(unittest.TestCase):
     def tearDown(self):
         server.LAUNCHER = self.old
         server._phone.update(ip=None, seen=0.0, name=None, web=False)
-        server._kicked.clear()  # test_disconnected_phone_is_refused eklediği adres sonraki HTTP testlerini reddetmesin
+        server._kicked.clear()  # the address test_disconnected_phone_is_refused adds must not block later HTTP tests
 
     def call(self, key=True):
         headers = {"Content-Type": "application/json", "X-Kumanda-Device": "iPhone"}
@@ -331,7 +331,7 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual((st, d["code"]), (500, "CLIENT_LAUNCH_FAILED"))
 
     def test_disconnected_phone_is_refused(self):
-        """Tek telefon kuralı /api/action ile aynı (yerel adres meşgul sayılmaz; kesilmiş telefon reddedilir)."""
+        """Same single-phone rule as /api/action (a local address is not busy; a disconnected phone is refused)."""
         server._kicked.add("127.0.0.1")
         st, d = self.call()
         self.assertEqual((st, d["code"]), (409, "PHONE_KICKED"))
@@ -343,7 +343,7 @@ if __name__ == "__main__":
 
 
 class StateLaunchStageTest(unittest.TestCase):
-    """`/api/state`: istemci bağlı değilken telefondan başlatmanın aşaması bildirilir."""
+    """`/api/state`: while the client is not connected, the stage of a phone launch is reported."""
 
     def setUp(self):
         self.old = server.LAUNCHER
@@ -360,7 +360,7 @@ class StateLaunchStageTest(unittest.TestCase):
 
     def test_connected_state_clears_stage(self):
         server.LAUNCHER.launch()
-        # İlk çağrı (gameflow aşaması) yanıt verir: istemci bağlı. Sonraki çağrılar burada önemsiz.
+        # The first call (gameflow phase) answers: client connected. Later calls do not matter here.
         calls = iter(["None"])
 
         def get(*_a, **_k):

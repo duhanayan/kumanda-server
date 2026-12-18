@@ -1,4 +1,4 @@
-"""Röle yolu ve Live Activity gönderimi (ağ yok: sahte röle taşıması)."""
+"""Relay path and Live Activity sending (no network: fake relay transport)."""
 import os
 import sys
 import tempfile
@@ -50,7 +50,7 @@ class RelayServiceTest(unittest.TestCase):
 
         self.svc = push.PushService(tempfile.mkdtemp(), host_fn=lambda: "PC", log=lambda *_: None,
                                     relay=lambda: "https://relay.test", relay_factory=factory)
-        self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # senkron
+        self.svc.sender.submit = lambda note: self.svc.sender.deliver(note)  # synchronous
 
     def reg(self, **extra):
         self.svc.devices.register(push.normalize_registration({"platform": "ios", "token": TOKEN, "appState": "background", **extra}))
@@ -65,7 +65,7 @@ class RelayServiceTest(unittest.TestCase):
         path, body = self.relays[0].calls[0]
         self.assertEqual(path, "/v1/notify")
         self.assertEqual((body["token"], body["event"], body["seconds"], body["host"]), (TOKEN, "pick_turn", 27, "PC"))
-        self.assertEqual(body["sound"], "kumanda_pick.caf", "röle sesi APNs yüküne koyar")
+        self.assertEqual(body["sound"], "kumanda_pick.caf", "the relay puts the sound in the APNs payload")
 
     def test_dead_device_token_removed(self):
         self.reg()
@@ -84,16 +84,16 @@ class RelayServiceTest(unittest.TestCase):
         self.reg(activityStartToken=START)
         st = {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}
         self.assertEqual(self.svc.activity(("update", st)), 1)
-        self.assertEqual(self.svc.activity(("update", dict(st, phase="found"))), 0)  # başlatma bir kez
+        self.assertEqual(self.svc.activity(("update", dict(st, phase="found"))), 0)  # start once
         path, body = self.relays[0].calls[0]
         self.assertEqual((path, body["event"], body["token"]), ("/v1/activity", "start", START))
-        # telefon güncelleme belirtecini bildirdi
+        # the phone reported its update token
         self.reg(activityStartToken=START, activityToken=ACT)
         self.svc.activity(("update", dict(st, phase="pick")))
         self.assertEqual(self.relays[0].calls[-1][1]["token"], ACT)
         self.svc.activity(("end", dict(st, phase="locked")))
         self.assertEqual(self.relays[0].calls[-1][1]["event"], "end")
-        self.assertEqual(self.svc.devices.all()[0]["activityToken"], "")  # bitti: belirteç silindi
+        self.assertEqual(self.svc.devices.all()[0]["activityToken"], "")  # ended: token cleared
 
     def test_dead_activity_token_keeps_device(self):
         self.reg(activityToken=ACT)
@@ -123,7 +123,7 @@ if __name__ == "__main__":
 
 
 class RelayTlsTest(unittest.TestCase):
-    """Paketlenmiş uygulamada sistem sertifikaları görünmeyebilir: röle bağlantısı certifi paketini kullanır."""
+    """A packaged app may not see the system certificates: the relay connection uses the certifi bundle."""
 
     def test_relay_uses_certifi_bundle_when_available(self):
         import ssl
@@ -167,7 +167,7 @@ class DesktopStatusLiveActivityTest(unittest.TestCase):
 
 
 class ActivityFallbackTest(RelayServiceTest):
-    """Uyarılı Live Activity gönderilemezse aynı olayın bildirimi gider (oyuncu habersiz kalmasın)."""
+    """If an alerting Live Activity cannot be sent, the alert for the same event goes (the player must not miss it)."""
 
     def setUp(self):
         super().setUp()
@@ -197,9 +197,9 @@ class ActivityFallbackTest(RelayServiceTest):
         self.reg(activityToken=ACT)
         self.svc.sender._relay_t = FakeRelay("https://relay.test")
         st = {"phase": "ban", "since": 1, "queue": "", "champion": "", "auto": False}
-        self.svc.activity(("update", st))  # başarılı
+        self.svc.activity(("update", st))  # succeeds
         self.svc.sender._relay_t.replies = [(400, "BadRequest")]
-        self.svc.activity(("update", dict(st, phase="locked")))  # uyarısız aşama: yedek yok
+        self.svc.activity(("update", dict(st, phase="locked")))  # phase without an alert: no fallback
         self.assertEqual([p for p, _ in self.svc.sender._relay_t.calls], ["/v1/activity", "/v1/activity"])
 
     def test_fallback_respects_event_setting(self):

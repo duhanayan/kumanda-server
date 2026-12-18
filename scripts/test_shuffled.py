@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Test takımını karışık sırayla bir kez çalıştırır; sıraya bağlı testleri ve sızan iş parçacıklarını yakalar.
+"""Runs the test suite once in shuffled order; catches order-dependent tests and leaked threads.
 
-    python3 scripts/test_shuffled.py [tohum]
+    python3 scripts/test_shuffled.py [seed]
 
-Sınıflar ve her sınıfın testleri karıştırılır (bir sınıfın testleri birlikte kalır, setUpClass bir kez
-çalışsın). Tohum verilmezse rastgele seçilir ve yazdırılır: aynı sırayı yeniden üretmek için onu verin.
-Bitince uygulamanın arka plan döngülerinden biri (otomatik mod, analiz, uyku engeli, günlük özeti) hâlâ
-çalışıyorsa hata verir: bu döngüler modül genelindeki durumu okur ve başka testlerin sahtelerine dokunur.
+Classes and the tests within each class are shuffled (a class's tests stay together so setUpClass runs
+once). Without a seed, one is picked at random and printed: pass it to reproduce the same order.
+Fails if one of the app's background loops (autopilot, analysis, sleep block, log summary) is still
+running at the end: these loops read module-wide state and touch other tests' fakes.
 """
 import os
 import random
@@ -29,7 +29,7 @@ def flatten(suite):
 
 def main(argv):
     seed = int(argv[1]) if len(argv) > 1 else random.SystemRandom().randrange(1_000_000)
-    print(f"tohum / seed: {seed}", flush=True)
+    print(f"seed: {seed}", flush=True)
     rng = random.Random(seed)
     os.chdir(ROOT)
     loaded = unittest.TestLoader().discover(TESTS, top_level_dir=TESTS)
@@ -46,8 +46,8 @@ def main(argv):
     result = unittest.TextTestRunner(verbosity=1).run(suite)
     leaked = sorted(t.name for t in threading.enumerate() if t.name in LEAKY_THREADS)
     if leaked:
-        print(f"sızan arka plan iş parçacıkları / leaked background threads: {leaked}", flush=True)
-    print(f"tohum / seed: {seed}", flush=True)
+        print(f"leaked background threads: {leaked}", flush=True)
+    print(f"seed: {seed}", flush=True)
     return 0 if result.wasSuccessful() and not leaked else 1
 
 

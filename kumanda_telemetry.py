@@ -1,25 +1,25 @@
-"""Hata raporları ve performans özetleri (League Remote telemetrisi), masaüstü tarafı.
+"""Error reports and performance summaries (League Remote telemetry), desktop side.
 
-Sunucu: telemetry/ (Cloudflare Worker, reports.leagueremote.com). Sözleşme: docs/API.md → "Telemetry".
+Server: telemetry/ (Cloudflare Worker, reports.leagueremote.com). Contract: docs/API.md → "Telemetry".
 
-* Hata raporları (varsayılan açık): yakalanmayan Python hataları, uç hataları (error.log'a düşenler), bir önceki
-  çalışmadan kalan crash.log, League istemcisi (LCU) 5xx/zaman aşımı, güncelleyici ve bildirim rölesi hataları.
-  Aynı hata tekrarlanırsa tek rapor + sayaç gider.
-* Performans özetleri (varsayılan açık, kapatılabilir): uç başına istek süreleri (histogram), LCU istek süreleri,
-  sürecin CPU ve bellek kullanımı, açılış süresi, kalite sayaçları (istemci bağlantısı koptu, League açılış süresi,
-  başarısız komutlar...). Ham satır değil, saatlik özet. Yarım kalan özet birkaç dakikada bir diske yazılır; bilgisayar
-  kapanırsa bir sonraki açılışta gönderilir.
-* Kurulum bilgisi (her rapor): işletim sistemi sürümü ve yapısı, işlemci, çekirdek, bellek (GB), ekran kartı ve
-  sürücüsü, anakart modeli, WebView ve League istemcisi sürümü, dil. Bilgisayar adı, seri numarası yok.
-* Hata raporlarında hatadan önceki adımlar (aşama değişimleri, telefondan gelen komutlar ve sonuçları, istemci
-  bağlantısı): yalnız ad ve kod. Başarısız komutlar çökme olmasa da "action" raporu olarak gider.
-* Gönderilmeden önce temizlenir: erişim anahtarı, LCU şifresi, kullanıcı adı içeren dosya yolları, IP, e-posta,
-  Riot kimliği (ad#etiket), PUUID. Sunucu aynı temizliği bir daha yapar.
-* Kimlik: rastgele kurulum kimliği (kişiye bağlı değil); raporlar kapatılınca silinir, açılınca yenisi üretilir.
-* Kaynaktan çalışırken ya da KUMANDA_TELEMETRY=off iken hiçbir şey gönderilmez, hiçbir şey bozulmaz. Ağ yoksa kuyrukta
-  bekler (en çok QUEUE_MAX gönderi), sonra yeniden dener. Hiçbir hata uygulamaya taşmaz.
+* Error reports (on by default): uncaught Python errors, endpoint errors (those that reach error.log), crash.log
+  left from the previous run, League client (LCU) 5xx/timeouts, updater and push relay errors.
+  A repeated error sends one report + a counter.
+* Performance summaries (on by default, can be turned off): request times per endpoint (histogram), LCU request
+  times, process CPU and memory, startup time, quality counters (client connection lost, League launch time,
+  failed commands...). An hourly summary, not raw rows. The partial summary is written to disk every few minutes;
+  if the computer shuts down it is sent on the next launch.
+* Setup info (every report): OS version and build, CPU, cores, memory (GB), graphics card and driver,
+  motherboard model, WebView and League client version, language. No computer name, no serial number.
+* Error reports include the steps before the error (phase changes, commands from the phone and their results,
+  client connection): names and codes only. Failed commands go as an "action" report even without a crash.
+* Scrubbed before sending: access key, LCU password, file paths with user names, IPs, emails,
+  Riot ID (name#tag), PUUID. The server scrubs again.
+* Identity: a random install id (not tied to a person); deleted when reports are turned off, a new one when on.
+* From source or with KUMANDA_TELEMETRY=off nothing is sent and nothing breaks. Without a network it waits in a
+  queue (at most QUEUE_MAX posts), then retries. No error ever reaches the app.
 
-Yalnız standart kütüphane (+ varsa certifi) kullanır.
+Uses only the standard library (+ certifi if present).
 """
 
 import atexit
@@ -34,13 +34,13 @@ import traceback
 import urllib.error
 import urllib.request
 
-# Telemetri sunucusu (telemetry/README.md → Deploy). Boşken istemci hiçbir şey göndermez.
+# Telemetry server (telemetry/README.md → Deploy). When empty, the client sends nothing.
 DEFAULT_URL = "https://reports.leagueremote.com"
 
 
 def builtin_url(frozen=None):
-    """Yerleşik adres yalnız paketlenmiş uygulamada geçerli: kaynaktan çalışan kopya (geliştirme, testler) rapor
-    göndermez; denemek için KUMANDA_TELEMETRY=<adres> verilir."""
+    """The built-in address applies only to the packaged app: a copy running from source (development, tests) sends
+    no reports; set KUMANDA_TELEMETRY=<address> to try it."""
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
     return DEFAULT_URL if frozen else ""
 
@@ -48,9 +48,9 @@ def builtin_url(frozen=None):
 SCHEMA = 1
 SETTINGS_NAME = "telemetry.json"
 QUEUE_NAME = "telemetry-queue.json"
-PARTIAL_NAME = "telemetry-perf.json"  # yarım performans özeti (kapanışta kaybolmasın)
+PARTIAL_NAME = "telemetry-perf.json"  # partial performance summary (survives shutdown)
 QUEUE_MAX = 20
-FLUSH_DELAY = 15  # yeni hatadan sonra bu kadar bekle (aynı anda gelenler tek gönderide)
+FLUSH_DELAY = 15  # wait this long after a new error (errors arriving together go in one post)
 ERROR_EVERY = 300
 PERF_EVERY = 3600
 PARTIAL_EVERY = 300
@@ -63,17 +63,17 @@ TRAIL_KINDS = ("screen", "tap", "action", "phase", "conn", "result", "app")
 _TRAIL_RX = re.compile(r"^[A-Za-z0-9 _./:#=<>{}()+-]{1,80}$")
 _COUNTER_RX = re.compile(r"^[a-z][a-z0-9_.]{0,47}$")
 MAX_COUNTERS = 60
-# Histogram sınırları (ms): telemetry/src/hist.ts LATENCY_BOUNDS ile aynı olmalı.
+# Histogram bounds (ms): must match LATENCY_BOUNDS in telemetry/src/hist.ts.
 LATENCY_BOUNDS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, float("inf")]
 
 DEFAULTS = {"errors": True, "perf": True}
 
 _lock = threading.RLock()
-_state = None  # Telemetry örneği (install çağrılınca)
+_state = None  # Telemetry instance (once install is called)
 
 
 # ---------------------------------------------------------------------------
-# Temizlik: telemetry/src/scrub.ts ile aynı kurallar
+# Scrubbing: same rules as telemetry/src/scrub.ts
 # ---------------------------------------------------------------------------
 _RULES = [
     (re.compile(r"""([?&#](?:k|key|token|password|pw)=)[^&\s"']+""", re.I), r"\1***"),
@@ -105,15 +105,15 @@ def scrub(text, secrets=()):
 
 
 def _is_id(seg):
-    """Yol parçası bir kimlik mi (sayı, UUID, PUUID, sohbet kimliği `x@pvp.net`, uzun/karışık dizgi)?"""
+    """Is the path segment an id (number, UUID, PUUID, chat id `x@pvp.net`, long/mixed string)?"""
     return bool(seg) and (seg.isdigit() or "@" in seg or "%" in seg or len(seg) >= 24
                           or (len(seg) >= 8 and re.search(r"\d", seg) and re.search(r"[A-Za-z]", seg)
                               and not re.fullmatch(r"v\d+", seg)))
 
 
 def route_name(method, path):
-    """`GET /lol-summoner/v1/summoners/123` → `GET /lol-summoner/v1/summoners/{id}`: sorgu dizesi ve kimlikler
-    (ad, PUUID, sohbet kimliği gibi kişisel olabilecek parçalar) atılır, yalnız uç adı kalır."""
+    """`GET /lol-summoner/v1/summoners/123` → `GET /lol-summoner/v1/summoners/{id}`: the query string and ids
+    (possibly personal parts such as names, PUUIDs, chat ids) are dropped, only the endpoint name stays."""
     path = path.split("?", 1)[0].split("#", 1)[0] or "/"
     path = "/".join("{id}" if _is_id(p) else p for p in path.split("/"))
     path = re.sub(r"[^A-Za-z0-9_/{}.:@-]", "_", path)[:95]
@@ -133,10 +133,10 @@ def _norm_message(msg):
 
 
 # ---------------------------------------------------------------------------
-# Süreç ölçümü (yeni bağımlılık yok)
+# Process metrics (no new dependencies)
 # ---------------------------------------------------------------------------
 def rss_mb():
-    """Sürecin şu anki bellek kullanımı (MB) ya da None."""
+    """The process's current memory use (MB) or None."""
     try:
         if sys.platform.startswith("win"):
             import ctypes
@@ -152,7 +152,7 @@ def rss_mb():
             k32 = ctypes.WinDLL("kernel32")
             k32.GetCurrentProcess.restype = wintypes.HANDLE
             k32.GetCurrentProcess.argtypes = []
-            # İmza tanımlanmazsa -1 sözde tanıtıcısı int'e sığmaz ve çağrı hata verir.
+            # Without a signature the -1 pseudo handle does not fit in an int and the call fails.
             get_info = ctypes.WinDLL("psapi").GetProcessMemoryInfo
             get_info.restype = wintypes.BOOL
             get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
@@ -162,9 +162,9 @@ def rss_mb():
         if sys.platform == "darwin":
             import ctypes
             lib = ctypes.CDLL("/usr/lib/libproc.dylib")
-            buf = (ctypes.c_uint64 * 64)()  # rusage_info_v2: 16 bayt uuid, sonra u64 alanlar
+            buf = (ctypes.c_uint64 * 64)()  # rusage_info_v2: 16-byte uuid, then u64 fields
             if lib.proc_pid_rusage(os.getpid(), 2, ctypes.byref(buf)) == 0:
-                return buf[2 + 7] / 1048576  # ri_phys_footprint (Etkinlik Monitörü'ndeki "Bellek")
+                return buf[2 + 7] / 1048576  # ri_phys_footprint ("Memory" in Activity Monitor)
             return None
         with open("/proc/self/statm") as f:
             return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1048576
@@ -182,7 +182,7 @@ def os_version():
 
 
 def device_model():
-    """Bilgisayar modeli: macOS'ta `hw.model` (MacBookPro18,3), diğerlerinde işlemci mimarisi."""
+    """Computer model: `hw.model` on macOS (MacBookPro18,3), the CPU architecture elsewhere."""
     import platform
     if sys.platform == "darwin":
         try:
@@ -261,7 +261,7 @@ _WEBVIEW2 = [r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-
 
 
 def _windows_gpu():
-    """İlk gerçek ekran kartı (Microsoft Basic / Remote Display sürücüleri atlanır): (ad, sürücü sürümü)."""
+    """The first real graphics card (Microsoft Basic / Remote Display drivers skipped): (name, driver version)."""
     for i in range(8):
         name = _win_reg(f"{_GPU_CLASS}\\{i:04d}", "DriverDesc")
         if not name:
@@ -273,8 +273,8 @@ def _windows_gpu():
 
 
 def system_info():
-    """Kurulum bilgisi: performans ve çökmeleri donanıma/sürüme göre ayırmak için. Kimlik yok: bilgisayar adı, seri
-    numarası, kullanıcı adı alınmaz; dil yalnız iki harf (bölge yok). Alınamayan alan gönderilmez."""
+    """Setup info: to split performance and crashes by hardware/version. No identity: no computer name, serial
+    number or user name; language is two letters only (no region). Fields that cannot be read are not sent."""
     import locale
     import platform
     info = {"arch": _clean((platform.machine() or "").lower(), re.compile(r"[^a-z0-9_]"), 16),
@@ -328,7 +328,7 @@ class Telemetry:
         self.url = None if override.lower() == "off" else (override or url or builtin_url() or None)
         if self.url:
             self.url = self.url.rstrip("/")
-        self._secrets = secrets  # liste ya da (anahtar değişebildiği için) liste döndüren işlev
+        self._secrets = secrets  # a list, or a function returning one (since the key can change)
         self.log_lines = log_lines or (lambda n: [])
         self.opener = opener or _open
         self.clock = clock
@@ -336,13 +336,13 @@ class Telemetry:
         self.queue_path = os.path.join(data_dir, QUEUE_NAME)
         self.partial_path = os.path.join(data_dir, PARTIAL_NAME)
         self.system = {}
-        self.trail_items = []  # (monotonic, tür, metin)
-        self.context_provider = None  # her rapora eklenecek bağlam (ör. aşama)
+        self.trail_items = []  # (monotonic, kind, text)
+        self.context_provider = None  # context added to every report (e.g. phase)
         self.settings = self._load(self.settings_path, {})
         self.queue = self._load(self.queue_path, [])
         if not isinstance(self.queue, list):
             self.queue = []
-        self.pending = {}  # parmak izi → rapor (sayaçlı)
+        self.pending = {}  # fingerprint → report (with counter)
         self._reset_perf()
         self.retry_at = 0
         self.backoff = 60
@@ -362,7 +362,7 @@ class Telemetry:
         except Exception:  # noqa: BLE001
             return []
 
-    # --- ayarlar ---
+    # --- settings ---
     @staticmethod
     def _load(path, default):
         try:
@@ -399,7 +399,7 @@ class Telemetry:
             if perf is not None:
                 self.settings["perf"] = bool(perf)
             if not self.enabled("errors") and not self.enabled("perf"):
-                # İkisi de kapalı: kimlik ve bekleyenler silinir; yeniden açılınca yeni kimlik.
+                # Both off: the id and pending items are deleted; a new id when turned on again.
                 self.settings.pop("install", None)
                 self.queue, self.pending = [], {}
                 self._save(self.queue_path, self.queue)
@@ -427,7 +427,7 @@ class Telemetry:
         return env
 
     def set_system(self, key, value):
-        """Sonradan öğrenilen kurulum bilgisi (ör. League istemcisinin sürümü)."""
+        """Setup info learned later (e.g. the League client version)."""
         if key == "league":
             value = _clean(value, re.compile(r"[^0-9.]"), 32)
             value = value if value and value[0].isdigit() else None
@@ -437,9 +437,9 @@ class Telemetry:
             else:
                 self.system.pop(key, None)
 
-    # --- adımlar ---
+    # --- trail ---
     def trail(self, kind, message):
-        """Hatadan önceki adımlara bir satır: yalnız ad/kod (aşama, komut ve sonucu, bağlantı)."""
+        """One line for the steps before an error: names/codes only (phase, command and result, connection)."""
         if kind not in TRAIL_KINDS:
             return
         m = re.sub(r"\s+", " ", scrub(str(message), self.secrets)).strip()[:80]
@@ -457,9 +457,9 @@ class Telemetry:
             items = self.trail_items[-TRAIL_SEND:]
         return [{"t": max(0, min(int(now - at), 86400)), "c": c, "m": m} for at, c, m in items]
 
-    # --- sayaçlar ---
+    # --- counters ---
     def count(self, name, ms=None):
-        """Kalite sayacı (performans özetiyle gider): kaç kez oldu; süre verilirse toplam ve en uzun (ms)."""
+        """Quality counter (sent with the performance summary): how often; with a duration also total and max (ms)."""
         if not self.enabled("perf") or not _COUNTER_RX.fullmatch(name or ""):
             return
         with _lock:
@@ -474,7 +474,7 @@ class Telemetry:
                 c["sum"] = min(c["sum"] + ms, 10**12)
                 c["max"] = min(max(c["max"], ms), 10**9)
 
-    # --- hatalar ---
+    # --- errors ---
     def event(self, kind, type_, message="", stack="", fatal=False, context=None, log=True):
         if not self.enabled("errors"):
             return
@@ -511,7 +511,7 @@ class Telemetry:
         self.event(kind, type(exc).__name__, str(exc), stack, fatal=fatal, context=context)
 
     def take_crash_log(self):
-        """crash.log'da son okumadan beri eklenen kısım: bir önceki çalışma çöktü demektir."""
+        """What was added to crash.log since the last read: means the previous run crashed."""
         path = os.path.join(self.dir, "crash.log")
         try:
             size = os.path.getsize(path)
@@ -568,7 +568,7 @@ class Telemetry:
             self.startup.append(int(ms))
 
     def sample(self):
-        """Dakikalık CPU (%, tüm çekirdekler toplamı) ve bellek örneği."""
+        """Per-minute CPU (%, sum over all cores) and memory sample."""
         if not self.enabled("perf"):
             return
         wall, cpu = time.monotonic(), time.process_time()
@@ -606,7 +606,7 @@ class Telemetry:
         return body
 
     def save_partial(self):
-        """Yarım özeti diske yazar (çıkmadan kapanan bilgisayarda kaybolmasın); bir sonraki açılış gönderir."""
+        """Writes the partial summary to disk (survives a shutdown without quitting); the next launch sends it."""
         if not self.enabled("perf"):
             return
         with _lock:
@@ -617,7 +617,7 @@ class Telemetry:
         self._save(self.partial_path, data)
 
     def take_partial(self):
-        """Önceki çalışmadan kalan yarım özeti kuyruğa alır (bir kez) ve dosyayı siler."""
+        """Queues the partial summary left from the previous run (once) and deletes the file."""
         data = self._load(self.partial_path, None)
         try:
             os.remove(self.partial_path)
@@ -638,7 +638,7 @@ class Telemetry:
             return
         now = int(self.clock())
         end = min(max(end, start), now)
-        if now - start > 25 * 86400:  # sunucu 30 günden eskiyi kabul etmez
+        if now - start > 25 * 86400:  # the server rejects anything older than 30 days
             return
         body = {**self.envelope(), "period": {"start": start, "end": end},
                 "sessions": {"count": 1 if data.get("sessions") else 0, "seconds": max(end - start, 0),
@@ -659,7 +659,7 @@ class Telemetry:
         except OSError:
             pass
 
-    # --- gönderim ---
+    # --- sending ---
     def _enqueue(self, path, body):
         with _lock:
             self.queue.append({"path": path, "body": body})
@@ -667,7 +667,7 @@ class Telemetry:
             self._save(self.queue_path, self.queue)
 
     def collect(self, perf=False):
-        """Bekleyen hataları (ve istenirse performans özetini) kuyruğa alır."""
+        """Queues pending errors (and the performance summary, if asked)."""
         with _lock:
             reports = list(self.pending.values())
             self.pending = {}
@@ -679,10 +679,10 @@ class Telemetry:
             body = self.perf_body()
             if body:
                 self._enqueue("/v1/perf", body)
-            self._drop_partial()  # tam özet kuyrukta: yarımı iki kez gitmesin
+            self._drop_partial()  # full summary queued: do not send the partial one too
 
     def send(self):
-        """Kuyruğu sırayla gönderir. 2xx ve kalıcı hatalar (400/413/415) kuyruktan çıkar; 429/5xx/ağ hatası bekler."""
+        """Sends the queue in order. 2xx and permanent errors (400/413/415) leave it; 429/5xx/network errors wait."""
         if not self.url or self.clock() < self.retry_at:
             return
         while True:
@@ -706,7 +706,7 @@ class Telemetry:
                 return
 
     def tick(self):
-        """Arka plan döngüsünün bir adımı (testler doğrudan çağırır)."""
+        """One step of the background loop (tests call it directly)."""
         now = self.clock()
         if self.flush_at is not None and now >= self.flush_at or now - self.last_error_flush >= ERROR_EVERY:
             self.collect(perf=False)
@@ -733,13 +733,13 @@ class Telemetry:
                     self.save_partial()
                     next_partial = time.monotonic() + PARTIAL_EVERY
                 self.tick()
-            except Exception:  # noqa: BLE001 - telemetri asla uygulamayı düşürmemeli
+            except Exception:  # noqa: BLE001 - telemetry must never take the app down
                 pass
             self._wake.wait(FLUSH_DELAY)
             self._wake.clear()
 
     def shutdown(self):
-        """Çıkışta bekleyenleri diske yazar (ağ beklenmez); bir sonraki açılışta gönderilir."""
+        """On exit writes pending items to disk (no network wait); they are sent on the next launch."""
         self._stop.set()
         try:
             self.collect(perf=True)
@@ -756,7 +756,7 @@ _ctx = None
 
 
 def _open(url, body):
-    """POST JSON. (durum kodu, Retry-After saniye) döndürür; ağ hatasında (None, None)."""
+    """POST JSON. Returns (status code, Retry-After seconds); (None, None) on network errors."""
     global _ctx
     if _ctx is None:
         import ssl
@@ -777,22 +777,22 @@ def _open(url, body):
         except ValueError:
             ra = None
         return e.code, ra
-    except Exception:  # noqa: BLE001 - ağ yok, DNS, TLS
+    except Exception:  # noqa: BLE001 - no network, DNS, TLS
         return None, None
 
 
 # ---------------------------------------------------------------------------
-# Modül düzeyi arayüz: kurulmadıysa hepsi sessizce hiçbir şey yapmaz.
+# Module-level interface: all of it is a silent no-op if not installed.
 # ---------------------------------------------------------------------------
 def install(data_dir, version, secrets=(), log_lines=None, **kw):
-    """Bir kez: ayarları okur, crash.log'u devralır, yakalanmayan hataları bağlar, gönderim iş parçacığını başlatır."""
+    """Once: reads settings, takes over crash.log, hooks uncaught errors, starts the sender thread."""
     global _state
     with _lock:
         if _state is not None:
             return _state
         _state = Telemetry(data_dir, version, secrets=secrets, log_lines=log_lines, **kw)
     if not _state.url:
-        return _state  # adres yok: ayarlar okunur/yazılır ama hiçbir şey toplanmaz, dosyalara dokunulmaz
+        return _state  # no address: settings are read/written but nothing is collected and no files are touched
     try:
         _state.system = system_info()
     except Exception:  # noqa: BLE001
@@ -853,7 +853,7 @@ def exception(kind, exc, fatal=False, context=None):
 
 
 def current_exception(kind, context=None):
-    """`except` bloğunun içinden: o anki hatayı raporlar."""
+    """From inside an `except` block: reports the current error."""
     e = sys.exc_info()[1]
     if e is not None:
         exception(kind, e, context=context)

@@ -290,10 +290,10 @@ class Updater:
             self.state, self.version = "downloading", info["version"]
             self.staged = self._download_and_unpack(info)
             self.state = "ready"
-            self.log(f"  güncelleme: {info['version']} indirildi, uygun anda kurulacak")
+            self.log(f"  update: {info['version']} downloaded, will install when possible")
         except Exception as e:  # noqa: BLE001 - network, disk, bad zip: try again next time
             self.state, self.error = "error", f"{type(e).__name__}: {e}"
-            self.log(f"  güncelleme denetlenemedi: {self.error}")
+            self.log(f"  update check failed: {self.error}")
             _report(e, "check")
         if self.state != "ready":
             self.requested = False  # nothing to install: later regular updates wait for the gate again
@@ -424,7 +424,7 @@ class Updater:
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
             subprocess.Popen(["cmd.exe", "/d", "/c", script], creationflags=flags, close_fds=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.log(f"  güncelleme: {self.version} kuruluyor, Kumanda yeniden başlayacak")
+        self.log(f"  update: installing {self.version}, Kumanda will restart")
         if self.quit_app is not None:
             self.quit_app()
         return True

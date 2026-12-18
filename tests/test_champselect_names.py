@@ -9,12 +9,12 @@ import server  # noqa: E402
 
 class VisibleNameTest(unittest.TestCase):
     def test_ranked_unhidden_names_are_shown(self):
-        # Dereceli maçta istemci adı açık oyuncular için "UNHIDDEN" gönderir (eskiden atılıyordu).
+        # In ranked the client sends "UNHIDDEN" for players with visible names (these used to be dropped).
         self.assertEqual(server.visible_name({"nameVisibilityType": "UNHIDDEN", "gameName": "Arkadaş"}), "Arkadaş")
 
     def test_hidden_names_stay_hidden(self):
         self.assertEqual(server.visible_name({"nameVisibilityType": "HIDDEN", "gameName": ""}), "")
-        # İstemci yanlışlıkla ad gönderse bile gizli ad gösterilmez.
+        # A hidden name is not shown even if the client sends it by mistake.
         self.assertEqual(server.visible_name({"nameVisibilityType": "HIDDEN", "gameName": "Gizli"}), "")
 
     def test_normal_and_custom_games(self):

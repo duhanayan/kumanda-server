@@ -1,4 +1,4 @@
-"""Aynı anda tek telefon; masaüstünde telefonun adı."""
+"""One phone at a time; the phone's name on the desktop."""
 
 import unittest
 from unittest import mock
@@ -141,7 +141,7 @@ if __name__ == "__main__":
 
 
 class SinglePushDeviceTest(unittest.TestCase):
-    """Aynı anda tek telefon bağlıdır: bildirimi de yalnızca o alır."""
+    """Only one phone is connected at a time: only it gets notifications."""
 
     def setUp(self):
         import tempfile
@@ -167,7 +167,7 @@ class SinglePushDeviceTest(unittest.TestCase):
         for t in ("a" * 64, "b" * 64):
             self.assertEqual(server.push_register({"platform": "ios", "token": t})[0], 200)
         self.assertEqual(self.tokens(), ["b" * 64])
-        server.push_register({"platform": "ios", "token": "b" * 64, "appState": "background"})  # yenileme
+        server.push_register({"platform": "ios", "token": "b" * 64, "appState": "background"})  # renewal
         self.assertEqual(self.tokens(), ["b" * 64])
 
     def test_disconnect_clears_push_devices(self):
@@ -179,7 +179,7 @@ class SinglePushDeviceTest(unittest.TestCase):
     def test_replacing_phone_clears_push_devices(self):
         server.push_register({"platform": "ios", "token": "a" * 64})
         server.claim_phone("10.0.0.2", "Old")
-        self.assertEqual(self.tokens(), ["a" * 64], "aynı telefonun isteği kayıtları silmez")
+        self.assertEqual(self.tokens(), ["a" * 64], "a request from the same phone does not clear registrations")
         server.claim_phone("10.0.0.3", "New", force=True)
         self.assertEqual(self.tokens(), [])
 

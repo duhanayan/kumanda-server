@@ -3,9 +3,9 @@
 @font-face { font-family: "Marcellus"; src: url("fonts/Marcellus.woff2") format("woff2"); font-display: swap; }
 
 /* ==========================================================================
-   Kumanda - "Hextech Arena" teması
-   Lacivert zemin, ince altın çerçeveler, keskin köşeler, serif başlıklar.
-   Rakip taraf: bakır-kızıl.
+   Kumanda - "Hextech Arena" theme
+   Navy background, thin gold borders, sharp corners, serif headings.
+   Enemy side: copper red.
    ========================================================================== */
 :root {
   --bg: #0B1220;
@@ -35,7 +35,7 @@
   --blue-ink: #CFE0FF;
   --green: #6FD3A8;
   --red: #C8432F;
-  --ban-red: #D2463A;     /* yasak sırası: altın yerine kırmızı vurgu */
+  --ban-red: #D2463A;     /* ban turn: red accent instead of gold */
   --ban-red-hi: #FF8A78;
   --ban-red-bg: #3A1418;
   --ban-red-ink: #FFF1EC;
@@ -58,7 +58,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 400; }
 code { background: var(--panel-2); padding: 1px 5px; }
 svg { flex: none; }
 
-/* ---------- Ortak yapı taşları ---------- */
+/* ---------- Shared building blocks ---------- */
 .label { font-size: 10px; letter-spacing: 0.16em; color: var(--muted-2); font-weight: 600; text-transform: uppercase; }
 .eyebrow { font-size: 11px; letter-spacing: 0.18em; color: #B49A66; font-weight: 600; text-transform: uppercase; margin: 0; }
 .gold-btn {
@@ -86,36 +86,36 @@ select {
 main { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; }
 .block { display: flex; flex-direction: column; gap: 6px; }
 
-/* ---------- Alt sekme çubuğu ---------- */
+/* ---------- Bottom tab bar ---------- */
 @keyframes badge-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------- Bildirim şeritleri ---------- */
+/* ---------- Notice strips ---------- */
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px); transform: translateX(-50%);
   background: var(--panel-hi); border: 1px solid var(--gold); padding: 10px 14px; font-size: 14px; max-width: calc(100% - 32px); z-index: 40;
 }
 
-/* ---------- Sırada / maç bulundu / maç sonu ---------- */
+/* ---------- In queue / match found / end of game ---------- */
 @keyframes glow { 50% { box-shadow: 0 0 0 12px rgba(201, 164, 92, 0.08); } }
 @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
-/* ---------- Yasak sırası: altın vurgular kırmızıya döner (istemcideki gibi, kendi yorumumuz) ---------- */
+/* ---------- Ban turn: gold accents turn red (like the client, our own take) ---------- */
 .tag { font-size: 12px; color: var(--muted); }
 
-/* ---------- Maç öncesi analiz ---------- */
+/* ---------- Pre-game analysis ---------- */
 @keyframes indet { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
 .progress { height: 3px; background: var(--panel-2); overflow: hidden; }
 .progress div { height: 100%; width: 0; background: var(--gold); transition: width 0.3s; }
 
-/* ---------- Tam ekran paneller: sohbet, otomatik, profil ---------- */
+/* ---------- Full-screen panels: chat, autopilot, profile ---------- */
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex: none; }
 .dot.on { background: var(--green); }
 
 /* ==========================================================================
-   Dil desteği: yüklenirken çeviri öncesi metin görünmesin; sağdan sola (Arapça)
+   Language support: hide untranslated text while loading; right-to-left (Arabic)
    ========================================================================== */
 html.i18n-loading body { visibility: hidden; }
-/* Arapça harfler birbirine bağlanır: harf aralığı ve büyük harf dönüşümü bozar */
+/* Arabic letters join: letter spacing and uppercase transforms break them */
 [dir="rtl"] body * { letter-spacing: normal !important; }
 @keyframes s-pulse { from { opacity: 0.3; } to { opacity: 1; } }

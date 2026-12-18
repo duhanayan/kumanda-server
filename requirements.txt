@@ -1,14 +1,14 @@
-# Masaüstü uygulaması ve QR. Penceresiz sunucu (python3 server.py) bunlar olmadan da çalışır;
-# segno yoksa sadece terminaldeki QR çizilmez.
+# Desktop app and QR. The windowless server (python3 server.py) runs without these;
+# without segno only the terminal QR is not drawn.
 pywebview>=6.0
 segno>=1.6
-# iPhone bildirimleri (APNs): HTTP/2 istemcisi ve ES256 JWT imzası. Kurulu değilse sunucu yine açılır,
-# bildirim durumu "bileşenler eksik" der. httpx[http2] (httpx + saf Python h2): bağlantı havuzu, zaman aşımı
-# ve TLS hazır; HTTP/2'yi h2 ile elle sürmekten daha az ve daha güvenli kod.
+# iPhone notifications (APNs): HTTP/2 client and ES256 JWT signing. If missing, the server still starts and
+# the notification status reports missing components. httpx[http2] (httpx + pure Python h2): connection pool,
+# timeouts and TLS built in; less and safer code than driving HTTP/2 with h2 by hand.
 httpx[http2]>=0.27
 cryptography>=42
-# Yerel ağda kendiliğinden bulunma (Bonjour/mDNS). Kurulu değilse duyuru yapılmaz; QR ile bağlanma çalışır.
+# Automatic discovery on the local network (Bonjour/mDNS). If missing, no announcement; QR pairing still works.
 zeroconf>=0.136
-# Windows tepsi simgesi (macOS'te menü çubuğu simgesi pywebview'in getirdiği PyObjC ile yapılıyor)
+# Windows tray icon (on macOS the menu bar icon uses the PyObjC that pywebview brings)
 pystray>=0.19; sys_platform == "win32"
 pillow>=10.0; sys_platform == "win32"

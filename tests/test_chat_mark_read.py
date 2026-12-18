@@ -1,4 +1,4 @@
-"""Telefonda açılan sohbet istemcide okundu olur (istemci taklit edilir)."""
+"""A chat opened on the phone is marked read in the client (client is mocked)."""
 import os
 import sys
 import tempfile

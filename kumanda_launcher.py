@@ -1,21 +1,21 @@
-"""League istemcisini telefondan başlatma (`POST /api/client/launch`).
+"""Launching the League client from the phone (`POST /api/client/launch`).
 
-İstemci kapalıyken Riot Client'ı League ürünüyle başlatır:
+While the client is closed, starts the Riot Client with the League product:
 
-- Windows: `RiotClientServices.exe --launch-product=league_of_legends --launch-patchline=live`. Yol sırasıyla
-  `C:\\ProgramData\\Riot Games\\RiotClientInstalls.json`, kayıt defterindeki League kaldırma kaydı
-  (`Riot Game league_of_legends.live` → `UninstallString`) ve varsayılan kurulum klasörlerinden bulunur.
-- macOS: `/Users/Shared/Riot Games/RiotClientInstalls.json` ya da varsayılan
-  `/Users/Shared/Riot Games/Riot Client.app`; içindeki `Contents/MacOS/RiotClientServices` aynı argümanlarla.
+- Windows: `RiotClientServices.exe --launch-product=league_of_legends --launch-patchline=live`. The path comes from
+  `C:\\ProgramData\\Riot Games\\RiotClientInstalls.json`, the League uninstall entry in the registry
+  (`Riot Game league_of_legends.live` → `UninstallString`) and the default install folders, in that order.
+- macOS: `/Users/Shared/Riot Games/RiotClientInstalls.json` or the default
+  `/Users/Shared/Riot Games/Riot Client.app`; its `Contents/MacOS/RiotClientServices` with the same arguments.
 
-Riot Client zaten açıksa (macOS'ta açılışta arka planda başlar) yeni süreç argümanları yok sayıp yalnız pencereyi
-öne getirir. Bu yüzden önce Riot Client'ın yerel API'si denenir (lockfile'daki port ve parola ile
-`POST /product-launcher/v1/products/league_of_legends/patchlines/live`); API yoksa süreç başlatılır ve Riot Client
-ayağa kalkınca aynı API çağrısı bir süre yeniden denenir.
+If the Riot Client is already open (on macOS it starts in the background at login), a new process ignores the
+arguments and only brings the window forward. So the Riot Client's local API is tried first (port and password from
+the lockfile, `POST /product-launcher/v1/products/league_of_legends/patchlines/live`); without the API the process is
+started and the same API call is retried for a while once the Riot Client is up.
 
-Sonuç: `already_running` (istemci açık), `launching` (başlatıldı ya da az önce başlatılmıştı),
-`not_found` (Riot Client bulunamadı ya da platform desteklenmiyor). İstemcinin açılması (LCU'nun gelmesi)
-bir dakikayı bulabilir; bu sürede tekrar basılırsa ikinci kez başlatılmaz (LAUNCH_COOLDOWN).
+Result: `already_running` (client open), `launching` (started, or started a moment ago),
+`not_found` (Riot Client not found or platform unsupported). The client can take up to a minute to open (LCU
+appearing); pressing again during that time does not start it a second time (LAUNCH_COOLDOWN).
 """
 
 import base64
@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 LAUNCH_ARGS = ["--launch-product=league_of_legends", "--launch-patchline=live"]
-LAUNCH_COOLDOWN = 90  # sn: bu sürede yeniden basılırsa yeni süreç açılmaz, "launching" döner
+LAUNCH_COOLDOWN = 90  # s: pressing again within this time starts no new process, returns "launching"
 
 WIN_INSTALLS_JSON = r"C:\ProgramData\Riot Games\RiotClientInstalls.json"
 WIN_DEFAULTS = [
@@ -47,18 +47,18 @@ MAC_DEFAULT_APP = "/Users/Shared/Riot Games/Riot Client.app"
 MAC_BINARY = posixpath.join("Contents", "MacOS", "RiotClientServices")
 
 RIOT_API_LAUNCH = "/product-launcher/v1/products/league_of_legends/patchlines/live"
-RIOT_API_AUTH = "/rso-auth/v1/authorization"  # oturum açıksa 200
-FOLLOW_UP_SECONDS = 300  # Riot Client açılıp oturum açılana kadar League'i API ile açmayı bu kadar dener
+RIOT_API_AUTH = "/rso-auth/v1/authorization"  # 200 if signed in
+FOLLOW_UP_SECONDS = 300  # keeps trying to open League via the API this long, until the Riot Client is up and signed in
 FOLLOW_UP_EVERY = 2
-STAGE_WINDOW = 600  # sn: başlatmadan sonra aşama bu kadar süre bildirilir
-STAGE_CACHE = 2  # sn: aşama sorgusu (Riot Client API) bu sıklıktan fazla yapılmaz
+STAGE_WINDOW = 600  # s: the stage is reported this long after a launch
+STAGE_CACHE = 2  # s: the stage query (Riot Client API) runs no more often than this
 
-# Başlatma aşamaları (`/api/state` → `launch.stage`, istemci bağlı değilken).
-STAGE_RIOT_CLIENT = "riot_client"  # Riot Client açılıyor
-STAGE_SIGN_IN = "sign_in"  # Riot Client açık, oturum açılması bekleniyor
-STAGE_LEAGUE = "league"  # League açılıyor (güncelleme dahil)
+# Launch stages (`/api/state` → `launch.stage`, while the client is not connected).
+STAGE_RIOT_CLIENT = "riot_client"  # Riot Client opening
+STAGE_SIGN_IN = "sign_in"  # Riot Client open, waiting for sign-in
+STAGE_LEAGUE = "league"  # League opening (including updates)
 
-# Windows: konsol açılmasın, süreç Kumanda'dan bağımsız yaşasın
+# Windows: no console, the process lives independently of Kumanda
 _DETACHED_PROCESS = 0x00000008
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_NO_WINDOW = 0x08000000
@@ -76,7 +76,7 @@ def _platform(plat=None):
 
 
 def _installs_json_paths(path):
-    """RiotClientInstalls.json → içindeki yollar (rc_live, rc_default, rc_beta sırasıyla, sonra diğerleri)."""
+    """RiotClientInstalls.json → its paths (rc_live, rc_default, rc_beta in that order, then the rest)."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -100,9 +100,9 @@ def _uninstall_string_exe(value):
 
 
 def _registry_exe():
-    """Kayıt defterindeki League kaldırma kaydından RiotClientServices.exe (HKCU, sonra HKLM)."""
+    """RiotClientServices.exe from the League uninstall entry in the registry (HKCU, then HKLM)."""
     try:
-        import winreg  # noqa: PLC0415 (yalnızca Windows)
+        import winreg  # noqa: PLC0415 (Windows only)
     except ImportError:
         return []
     found = []
@@ -119,7 +119,7 @@ def _registry_exe():
 
 
 def candidates(plat=None, registry=_registry_exe):
-    """Denenecek Riot Client yolları (Windows: .exe, macOS: .app), öncelik sırasıyla."""
+    """Riot Client paths to try (Windows: .exe, macOS: .app), in priority order."""
     p = _platform(plat)
     if p == "win":
         return _installs_json_paths(WIN_INSTALLS_JSON) + list(registry()) + WIN_DEFAULTS
@@ -129,7 +129,7 @@ def candidates(plat=None, registry=_registry_exe):
 
 
 def _executable(path, plat=None):
-    """Aday yoldan çalıştırılacak dosya: .app ise içindeki RiotClientServices."""
+    """The executable for a candidate path: for an .app, the RiotClientServices inside."""
     if _platform(plat) == "mac" and path.rstrip("/").endswith(".app"):
         return posixpath.join(path, MAC_BINARY)
     return path
@@ -145,18 +145,18 @@ def find_riot_client(plat=None, exists=os.path.isfile, registry=_registry_exe):
 
 
 def _spawn(exe, plat=None):
-    """Riot Client'ı League ürünüyle, Kumanda'dan bağımsız başlatır."""
+    """Starts the Riot Client with the League product, independent of Kumanda."""
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
               "close_fds": True, "cwd": os.path.dirname(exe) or None}
     if _platform(plat) == "win":
         kwargs["creationflags"] = _DETACHED_PROCESS | _CREATE_NEW_PROCESS_GROUP | _CREATE_NO_WINDOW
     else:
         kwargs["start_new_session"] = True
-    subprocess.Popen([exe, *LAUNCH_ARGS], **kwargs)  # noqa: S603 (sabit argümanlar)
+    subprocess.Popen([exe, *LAUNCH_ARGS], **kwargs)  # noqa: S603 (fixed arguments)
 
 
 def riot_lockfile(plat=None):
-    """Riot Client'ın yerel API bilgisini tutan lockfile'ın yolu."""
+    """Path of the lockfile holding the Riot Client's local API info."""
     p = _platform(plat)
     if p == "mac":
         return os.path.expanduser("~/Library/Application Support/Riot Games/Riot Client/Config/lockfile")
@@ -167,7 +167,7 @@ def riot_lockfile(plat=None):
 
 
 def read_lockfile(path):
-    """lockfile → (port, parola) ya da None. Biçim: `ad:pid:port:parola:protokol`."""
+    """lockfile → (port, password) or None. Format: `name:pid:port:password:protocol`."""
     try:
         with open(path, encoding="utf-8") as f:
             parts = f.read().strip().split(":")
@@ -179,8 +179,8 @@ def read_lockfile(path):
 
 
 def _riot_request(method, path, plat=None, lockfile=None, opener=None):
-    """Riot Client'ın yerel API'sine istek: HTTP durum kodu, Riot Client kapalıysa (lockfile yok, bağlanılamıyor)
-    None."""
+    """Request to the Riot Client's local API: the HTTP status code, or None if the Riot Client is closed (no lockfile,
+    cannot connect)."""
     creds = read_lockfile(lockfile or riot_lockfile(plat))
     if not creds:
         return None
@@ -188,7 +188,7 @@ def _riot_request(method, path, plat=None, lockfile=None, opener=None):
     token = base64.b64encode(f"riot:{password}".encode()).decode()
     req = urllib.request.Request(f"https://127.0.0.1:{port}{path}", data=b"" if method == "POST" else None,
                                  method=method, headers={"Authorization": f"Basic {token}"})
-    ctx = ssl._create_unverified_context()  # noqa: S323 - Riot Client yerelde kendinden imzalı sertifika kullanır
+    ctx = ssl._create_unverified_context()  # noqa: S323 - the Riot Client uses a self-signed certificate locally
     try:
         open_ = opener or (lambda r: urllib.request.urlopen(r, timeout=5, context=ctx))  # noqa: S310
         with open_(req) as res:
@@ -200,14 +200,14 @@ def _riot_request(method, path, plat=None, lockfile=None, opener=None):
 
 
 def riot_signed_in(plat=None, lockfile=None, opener=None):
-    """Riot Client'ta oturum açık mı: True / False; Riot Client kapalıysa (API yanıt vermiyor) None."""
+    """Whether the Riot Client is signed in: True / False; None if it is closed (API not responding)."""
     code = _riot_request("GET", RIOT_API_AUTH, plat, lockfile, opener)
     return None if code is None else code == 200
 
 
 def riot_api_launch(plat=None, lockfile=None, opener=None):
-    """Açık Riot Client'a League'i başlatmasını söyler. Başarılıysa True; Riot Client kapalıysa ya da istek
-    reddedilirse False."""
+    """Tells the open Riot Client to launch League. True on success; False if the Riot Client is closed or the
+    request is rejected."""
     code = _riot_request("POST", RIOT_API_LAUNCH, plat, lockfile, opener)
     return code is not None and 200 <= code < 300
 
@@ -217,7 +217,7 @@ def _start_thread(fn):
 
 
 class Launcher:
-    """`is_running()`: League istemcisi (LCU) açık mı. Diğer bağımlılıklar testte değiştirilir."""
+    """`is_running()`: whether the League client (LCU) is open. Tests replace the other dependencies."""
 
     def __init__(self, is_running, find=find_riot_client, spawn=_spawn, clock=time.monotonic, log=print,
                  api_launch=riot_api_launch, signed_in=riot_signed_in, background=_start_thread, sleep=time.sleep):
@@ -237,7 +237,7 @@ class Launcher:
         self._stage_checked = None
 
     def launch(self):
-        """`already_running` | `launching` | `not_found`. Süreç başlatılamazsa OSError yükselir."""
+        """`already_running` | `launching` | `not_found`. Raises OSError if the process cannot be started."""
         if self.is_running():
             self._launched_at = None
             self._stage_at = None
@@ -247,20 +247,20 @@ class Launcher:
             if self._launched_at is not None and now - self._launched_at < LAUNCH_COOLDOWN:
                 return LAUNCHING
             signed_in = self.signed_in()
-            # Riot Client açık ve oturum açık: argümanlı yeni süreç yalnız pencereyi öne getirir; League'i API ile aç.
+            # Riot Client open and signed in: a new process with arguments only brings the window forward; use the API.
             if signed_in and self.api_launch():
                 self._started(now, STAGE_LEAGUE)
-                self.log("  League istemcisi başlatılıyor (Riot Client API)")
+                self.log("  launching the League client (Riot Client API)")
                 return LAUNCHING
             if signed_in is None:
                 exe = self.find()
                 if not exe:
                     return NOT_FOUND
                 self.spawn(exe)
-                self.log(f"  League istemcisi başlatılıyor: {exe}")
+                self.log(f"  launching the League client: {exe}")
                 stage = STAGE_RIOT_CLIENT
             else:
-                self.log("  League istemcisi: Riot Client'ta oturum açılması bekleniyor")
+                self.log("  League client: waiting for sign-in in the Riot Client")
                 stage = STAGE_SIGN_IN if not signed_in else STAGE_LEAGUE
             self._started(now, stage)
             self.background(self._follow_up)
@@ -273,7 +273,7 @@ class Launcher:
         self._stage_checked = now
 
     def _follow_up(self):
-        """Riot Client yeni açıldıysa ya da oturum bekliyorsa: oturum açılınca League'i API ile açar."""
+        """If the Riot Client just opened or awaits sign-in: launches League via the API once signed in."""
         tries = max(1, FOLLOW_UP_SECONDS // FOLLOW_UP_EVERY)
         for _ in range(tries):
             self.sleep(FOLLOW_UP_EVERY)
@@ -281,12 +281,12 @@ class Launcher:
                 return
             if self.signed_in() and self.api_launch():
                 self._stage = STAGE_LEAGUE
-                self.log("  League istemcisi başlatılıyor (Riot Client açıldıktan sonra API ile)")
+                self.log("  launching the League client (via the API after the Riot Client opened)")
                 return
 
     def stage(self):
-        """Telefondan başlatıldıktan sonra istemci bağlanana kadar aşama (`riot_client` | `sign_in` | `league`);
-        başlatma yoksa ya da çok eskiyse None. İstemcinin bağlı olmadığı biliniyorken çağrılır."""
+        """After a launch from the phone, the stage until the client connects (`riot_client` | `sign_in` | `league`);
+        None if there was no launch or it is too old. Called when the client is known to be disconnected."""
         at = self._stage_at
         if at is None:
             return None
@@ -303,5 +303,5 @@ class Launcher:
         return self._stage
 
     def reset_stage(self):
-        """İstemci bağlandı: aşama bildirimi biter."""
+        """The client connected: stage reporting ends."""
         self._stage_at = None

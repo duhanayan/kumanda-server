@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Kumanda - masaüstü penceresi (style.css'teki "Hextech Arena" değişkenleri)
+   Kumanda - desktop window (uses the "Hextech Arena" variables from style.css)
    ========================================================================== */
 body.desk {
   min-height: 100vh; display: flex; flex-direction: column;
@@ -42,15 +42,15 @@ body.desk {
 .computer { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
 .computer strong { font-family: var(--serif); font-weight: 400; font-size: 20px; color: var(--text); text-align: center; }
 
-/* ---------- Sağ sütun ---------- */
+/* ---------- Right column ---------- */
 .side-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .block h2 { font-family: var(--serif); font-size: 22px; color: var(--gold-soft); letter-spacing: 0.04em; margin-bottom: 6px; }
 .status {
   list-style: none; margin: 0; padding: 4px 16px; background: var(--panel); border: 1px solid var(--line-2);
 }
 .status li { display: flex; align-items: center; gap: 10px; padding: 0; color: var(--text-2); }
-/* Satırlar sabit yükseklikte ve tek satır: telefon bağlanınca gelen ad ve "Bağlantıyı kes" düğmesi
-   pencereyi büyütmez (pencere yüksekliği içeriğe göre ayarlanıyor). Uzun ad "…" ile kısalır. */
+/* Rows have a fixed height and a single line: the name and "Disconnect" button that appear when a phone
+   connects do not grow the window (its height follows the content). A long name is cut with "…". */
 .status li { height: 48px; }
 .status li > span:not(.dot) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status li + li { border-top: 1px solid var(--line); }
@@ -68,7 +68,7 @@ body.desk {
 .manual { border: 1px solid var(--line); background: var(--bg-2); padding: 10px 14px; }
 .manual summary { cursor: pointer; color: var(--muted); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
 
-/* ---------- Onay ve bildirim ---------- */
+/* ---------- Confirmation and notice ---------- */
 .confirm-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.62); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
 .confirm { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--edge-2); padding: 22px; display: flex; flex-direction: column; gap: 12px; }
 .confirm h3 { font-family: var(--serif); font-size: 21px; color: var(--gold-hi); }
@@ -79,7 +79,7 @@ body.desk {
   background: var(--panel-hi); border: 1px solid var(--gold); color: var(--gold-soft); padding: 10px 16px; font-size: 13px; z-index: 60;
 }
 
-/* ---------- Bildirimler (APNs anahtarı) ---------- */
+/* ---------- Notifications (APNs key) ---------- */
 .push-badge { float: right; float: inline-end; display: inline-flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-2); }
 .push-body { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .push-body input { user-select: text; -webkit-user-select: text; }
@@ -106,27 +106,27 @@ body.desk {
   .qr-card { max-width: 320px; margin: 0 auto; width: 100%; }
 }
 
-/* ---------- Telefondan eşleşme isteği ---------- */
+/* ---------- Pairing request from a phone ---------- */
 .pair-req { text-align: center; }
 .pair-req .confirm-actions { justify-content: center; }
 .pair-req-text { margin: 0; color: var(--text); }
 .pair-req-text b { color: var(--gold-hi); font-weight: 600; }
 
-/* ---------- Bağlı telefon: bağlantıyı kes / yer değiştirme isteği ---------- */
+/* ---------- Connected phone: disconnect / takeover request ---------- */
 .status .outline-btn.mini { margin-left: auto; height: 28px; padding: 0 12px; font-size: 12px; width: auto; flex: none; }
 .pair-req-replaces { margin: 10px 0 0; font-size: 13px; color: var(--copper-hi); }
 
-/* Küçük sürüm satırı (ve güncelleme durumu) */
+/* Small version line (and update status) */
 .app-version { margin-top: 4px; font-size: 11px; color: var(--muted-2); letter-spacing: 0.02em; }
 .app-version:empty { display: none; }
 
-/* Tanılama (hata raporları / performans özetleri) */
+/* Diagnostics (error reports / performance summaries) */
 .diag-body { display: grid; gap: 10px; padding-top: 8px; }
 .diag-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .diag-row input { margin-top: 3px; accent-color: var(--gold-hi); }
 .diag-row span { display: grid; gap: 2px; }
 
-/* Güncelleme şeridi: indirme yüzdesi biliniyorsa dolan çubuk, bilinmiyorsa akan çubuk. */
+/* Update strip: a filling bar if the download percentage is known, otherwise a moving bar. */
 .update-banner { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--gold-dim, #8a7444); background: rgba(212, 176, 106, 0.08); }
 .update-banner[hidden] { display: none; }
 .update-text { margin: 0 0 9px; font-size: 13px; color: var(--text, #f0e6d2); }
@@ -136,7 +136,7 @@ body.desk {
 @keyframes update-flow { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) { .update-track.flow i { animation: none; width: 100%; opacity: 0.5; } }
 
-/* Başlık araçları: dil seçimi + ayarlar */
+/* Header tools: language picker + settings */
 .head-tools { display: flex; align-items: center; gap: 10px; }
 .icon-btn {
   width: 36px; height: 36px; display: grid; place-items: center; padding: 0; cursor: pointer;
@@ -144,7 +144,7 @@ body.desk {
 }
 .icon-btn:hover, .icon-btn[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-hi); }
 .icon-btn:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
-/* Ayarlar sayfası */
+/* Settings page */
 .desk-main.settings-page { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 16px; align-content: start; }
 .desk-main.settings-page[hidden] { display: none; }
 .settings-head { display: flex; align-items: center; gap: 14px; }

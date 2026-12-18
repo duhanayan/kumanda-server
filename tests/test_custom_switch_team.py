@@ -1,4 +1,4 @@
-"""Özel oyunda diğer takıma geçme (LCU taklit)."""
+"""Switching to the other team in a custom game (mocked LCU)."""
 import os
 import sys
 import tempfile
@@ -59,7 +59,7 @@ class SwitchTeamTest(unittest.TestCase):
         st, d = self.run_action(fake)
         self.assertEqual((st, d["code"], d["params"]), (409, "TEAM_FULL", {"team": 200}))
         self.assertEqual(fake.calls, [])
-        # Takım boyu lobiden gelir (ör. 3v3 haritası)
+        # Team size comes from the lobby (e.g. a 3v3 map)
         fake = FakeLCU(custom([player(2), bot(3), bot(4)], [player(1, me=True)], max_team=3))
         self.assertEqual(self.run_action(fake)[1]["params"], {"team": 100})
 

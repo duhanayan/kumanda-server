@@ -1,21 +1,21 @@
-"""Komut sonucu denetimi: istemci (LCU) bir komuta "tamam" deyip istenen şey gerçekleşmezse bunu yakalar.
+"""Command outcome check: catches the client (LCU) saying "ok" to a command without the wanted result happening.
 
-Telefondan gelen önemli komutlardan sonra (davet, kabul, kilitleme, rün, takım değiştirme...) kısa bir süre
-beklenir ve istemcinin durumuna bakılır. İstenen sonuç görülmezse bir kez daha bakılır; hâlâ yoksa telemetriye
-"beklenmedik sonuç" (`UNEXPECTED_RESULT`) raporu gider. Rapora yalnızca komut adı, beklenen ve görülen durumun
-kısa kodu girer: oyuncu/şampiyon kimliği, ad ya da metin girmez.
+After important commands from the phone (invite, accept, lock, runes, team switch...) we wait briefly and look at
+the client state. If the wanted result is not seen we look once more; if it is still missing, an "unexpected
+result" (`UNEXPECTED_RESULT`) report goes to telemetry. The report holds only the command name and short codes for
+the expected and observed state: no player/champion ids, names or text.
 
-Karar üç türlü:
-- "ok": istenen sonuç görüldü.
-- "bad": istemci durumu açıkça başka (ör. kabul edildi dendi ama yanıt "None").
-- "moot": karar verilemez ya da artık anlamsız (aşama değişti, lobi yok, istemci kapandı). Rapor gitmez.
+Three verdicts:
+- "ok": the wanted result was seen.
+- "bad": the client state is clearly different (e.g. accept was acknowledged but the response is "None").
+- "moot": undecidable or no longer meaningful (phase changed, no lobby, client closed). No report.
 
-Saf işlevler `get(path)` ile çalışır (testte sahte istemci verilir); zamanlama `Checker`'dadır.
+Pure functions work through `get(path)` (tests pass a fake client); timing lives in `Checker`.
 """
 import threading
 
-FIRST_DELAY = 2.5  # sn: istemcinin durumu güncellemesi için
-SECOND_DELAY = 3.0  # sn: ilk bakışta görülmezse bir daha (istemci bazen geç güncelliyor)
+FIRST_DELAY = 2.5  # s: lets the client update its state
+SECOND_DELAY = 3.0  # s: one more look if the first missed it (the client sometimes updates late)
 
 LOBBY = "/lol-lobby/v2/lobby"
 SESSION = "/lol-champ-select/v1/session"
@@ -36,13 +36,13 @@ def _int(v):
 
 
 def _code(v):
-    """Rapora girecek kısa durum kodu (yalnız harf, rakam, alt çizgi)."""
+    """Short state code for the report (letters, digits, underscore only)."""
     s = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in str(v if v is not None else "none"))
     return s[:40] or "none"
 
 
 # ---------------------------------------------------------------------------
-# İstemci durumundan okunanlar
+# Reads from the client state
 # ---------------------------------------------------------------------------
 def _my_cell(session):
     if not isinstance(session, dict):
@@ -62,7 +62,7 @@ def _action(session, action_id):
 
 
 def _my_team(lobby):
-    """Özel oyunda bulunduğum takım (100/200) ya da None."""
+    """My team in a custom game (100/200) or None."""
     if not isinstance(lobby, dict):
         return None
     lm = lobby.get("localMember") or {}
@@ -86,10 +86,10 @@ def _member(lobby, sid):
 
 
 # ---------------------------------------------------------------------------
-# Komutlar: önce alınan durum (gerekirse) ve sonra yapılan denetim
+# Commands: state taken before (if needed) and the check done after
 # ---------------------------------------------------------------------------
 def snapshot(a, get):
-    """Sonucu ancak önceki durumla kıyaslanabilen komutlar için komuttan önceki durum."""
+    """State before the command, for commands whose result can only be judged against it."""
     t = a.get("type")
     if t == "custom_switch_team":
         return {"team": _my_team(get(LOBBY))}
@@ -100,7 +100,7 @@ def snapshot(a, get):
 
 
 def check(a, get, before=None):
-    """(karar, beklenen, görülen) ya da denetlenmeyen komut için None."""
+    """(verdict, expected, observed), or None for an unchecked command."""
     t = a.get("type")
     fn = _CHECKS.get(t)
     if fn is None:
@@ -156,7 +156,7 @@ def _search_start(a, get, _):
 def _search_cancel(a, get, _):
     phase = get(PHASE)
     if phase in ("ReadyCheck", "ChampSelect", "GameStart", "InProgress"):
-        return MOOT, "not_searching", _code(phase)  # iptal gelmeden maç bulundu
+        return MOOT, "not_searching", _code(phase)  # match found before the cancel arrived
     st = get(SEARCH_STATE)
     state = st.get("searchState") if isinstance(st, dict) else None
     return (BAD, "not_searching", "searching") if state == "Searching" else (OK, "not_searching", _code(state))
@@ -166,7 +166,7 @@ def _ready_check(answer):
     def fn(a, get, _):
         rc = get(READY_CHECK)
         if not isinstance(rc, dict) or rc.get("state") != "InProgress":
-            return MOOT, answer.lower(), "no_ready_check"  # bitti: herkes kabul etti ya da biri reddetti
+            return MOOT, answer.lower(), "no_ready_check"  # over: everyone accepted or someone declined
         response = rc.get("playerResponse")
         return (OK if response == answer else BAD), answer.lower(), _code(response)
     return fn
@@ -303,10 +303,10 @@ CHECKED = frozenset(_CHECKS)
 
 
 class Checker:
-    """Komuttan sonra arka planda bakar; iki bakışta da sonuç yoksa [report] çağrılır.
+    """Checks in the background after a command; calls [report] if both looks miss the result.
 
-    report(name, expected, observed, after_ms). Aynı komut türünden yeni bir komut gelirse eski denetim bırakılır
-    (ör. art arda iki üzerinde durma: yalnız sonuncusu önemli).
+    report(name, expected, observed, after_ms). A newer command of the same type drops the older check
+    (e.g. two hovers in a row: only the last one matters).
     """
 
     def __init__(self, get, report, first=FIRST_DELAY, second=SECOND_DELAY, timer=threading.Timer):
@@ -323,7 +323,7 @@ class Checker:
             return None
         try:
             return snapshot(a, self.get)
-        except Exception:  # noqa: BLE001  (istemci kapalı vs.: denetim yapılmaz)
+        except Exception:  # noqa: BLE001  (client closed etc.: no check)
             return None
 
     def schedule(self, a, before=None):
@@ -350,7 +350,7 @@ class Checker:
             return
         try:
             result = check(a, self.get, before)
-        except Exception:  # noqa: BLE001  (istemci kapandı, zaman aşımı: karar yok)
+        except Exception:  # noqa: BLE001  (client closed, timeout: no verdict)
             return
         if not result or result[0] != BAD:
             return

@@ -1,6 +1,6 @@
-"""APNs: ES256 JWT, yük/başlıklar, yapılandırma ve sahte HTTP/2 taşımayla gönderici davranışı.
+"""APNs: ES256 JWT, payload/headers, configuration and sender behavior with a fake HTTP/2 transport.
 
-Gerçek APNs'e istek atılmaz; anahtar her testte üretilen geçici bir P-256 anahtarıdır.
+No request goes to the real APNs; the key is a temporary P-256 key generated in each test.
 """
 import base64
 import json
@@ -99,7 +99,7 @@ class PayloadTest(unittest.TestCase):
         self.assertFalse(apns.is_dead_token(403, "InvalidProviderToken"))
 
 
-@unittest.skipUnless(HAVE_CRYPTO, "cryptography kurulu değil")
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed")
 class JwtTest(unittest.TestCase):
     def test_jwt_structure_and_signature(self):
         key, pem = new_key_pem()
@@ -108,7 +108,7 @@ class JwtTest(unittest.TestCase):
         self.assertEqual(json.loads(b64d(h)), {"alg": "ES256", "kid": KEY_ID})
         self.assertEqual(json.loads(b64d(c)), {"iss": TEAM_ID, "iat": 1800000000})
         raw = b64d(sig)
-        self.assertEqual(len(raw), 64)  # JOSE r||s, DER değil
+        self.assertEqual(len(raw), 64)  # JOSE r||s, not DER
         der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
         key.public_key().verify(der, f"{h}.{c}".encode(), ec.ECDSA(hashes.SHA256()))
         with self.assertRaises(InvalidSignature):
@@ -129,17 +129,17 @@ class JwtTest(unittest.TestCase):
         t1 = cache.get(key, KEY_ID, TEAM_ID)
         now[0] += 40 * 60
         self.assertEqual(cache.get(key, KEY_ID, TEAM_ID), t1)
-        now[0] += 6 * 60  # 46 dk: yenilenir (≤ 50 dk)
+        now[0] += 6 * 60  # 46 min: renewed (≤ 50 min)
         t2 = cache.get(key, KEY_ID, TEAM_ID)
         self.assertNotEqual(t1, t2)
-        # force (ExpiredProviderToken): yeni imza (ECDSA rastgele)
+        # force (ExpiredProviderToken): new signature (ECDSA is randomized)
         t3 = cache.get(key, KEY_ID, TEAM_ID, force=True)
         self.assertNotEqual(t3, t2)
         self.assertEqual(cache.get(key, KEY_ID, TEAM_ID), t3)
         self.assertNotEqual(cache.get(key, "OTHERKEYID", TEAM_ID), t2)
 
 
-@unittest.skipUnless(HAVE_CRYPTO, "cryptography kurulu değil")
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed")
 class ConfigTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -161,7 +161,7 @@ class ConfigTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(stored))
         key, kid, tid = self.cfg.credentials()
         self.assertEqual((kid, tid), (KEY_ID, TEAM_ID))
-        # Sadece kimlikleri değiştir: anahtar kalır
+        # Change only the ids: the key stays
         self.cfg.save("ZZZ123DEFG", TEAM_ID)
         self.assertEqual(self.cfg.summary()["keyId"], "ZZZ123DEFG")
         self.cfg.clear()
@@ -217,7 +217,7 @@ class FakeTransport:
         self.closed = True
 
 
-@unittest.skipUnless(HAVE_CRYPTO, "cryptography kurulu değil")
+@unittest.skipUnless(HAVE_CRYPTO, "cryptography not installed")
 class SenderTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -250,7 +250,7 @@ class SenderTest(unittest.TestCase):
         self.assertEqual(body["kumanda"], {"event": "ready_check", "host": "192.168.1.4:8765"})
         self.assertEqual(s.last_ok, 1800000000)
         self.assertIsNone(s.last_error)
-        # Üretim ortamı başka sunucuya gider
+        # Production goes to a different host
         s = self.sender([(200, None)])
         s.deliver(self.note(env="production"))
         self.assertTrue(self.transport.calls[0][0].startswith("https://api.push.apple.com/3/device/"))
@@ -273,7 +273,7 @@ class SenderTest(unittest.TestCase):
         self.assertEqual(res, {"ok": False, "status": 403, "reason": "InvalidProviderToken"})
         self.assertEqual(s.last_error, {"status": 403, "reason": "InvalidProviderToken", "time": 1800000000})
         self.assertEqual(self.dead, [])
-        self.assertEqual(len(self.transport.calls), 1)  # kimlik hatasında boşuna tekrar yok
+        self.assertEqual(len(self.transport.calls), 1)  # no pointless retry on an auth error
         self.assertTrue(any("403" in line for line in self.logs))
 
     def test_403_expired_token_refreshes_once(self):

@@ -1,4 +1,4 @@
-"""Teamfight Tactics: modlar ayrı grupta listelenir, lobi/oyun durumunda işaretlenir, analiz yapılmaz."""
+"""Teamfight Tactics: modes are listed in their own group, flagged in lobby/game state, no analysis."""
 import os
 import sys
 import tempfile
@@ -68,7 +68,7 @@ class QueuesTest(Base):
             with self.subTest(qid=qid):
                 self.assertEqual(by_id[qid]["groupCode"], "tft")
                 self.assertEqual(by_id[qid]["group"], "Teamfight Tactics")
-        # Dereceli TFT, LoL dereceli grubuna karışmaz
+        # Ranked TFT does not mix into the LoL ranked group
         self.assertEqual([i["id"] for i in items if i["groupCode"] == "ranked"], [420])
         for qid in (1220, 1110, 1210, 700):
             self.assertNotIn(qid, by_id, qid)

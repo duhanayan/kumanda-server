@@ -1,15 +1,15 @@
-"""Kumanda - dosya yolları ve erişim kodu.
+"""Kumanda - file paths and access key.
 
-Yazılabilir veriler (.kumanda_key, autopilot.json, debug/):
-  - Kaynaktan çalışırken (python3 server.py) eskisi gibi depo klasöründe durur.
-  - Paketlenmiş uygulamada (PyInstaller) kullanıcıya özel veri klasöründe durur:
+Writable data (.kumanda_key, autopilot.json, debug/):
+  - Running from source (python3 server.py): in the repo folder, as before.
+  - Packaged app (PyInstaller): in the per-user data folder:
       macOS   ~/Library/Application Support/Kumanda
       Windows %APPDATA%\\Kumanda
-      Linux   ~/.local/share/kumanda  ($XDG_DATA_HOME varsa onun altında)
-  - KUMANDA_DATA_DIR ortam değişkeni ikisini de geçersiz kılar.
+      Linux   ~/.local/share/kumanda  (under $XDG_DATA_HOME if set)
+  - The KUMANDA_DATA_DIR environment variable overrides both.
 
-Telefonun eşleşmesi bozulmasın diye kod, iki klasör arasında (yoksa) kopyalanır.
-Sadece Python'un yerleşik kütüphanelerini kullanır.
+So the phone's pairing survives, the key is copied between the two folders (if missing).
+Uses only the Python standard library.
 """
 
 import ntpath
@@ -21,7 +21,7 @@ import sys
 
 KEY_NAME = ".kumanda_key"
 AUTO_NAME = "autopilot.json"
-# Eşleşmeyi/ayarları korumak için taşınan dosyalar
+# Files migrated to keep pairing/settings
 MIGRATED = (KEY_NAME, AUTO_NAME)
 
 
@@ -30,14 +30,14 @@ def is_frozen():
 
 
 def resource_dir(here):
-    """Salt okunur dosyaların (web/) kökü: paketlenmişse PyInstaller'ın açtığı klasör."""
+    """Root of the read-only files (web/): the folder PyInstaller unpacks to, if packaged."""
     return getattr(sys, "_MEIPASS", None) or here
 
 
 def user_data_dir(platform=None, env=None, home=None):
-    """İşletim sistemine göre kullanıcıya özel veri klasörü (oluşturmaz).
+    """Per-user data folder for the OS (does not create it).
 
-    Yol, hedef platformun kurallarıyla birleştirilir (testlerde başka platform sorulabilir).
+    The path is joined with the target platform's rules (tests may ask for another platform).
     """
     platform = platform or sys.platform
     env = os.environ if env is None else env
@@ -52,7 +52,7 @@ def user_data_dir(platform=None, env=None, home=None):
 
 
 def migrate(src_dir, dst_dir, names=MIGRATED):
-    """src'de olup dst'de olmayan dosyaları kopyalar (üzerine yazmaz). Kopyalananları döndürür."""
+    """Copies files that are in src but not in dst (never overwrites). Returns the copied ones."""
     copied = []
     if not src_dir or not dst_dir or os.path.abspath(src_dir) == os.path.abspath(dst_dir):
         return copied
@@ -71,12 +71,12 @@ def migrate(src_dir, dst_dir, names=MIGRATED):
 
 
 def resolve_data_dir(here, frozen=None, env=None, platform=None, home=None):
-    """Yazılabilir veri klasörünü seçer, gerekirse oluşturur ve eski kodu taşır.
+    """Picks the writable data folder, creates it if needed and migrates the old key.
 
-    - Kaynaktan: depo klasörü (geriye uyumlu). Depoda kod olup kullanıcı klasöründe
-      yoksa oraya da kopyalanır; böylece sonradan kurulan uygulama aynı kodla açılır.
-    - Paketlenmiş: kullanıcı klasörü. Orada kod yoksa KUMANDA_LEGACY_DIR'den
-      (verilmişse) kopyalanır.
+    - From source: the repo folder (backward compatible). If the repo has a key and the user folder
+      does not, it is copied there too, so a later installed app opens with the same key.
+    - Packaged: the user folder. If it has no key, it is copied from KUMANDA_LEGACY_DIR
+      (if given).
     """
     env = os.environ if env is None else env
     frozen = is_frozen() if frozen is None else frozen
@@ -97,7 +97,7 @@ def resolve_data_dir(here, frozen=None, env=None, platform=None, home=None):
 
 
 # ---------------------------------------------------------------------------
-# Erişim kodu
+# Access key
 # ---------------------------------------------------------------------------
 def new_key():
     return secrets.token_urlsafe(6)
@@ -130,7 +130,7 @@ def load_or_create_key(path):
 
 
 def rotate_key(path, old=None):
-    """Yeni kod üretip yazar; eskisiyle aynı çıkmasını engeller."""
+    """Generates and writes a new key; never the same as the old one."""
     key = new_key()
     while key == old:
         key = new_key()

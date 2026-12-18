@@ -28,12 +28,12 @@ class KeepAwakeTest(unittest.TestCase):
     def test_holds_during_match_phases_and_releases_after(self):
         ka = self.make()
         self.assertFalse(ka.tick())
-        self.assertEqual(self.backend.calls, [], "lobide engel yok")
+        self.assertEqual(self.backend.calls, [], "no hold in the lobby")
         for phase in ("Matchmaking", "ReadyCheck", "ChampSelect", "InProgress"):
             self.phase = phase
             self.assertTrue(ka.tick())
-        self.assertEqual(self.backend.calls, ["hold"] * 4, "her denetimde yenilenir (Windows sayacı)")
-        self.assertEqual(len(self.logs), 1, "yalnız başlarken bir kez yazılır")
+        self.assertEqual(self.backend.calls, ["hold"] * 4, "renewed on every check (Windows timer)")
+        self.assertEqual(len(self.logs), 1, "logged once, only at start")
         self.phase = "EndOfGame"
         self.assertFalse(ka.tick())
         self.assertEqual(self.backend.calls[-1], "release")
@@ -88,7 +88,7 @@ class BackendTest(unittest.TestCase):
         b.release()
         self.assertFalse(proc.alive)
         b.hold()
-        self.assertEqual(len(started), 2, "bırakıldıktan sonra yeniden başlar")
+        self.assertEqual(len(started), 2, "starts again after release")
 
     def test_windows_resets_idle_timer(self):
         calls = []
@@ -113,8 +113,8 @@ class FakeProcessInfo:
 
 
 class AppNapTest(unittest.TestCase):
-    """Menü çubuğunda gizli duran uygulamayı macOS App Nap'e alıp ağ sunucusunu uyutuyordu: telefon bağlanamıyor,
-    menüden açılan pencere boş kalıyordu."""
+    """macOS App Nap put the app hidden in the menu bar to sleep, along with its network server: the phone could
+    not connect and the window opened from the menu stayed blank."""
 
     def setUp(self):
         awake._app_nap_activity = None
@@ -124,7 +124,7 @@ class AppNapTest(unittest.TestCase):
         pi = FakeProcessInfo()
         self.assertTrue(awake.prevent_app_nap(pi, platform="darwin"))
         self.assertTrue(awake.prevent_app_nap(pi, platform="darwin"))
-        self.assertEqual(len(pi.calls), 1, "etkinlik bir kez başlar, uygulama boyunca tutulur")
+        self.assertEqual(len(pi.calls), 1, "the activity starts once and is held for the app's lifetime")
         options = pi.calls[0][0]
         self.assertEqual(options & 0x00FFFFFF & ~(1 << 20), options & 0x00FFFFFF)
         self.assertFalse(options & (1 << 20), "sistem uykusu engellenmez")

@@ -1,4 +1,4 @@
-"""Bildirim olay tespiti: maç bulundu, yasaklama/seçim sırası, tekrar önleme, otomatik mod gövdeleri."""
+"""Notification event detection: match found, ban/pick turn, dedupe, auto mode bodies."""
 import json
 import os
 import sys
@@ -25,7 +25,7 @@ def session(phase, actions, me=2, game_id=555, left_ms=30000, stamp_ms=None):
             "actions": actions}
 
 
-# Dereceli seçmeli akış: PLANNING → yasaklar (hepsi aynı anda) → seçimler
+# Ranked draft flow: PLANNING → bans (all at once) → picks
 def draft(phase, ban_state, pick_state, me=2):
     bans = [action(i, c, "ban", *ban_state.get(c, (False, False))) for i, c in enumerate(range(0, 10))]
     picks = [action(10 + c, c, "pick", *pick_state.get(c, (False, False))) for c in range(0, 10)]
@@ -42,14 +42,14 @@ class ReadyCheckTest(unittest.TestCase):
         self.assertEqual(out[0]["dedupe"], str(int(NOW + 1)))
         self.assertFalse(out[0]["auto"])
         self.assertEqual(out[0]["expiresIn"], 15)
-        # aynı kabul ekranı sürerken tekrar yok
+        # no repeat while the same accept screen lasts
         self.assertEqual(d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW + 2), [])
         self.assertEqual(d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW + 3), [])
 
     def test_new_ready_check_after_requeue(self):
         d = ev.EventDetector()
         first = d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW)
-        d.update("Matchmaking", now=NOW + 12)  # biri reddetti, sıraya geri dönüldü
+        d.update("Matchmaking", now=NOW + 12)  # someone declined, back in queue
         second = d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW + 40)
         self.assertEqual(len(second), 1)
         self.assertNotEqual(first[0]["dedupe"], second[0]["dedupe"])
@@ -61,7 +61,7 @@ class ReadyCheckTest(unittest.TestCase):
 
     def test_late_none_in_same_ready_check_still_notifies_once(self):
         d = ev.EventDetector()
-        self.assertEqual(d.update("ReadyCheck", {}, now=NOW), [])  # yanıt henüz okunamadı
+        self.assertEqual(d.update("ReadyCheck", {}, now=NOW), [])  # response not readable yet
         self.assertEqual(len(d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW + 1)), 1)
         self.assertEqual(d.update("ReadyCheck", {"playerResponse": "None"}, now=NOW + 2), [])
 
@@ -77,7 +77,7 @@ class ReadyCheckTest(unittest.TestCase):
         d = ev.EventDetector()
         out = d.update("ReadyCheck", {"playerResponse": "None"},
                        autopilot={"enabled": False, "autoAccept": True}, now=NOW)
-        self.assertTrue(out[0]["auto"])  # otomatik kabul, otomatik moddan bağımsız
+        self.assertTrue(out[0]["auto"])  # auto accept, independent of auto mode
 
     def test_client_offline_resets(self):
         d = ev.EventDetector()
@@ -89,7 +89,7 @@ class ReadyCheckTest(unittest.TestCase):
 class TurnTest(unittest.TestCase):
     def test_planning_intent_does_not_trigger(self):
         d = ev.EventDetector()
-        # PLANNING'de benim pick eylemim isInProgress olsa bile (gösterme) bildirim yok
+        # no notification in PLANNING even if my pick action is isInProgress (hover)
         s = draft("PLANNING", {}, {2: (True, False)})
         self.assertEqual(d.update("ChampSelect", session=s, now=NOW), [])
 
@@ -103,7 +103,7 @@ class TurnTest(unittest.TestCase):
         self.assertEqual(out[0]["expiresIn"], 29)
         self.assertEqual(d.update("ChampSelect", session=draft("BAN_PICK", bans_live, {}), now=NOW + 2), [])
         bans_done = {c: (False, True) for c in range(10)}
-        # Başkasının seçimi: bana bildirim yok
+        # Someone else's pick: no notification for me
         self.assertEqual(d.update("ChampSelect", session=draft("BAN_PICK", bans_done, {0: (True, False)}), now=NOW + 5), [])
         out = d.update("ChampSelect", session=draft("BAN_PICK", bans_done, {1: (False, True), 2: (True, False)}), now=NOW + 9)
         self.assertEqual([(e["event"], e["dedupe"]) for e in out], [("pick_turn", "12")])
@@ -120,7 +120,7 @@ class TurnTest(unittest.TestCase):
         s1 = draft("BAN_PICK", live, {})
         self.assertEqual(len(d.update("ChampSelect", session=s1, now=NOW)), 1)
         s2 = draft("BAN_PICK", live, {})
-        s2["gameId"] = 556  # yeni maç: eylem kimlikleri baştan başlar
+        s2["gameId"] = 556  # new match: action ids start over
         self.assertEqual(len(d.update("ChampSelect", session=s2, now=NOW + 60)), 1)
 
     def test_dodge_then_same_session_notifies_again(self):
@@ -134,7 +134,7 @@ class TurnTest(unittest.TestCase):
         d = ev.EventDetector()
         s = draft("BAN_PICK", {2: (True, False)}, {})
         d.update("ChampSelect", session=s, now=NOW)
-        d.update("ChampSelect", session=None, now=NOW + 1)  # istek düştü
+        d.update("ChampSelect", session=None, now=NOW + 1)  # request dropped
         self.assertEqual(d.update("ChampSelect", session=s, now=NOW + 2), [])
 
     def test_min_expiration(self):
@@ -159,7 +159,7 @@ class TurnTest(unittest.TestCase):
         self.assertEqual((out[0]["event"], out[0]["auto"]), ("pick_turn", True))
 
     def test_recorded_practice_session(self):
-        """Kaydedilmiş gerçek anlık görüntüler (antrenman, tek seçim, eylem kimliği 0)."""
+        """Recorded real snapshots (practice tool, single pick, action id 0)."""
         with open(os.path.join(FIXTURES, "champselect_practice.json"), encoding="utf-8") as f:
             snaps = json.load(f)
         d = ev.EventDetector()
@@ -194,12 +194,12 @@ class GameStartTest(unittest.TestCase):
 
     def test_not_on_reconnect_or_when_opened_in_game(self):
         d = ev.EventDetector()
-        self.assertEqual(d.update("InProgress", now=NOW), [])  # masaüstü oyun sırasında açıldı
+        self.assertEqual(d.update("InProgress", now=NOW), [])  # desktop app started during the game
         self.assertEqual(d.update("Reconnect", now=NOW + 1), [])
         self.assertEqual(d.update("InProgress", now=NOW + 2), [])
         d = ev.EventDetector()
         d.update("Lobby", now=NOW)
-        self.assertEqual(d.update("GameStart", now=NOW + 1), [])  # özel oyun lobiden (seçimsiz) sayılmaz
+        self.assertEqual(d.update("GameStart", now=NOW + 1), [])  # custom game from the lobby (no select): not counted
 
 
 if __name__ == "__main__":

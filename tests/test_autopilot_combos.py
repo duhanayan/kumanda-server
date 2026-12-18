@@ -1,8 +1,8 @@
-"""Otomatik mod: kombinasyon testleri (sahte şampiyon seçimi).
+"""Auto mode: combination tests (fake champion select).
 
-Her rol × listedeki şampiyonun durumu (boş, yasaklı, rakipte, takım arkadaşında, arkadaşın
-gösterdiği, seçilemez, benim gösterdiğim) × aşama (gösterme, yasak, seçim, kilit sonrası) ×
-büyü/rün seçimleri × oturum değişimi ve hata durumları.
+Each role × state of the listed champion (free, banned, on the enemy team, on a teammate, hovered by
+a teammate, not pickable, hovered by me) × phase (hover, ban, pick, after lock) ×
+spell/rune choices × session changes and error cases.
 """
 import itertools
 import os
@@ -21,8 +21,8 @@ import server  # noqa: E402
 
 
 class ServerTime:
-    """server.py'nin gördüğü `time`: yalnız sleep değişir, gerisi gerçek time modülü. server.time global time
-    modülü olduğundan mock.patch.object(server.time, "sleep") süreçteki bütün iş parçacıklarını etkilerdi."""
+    """The `time` that server.py sees: only sleep changes, the rest is the real time module. server.time is the
+    global time module, so mock.patch.object(server.time, "sleep") would affect every thread in the process."""
 
     def __init__(self, sleep):
         self.sleep = sleep
@@ -33,20 +33,20 @@ class ServerTime:
 
 ME = 2
 ROLES = list(ap.ROLES)
-# Şampiyonlar: A, B, C listede; X dışarıda
+# Champions: A, B, C are in the list; X is not
 A, B, C, X = 101, 102, 103, 999
 CHAMPS = [{"id": i, "name": f"C{i}"} for i in (A, B, C, X, 201, 202, 203, 11)]
 
 
 class Sim:
-    """Şampiyon seçimi istemcisi: oturum, seçilebilir/yasaklanabilir listeler, istek kaydı."""
+    """Champion select client: session, pickable/bannable lists, request log."""
 
     def __init__(self, session, pickable=None, bannable=None, fail=()):
         self.session = session
         self.pickable = pickable
         self.bannable = bannable
         self.calls = []
-        self.fail = list(fail)  # sırayla dönecek hata kodları (PATCH actions)
+        self.fail = list(fail)  # error codes to return in order (PATCH actions)
 
     def get(self, path, timeout=5):
         if path == "/lol-champ-select/v1/session":
@@ -133,9 +133,9 @@ class Base(unittest.TestCase):
         return [e["code"] for e in server._auto_events]
 
 
-# Listedeki ilk şampiyonun (A) durumu → oturuma nasıl yansır
+# State of the first listed champion (A) → how it shows in the session
 def blocker(state, cid, kind):
-    """(myTeam ekleri, theirTeam, tamamlanmış diğer eylemler, pickable, bannable, benim intent)"""
+    """(myTeam extras, theirTeam, other completed actions, pickable, bannable, my intent)"""
     mt, tt, acts, pick, ban, my_intent = [], [], [], None, None, 0
     if state == "banned":
         acts.append(act(50, "ban", actor=7, in_progress=False, completed=True, champion=cid))
@@ -145,9 +145,9 @@ def blocker(state, cid, kind):
     elif state == "mate_locked":
         mt.append(member(3, "TOP", cid))
         acts.append(act(52, "pick", actor=3, in_progress=False, completed=True, champion=cid))
-    elif state == "mate_hovering":  # arkadaş sırası gelmeden gösteriyor
+    elif state == "mate_hovering":  # teammate hovers before their turn
         mt.append(member(3, "TOP", 0, cid))
-    elif state == "mate_picking":  # arkadaş şu an seçiyor ama kilitlemedi
+    elif state == "mate_picking":  # teammate is picking now but has not locked
         mt.append(member(3, "TOP", cid))
         acts.append(act(53, "pick", actor=3, in_progress=True, completed=False, champion=cid))
     elif state == "not_owned":
@@ -162,10 +162,10 @@ STATES = ["free", "banned", "enemy_locked", "mate_locked", "mate_hovering", "mat
 
 
 class PickCombos(Base):
-    """Rol × ilk tercihin durumu × ikinci tercihin durumu → kilitlenen şampiyon."""
+    """Role × state of the first choice × state of the second choice → locked champion."""
 
-    # Seçimde atlatan durumlar: yasaklı, alınmış, takım arkadaşının gösterdiği/seçtiği (kapma),
-    # seçilemez. Benim gösterdiğim atlatmaz.
+    # States that skip a champion at pick: banned, taken, hovered/picked by a teammate (no stealing),
+    # not pickable. My own hover does not skip.
     PICK_BLOCKS = {"banned", "enemy_locked", "mate_locked", "mate_hovering", "mate_picking", "not_owned"}
 
     def expected_pick(self, s1, s2):
@@ -186,7 +186,7 @@ class PickCombos(Base):
                 pickable = None
                 if pick1 is not None or pick2 is not None:
                     pickable = [i for i in (A, B, C) if not (i == A and s1 == "not_owned") and not (i == B and s2 == "not_owned")]
-                # İki arkadaş aynı hücreyi kullanmasın
+                # Two teammates must not use the same cell
                 for m in mt2:
                     m["cellId"] = 4
                 for a in acts2:
@@ -212,7 +212,7 @@ class PickCombos(Base):
                 sim = self.run_cs(Sim(sess))
                 self.assertEqual(sim.patches(), [])
                 self.assertEqual(self.codes(), ["no_champion_left"])
-                # tekrar denemez, kaydı tekrar yazmaz
+                # does not retry, does not rewrite the record
                 self.run_cs(sim)
                 self.assertEqual(self.codes(), ["no_champion_left"])
 
@@ -254,7 +254,7 @@ class PickCombos(Base):
 
 
 class BanCombos(Base):
-    # Yasakta atlatan durumlar: zaten yasaklı/alınmış, arkadaşın gösterdiği, yasaklanamaz, kendi gösterdiğim
+    # States that skip a champion at ban: already banned/taken, hovered by a teammate, not bannable, my own hover
     BAN_BLOCKS = {"banned", "enemy_locked", "mate_locked", "mate_hovering", "mate_picking", "not_owned", "my_intent"}
 
     def test_matrix(self):
@@ -277,7 +277,7 @@ class BanCombos(Base):
                 my_intent = my1 or my2
                 sess = session(role, [acts1 + acts2 + [act(9, "ban")]], mt1 + mt2, tt1 + tt2, my_intent=my_intent)
                 sim = self.run_cs(Sim(sess, bannable=bannable))
-                # Tek bir şampiyon gösterilebilir: ikisi de "benim gösterdiğim" ise yalnız A engellidir
+                # Only one champion can be hovered: if both are "hovered by me", only A is blocked
                 s2_blocks = s2 in self.BAN_BLOCKS and not (s1 == s2 == "my_intent")
                 want = A if s1 not in self.BAN_BLOCKS else B if not s2_blocks else C
                 self.assertEqual(sim.patches(), [(9, {"championId": want, "completed": True})])
@@ -285,7 +285,7 @@ class BanCombos(Base):
     def test_ban_and_pick_lists_are_separate(self):
         self.settings({"BOTTOM": {"picks": [A], "bans": []}})
         sim = self.run_cs(Sim(session("BOTTOM", [[act(9, "ban")]])))
-        self.assertEqual(sim.patches(), [], "yasak listesi boşsa yasak sana kalır")
+        self.assertEqual(sim.patches(), [], "with an empty ban list the ban is left to you")
         self.reset_done()
         self.settings({"BOTTOM": {"picks": [], "bans": [B]}})
         sim = self.run_cs(Sim(session("BOTTOM", [[act(9, "pick")]])))
@@ -297,7 +297,7 @@ class BanCombos(Base):
         sim = Sim(session("UTILITY", [[act(8, "ban")], [act(9, "pick", in_progress=False)]]))
         self.run_cs(sim)
         self.assertEqual(sim.patches(), [(8, {"championId": A, "completed": True})])
-        # yasak bitti, sıra seçimde: A yasaklandığı için B
+        # ban done, now the pick: B because A was banned
         sim.session = session("UTILITY", [[ban_done], [act(9, "pick")]])
         self.run_cs(sim)
         self.assertEqual(sim.patches()[-1], (9, {"championId": B, "completed": True}))
@@ -312,7 +312,7 @@ class PlanningCombos(Base):
                 pickable = [B, C] if s1 == "not_owned" else None
                 sim = Sim(session(role, [[act(9, "pick", in_progress=False)]], phase="PLANNING"), pickable=pickable)
                 self.run_cs(sim)
-                self.run_cs(sim)  # ikinci döngüde tekrar göstermez
+                self.run_cs(sim)  # does not hover again on the second loop
                 want = B if s1 == "not_owned" else A
                 self.assertEqual(sim.patches(), [(9, {"championId": want})])
 
@@ -323,7 +323,7 @@ class PlanningCombos(Base):
         self.reset_done()
         self.settings({"JUNGLE": {"picks": [A]}})
         sim = self.run_cs(Sim(session("JUNGLE", [[act(9, "pick", in_progress=False)]], phase="PLANNING", my_intent=B)))
-        self.assertEqual(sim.calls, [], "kullanıcı kendisi bir şampiyon gösteriyorsa ezilmez")
+        self.assertEqual(sim.calls, [], "a champion the user hovers themselves is not overridden")
 
     def test_nothing_is_locked_during_planning(self):
         self.settings({"TOP": {"picks": [A], "bans": [B]}})
@@ -349,7 +349,7 @@ class LoadoutCombos(Base):
                     self.settings({role: {"picks": [{"id": A, "spells": spells, "runes": runes}, {"id": B}]}})
                     sim = Sim(self.locked_session(role, A))
                     self.run_cs(sim)
-                    self.run_cs(sim)  # bir kez uygulanır
+                    self.run_cs(sim)  # applied once
                     self.assertEqual(self.spell_calls, [(spells, "CLASSIC")] if spells else [])
                     self.assertEqual(len(self.rec_calls), 1 if runes == "recommended" else 0)
                     if self.rec_calls:
@@ -358,10 +358,10 @@ class LoadoutCombos(Base):
                     self.assertEqual(page_puts, [("PUT", "/lol-perks/v1/currentpage", 55)] if runes == "55" else [])
 
     def test_not_applied_before_lock(self):
-        """Seçim sırasında gösterilen (henüz kilitlenmemiş) şampiyona büyü/rün uygulanmaz."""
+        """Spells/runes are not applied to a champion hovered during pick (not locked yet)."""
         self.settings({"MIDDLE": {"picks": [{"id": A, "spells": [4, 14], "runes": "55"}]}})
         sess = session("MIDDLE", [[act(9, "pick", in_progress=True, champion=A)]], my_champion=A)
-        server._auto_done["actions"].add(9)  # kendi sıramızı zaten işledik (ör. kullanıcı elle gösteriyor)
+        server._auto_done["actions"].add(9)  # our own turn is already handled (e.g. the user hovers by hand)
         server._auto_done["session"] = 42
         sim = self.run_cs(Sim(sess))
         self.assertEqual(self.spell_calls, [])
@@ -372,7 +372,7 @@ class LoadoutCombos(Base):
                                             {"id": B, "spells": [4, 7], "runes": "none"}]}})
         sim = Sim(self.locked_session("MIDDLE", A))
         self.run_cs(sim)
-        sim.session = self.locked_session("MIDDLE", B)  # takas
+        sim.session = self.locked_session("MIDDLE", B)  # swap
         self.run_cs(sim)
         self.assertEqual(self.spell_calls, [([4, 14], "CLASSIC"), ([4, 7], "CLASSIC")])
 
@@ -411,14 +411,14 @@ class LoadoutCombos(Base):
 
 class SessionCombos(Base):
     def test_new_session_without_ids_starts_fresh(self):
-        """Kaçış/yeniden sıra: oturum kimliği yoksa ya da aynı kalsa bile yeni seçimde tekrar çalışır."""
+        """Dodge/requeue: runs again on a new select even if the session id is missing or unchanged."""
         self.settings({"MIDDLE": {"picks": [A]}})
         sim = Sim(session("MIDDLE", [[act(1, "pick")]], gid=0))
         server.lcu = sim
         with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: "ChampSelect" if p == "/lol-gameflow/v1/gameflow-phase" else Sim.get(sim, p)):
             server._auto["enabled"] = True
             server.autopilot_tick()
-            # oyuncu kaçtı: lobiye dönüş
+            # a player dodged: back to the lobby
         sim.session = None
         with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: "Lobby" if p == "/lol-gameflow/v1/gameflow-phase" else None):
             server.autopilot_tick()
@@ -476,7 +476,7 @@ class ReadyCheckCombos(Base):
 
 
 class PushCombos(unittest.TestCase):
-    """Bildirim: otomatik mod halledecekse sıra bildirimi 'otomatik' işaretli olmalı; halledemeyecekse değil."""
+    """Notification: if auto mode will handle the turn, the turn notification is marked 'auto'; otherwise not."""
 
     def test_matrix(self):
         for role, has_picks, has_bans, enabled in itertools.product(ROLES + [""], [True, False], [True, False], [True, False]):
@@ -505,7 +505,7 @@ class SettingsCombos(unittest.TestCase):
                 if bad_spells or smite_missing or bad_runes:
                     with self.assertRaises(ap.InvalidSettings):
                         ap.validate(raw)
-                    # diskten yüklerken hata vermez, hatalı kısmı bırakır
+                    # loading from disk does not fail, it drops the bad part
                     pick = ap.load(raw)["roles"][role]["picks"][0]
                     self.assertEqual(pick["spells"], [] if bad_spells or smite_missing else clean)
                     self.assertEqual(pick["runes"], "none" if bad_runes else rune_str)

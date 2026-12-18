@@ -26,7 +26,7 @@ class Clock:
 
 
 class Opener:
-    """Sahte gönderici: sırayla verilen durum kodlarını döndürür, gönderilenleri saklar."""
+    """Fake sender: returns the given status codes in order, keeps what was sent."""
 
     def __init__(self, *statuses):
         self.statuses = list(statuses)
@@ -107,7 +107,7 @@ class ReportTest(unittest.TestCase):
         r = t.queue[0]["body"]["reports"][0]
         self.assertEqual((r["kind"], r["type"], r["fatal"]), ("crash_log", "RuntimeError", True))
         self.assertNotIn("Ali", r["stack"])
-        t2 = make(d)  # ikinci açılış: aynı içerik yeniden gönderilmez
+        t2 = make(d)  # second start: the same content is not sent again
         t2.take_crash_log()
         self.assertEqual(t2.pending, {})
 
@@ -143,7 +143,7 @@ class SendTest(unittest.TestCase):
         t.collect()
         t.send()
         self.assertEqual(len(t.queue), 1)
-        t.send()  # bekleme süresi dolmadı: denenmez
+        t.send()  # backoff not over: not tried
         self.assertEqual(len(op.sent), 1)
         clock.t += 61
         t.send()
@@ -231,7 +231,7 @@ class PerfTest(unittest.TestCase):
         self.assertEqual(body["process"], {"samples": 2, "cpu_avg": 3.0, "cpu_max": 4.0, "rss_avg_mb": 110.0,
                                            "rss_max_mb": 120.0})
         self.assertEqual(body["screens"], [])
-        self.assertIsNone(t.perf_body())  # sıfırlandı
+        self.assertIsNone(t.perf_body())  # reset
 
     def test_rss_is_measured_on_this_os(self):
         m = tm.rss_mb()
@@ -249,7 +249,7 @@ class PerfTest(unittest.TestCase):
 
 
 class EndpointTest(unittest.TestCase):
-    """Masaüstü sayfasının anahtarları: GET/POST /api/desktop/telemetry (yalnız bu bilgisayardan)."""
+    """Desktop page switches: GET/POST /api/desktop/telemetry (from this computer only)."""
 
     @classmethod
     def setUpClass(cls):
@@ -286,11 +286,11 @@ class EndpointTest(unittest.TestCase):
         with mock.patch.object(s, "SERVER_NAME", "Ayse-PC"), mock.patch.dict(s._phone, {"name": "Ayse's iPhone"}), \
                 mock.patch.object(s.PUSH.devices, "all", lambda: [{"name": "Ayse Pixel 9"}, {"name": "X"}, {}]):
             secrets = s.telemetry_secrets()
-            line = tm.scrub("eşleşme: Ayse's iPhone bağlandı; Bilgisayar: Ayse-PC; cihaz kaydedildi (Ayse Pixel 9)",
+            line = tm.scrub("pairing: Ayse's iPhone connected; Computer: Ayse-PC; device saved (Ayse Pixel 9)",
                             secrets)
         for leak in ("Ayse's iPhone", "Ayse-PC", "Ayse Pixel 9", "Ayse"):
             self.assertNotIn(leak, line)
-        self.assertNotIn("X", secrets)  # çok kısa adlar sıradan sözcükleri silmesin
+        self.assertNotIn("X", secrets)  # very short names must not erase ordinary words
         self.assertEqual(secrets[0], s.ACCESS_KEY)
 
     def test_switches(self):

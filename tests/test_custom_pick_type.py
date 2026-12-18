@@ -1,4 +1,4 @@
-"""Özel oyunda seçim türü: kurarken seçilir; lobide değiştirmek lobiyi yeniden açar ve botları geri ekler."""
+"""Pick type in custom games: chosen at creation; changing it in the lobby recreates the lobby and re-adds bots."""
 import os
 import sys
 import tempfile
@@ -46,21 +46,21 @@ class PickTypeTest(unittest.TestCase):
         self.assertEqual(server.pick_type_of({"pickType": "AllRandomPickStrategy"}), "allRandom")
         self.assertEqual(server.pick_type_of({"pickType": "TournamentPickStrategy"}), "tournament")
         self.assertIsNone(server.pick_type_of({}))
-        # customMutatorName ya da oturumdaki gameTypeConfig kimliği
+        # customMutatorName or the gameTypeConfig id in the session
         self.assertEqual(server.pick_type_of({"pickType": "", "customMutatorName": "GAME_CFG_DRAFT_TOURNAMENT"}), "tournament")
         self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_DRAFT_STD"}), "draft")
         self.assertEqual(server.pick_type_of({"customMutatorName": "GAME_CFG_PICK_BLIND"}), "blind")
         self.assertEqual(server.pick_type_of({"pickType": ""}, 4), "allRandom")
         self.assertEqual(server.pick_type_of({"pickType": ""}, 18), "draft")
         self.assertIsNone(server.pick_type_of({"pickType": ""}, 999))
-        # Güncel istemci: tür kuyruktan anlaşılır (istemcinin kendi kurduğu Draft lobisi: 3110 +
+        # Current client: the type comes from the queue (a Draft lobby the client created itself: 3110 +
         # customMutatorName "TeamBuilderDraftPickStrategy")
         for qid, pick in ((3100, "blind"), (3110, "draft"), (3120, "allRandom"), (3130, "tournament")):
             self.assertEqual(server.pick_type_of({"queueId": qid, "pickType": "", "customMutatorName": ""}), pick)
         self.assertEqual(server.pick_type_of({"queueId": 3110, "customMutatorName": "TeamBuilderDraftPickStrategy"}), "draft")
 
     def test_create_with_pick_type(self):
-        # Her tür kendi kuyruğuyla ve o kuyruğun gameTypeConfig kimliğiyle kurulur
+        # Each type is created with its own queue and that queue's gameTypeConfig id
         for pick, qid, mutator in (("blind", 3100, 19), ("draft", 3110, 18), ("allRandom", 3120, 21),
                                    ("tournament", 3130, 6), (None, 3100, 19)):
             with self.subTest(pick=pick):
@@ -99,7 +99,7 @@ class PickTypeTest(unittest.TestCase):
         self.assertEqual(self.run_action(fake, {"type": "change_pick_type", "pickType": "draft"}), (200, {"botsMissing": 1}))
 
     def test_change_detects_type_from_queue(self):
-        # İstemcinin kurduğu Draft lobisi (3110): Draft seçmek bir şey yapmaz, Blind lobiyi 3100'le yeniden açar
+        # Draft lobby created by the client (3110): choosing Draft does nothing, Blind recreates the lobby with 3100
         lb = sr_lobby("")
         lb["gameConfig"]["queueId"] = 3110
         fake = FakeLCU(lb)

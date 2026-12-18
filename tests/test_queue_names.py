@@ -1,4 +1,4 @@
-"""Mod adları telefonun dilinde (CommunityDragon), istemcinin adları yedek."""
+"""Mode names in the phone's language (CommunityDragon), the client's names as fallback."""
 
 import threading
 import unittest
