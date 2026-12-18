@@ -311,6 +311,18 @@ def note_demand():
     _demand_at = time.time()
 
 
+def someone_looking(now=None):
+    """Did the phone or the visible window ask within DEMAND_WINDOW?"""
+    return 0 <= (now or time.time()) - _demand_at < DEMAND_WINDOW
+
+
+# While the client is closed and nobody is looking, background loops that only need to notice the client starting
+# check this rarely (each check can mean a process scan). Auto accept / auto mode keep a shorter wait: a match can be
+# found soon after the client starts.
+OFFLINE_IDLE_WAIT = 60.0      # s: keep awake, notification-only auto loop
+OFFLINE_AUTO_WAIT = 30.0      # s: auto accept or auto mode on
+
+
 # Several loops (phone polling, auto mode, analysis, window) ask for the same data; selected GET paths are cached
 # for this many seconds. Every command (non-GET request) clears the cache: the phone sees its own change at once.
 # Short ones merge repeats of the same moment; long ones are rarely changing data.
@@ -384,7 +396,7 @@ class LCU:
                 telemetry.count("lcu.found")
                 telemetry.trail("conn", "lcu found")
             self._found = (found[0], found[1], now) if found else None
-            watched = 0 <= now - _demand_at < DEMAND_WINDOW
+            watched = someone_looking(now)
             self._discover_retry_at = 0 if found else now + (
                 DISCOVER_RETRY_SECONDS if watched else DISCOVER_IDLE_RETRY_SECONDS)
             return found
@@ -2495,15 +2507,34 @@ AUTO_IDLE_TICK = 5.0   # s
 _auto_phase = {"last": None}  # phase seen by the last tick
 
 
+def autopilot_offline_wait():
+    """Seconds to wait after a tick found no client: longer while nobody looks (each try can mean a process scan);
+    0 (normal timing) if someone is looking or the client is known."""
+    if lcu.port is not None or someone_looking():
+        return 0
+    return OFFLINE_AUTO_WAIT if _auto.get("enabled") or _auto.get("autoAccept") else OFFLINE_IDLE_WAIT
+
+
 def autopilot_loop():
     seqs = None
+    offline = False
     while True:
-        timeout = AUTO_TIMED_TICK if _auto_phase["last"] in AUTO_TIMED_PHASES else AUTO_IDLE_TICK
-        seqs = loop_wait(1, timeout, seqs=seqs)
+        backoff = autopilot_offline_wait() if offline else 0
+        if backoff:
+            # Woken early when the event stream comes up or the phone / window starts asking (they find the client).
+            seqs = _seqs(("state",))
+            end = time.monotonic() + backoff
+            while time.monotonic() < end and not someone_looking() and lcu.port is None:
+                if wait_topics(("state",), seqs, min(5.0, end - time.monotonic())):
+                    break
+        else:
+            timeout = AUTO_TIMED_TICK if _auto_phase["last"] in AUTO_TIMED_PHASES else AUTO_IDLE_TICK
+            seqs = loop_wait(1, timeout, seqs=seqs)
+        offline = False
         try:
             autopilot_tick()
         except LCUOffline:
-            pass
+            offline = True
         except Exception as e:  # automation must never take the server down
             auto_log(f"Error: {e}", "error", error=str(e))
             time.sleep(3)
@@ -3946,6 +3977,8 @@ def _without_ticking(v):
 
 
 def _on_lcu_event(uri, event_type, data):
+    if uri == "/lol-gameflow/v1/gameflow-phase":
+        _awake_wake.set()
     if uri in TICKING_URIS:
         mark = json.dumps([event_type, _without_ticking(data)], sort_keys=True, default=str)
         if _ticking_seen.get(uri) == mark:
@@ -4079,6 +4112,15 @@ def wait_for_changes(topics, since, wait, clock=time.monotonic):
 
 KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
                                  backend=awake_mod.default_backend())
+_awake_wake = threading.Event()  # set on a game phase event: keep-awake checks at once
+
+
+def keep_awake_interval():
+    """Keep-awake check interval: the usual 20 s while the client is known or someone looks, else 60 s (with the
+    client closed each check can mean a process scan)."""
+    if lcu.port is not None or someone_looking():
+        return awake_mod.CHECK_EVERY
+    return OFFLINE_IDLE_WAIT
 
 
 def client_launch():
@@ -4779,7 +4821,9 @@ def make_server(port=None, host="0.0.0.0", background=True):
         _autopilot_started = True
         threading.Thread(target=autopilot_loop, name="autopilot", daemon=True).start()
         threading.Thread(target=analysis_loop, name="analysis", daemon=True).start()
-        threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
+        threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,),
+                         kwargs={"wake": _awake_wake, "interval": keep_awake_interval},
+                         name="keep-awake", daemon=True).start()
         threading.Thread(target=EVENTS.run, name="lcu-events", daemon=True).start()
     return server
 
