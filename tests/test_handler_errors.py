@@ -55,6 +55,21 @@ class HandlerErrorTest(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertEqual(body["code"], "INTERNAL")
 
+    def test_internal_lookup_error_is_500_not_400(self):
+        for exc in (KeyError("id"), TypeError("x"), ValueError("y")):
+            with self.subTest(exc=type(exc).__name__), mock.patch.object(server, "DATA_DIR", self.tmp.name), \
+                    mock.patch.object(server, "do_action", side_effect=exc):
+                status, body = self.request("/api/action", {"type": "accept"})
+                self.assertEqual((status, body["code"]), (500, "INTERNAL"))
+        with open(os.path.join(self.tmp.name, "error.log"), encoding="utf-8") as f:
+            self.assertIn("KeyError", f.read())
+
+    def test_malformed_field_is_still_400(self):
+        status, body = self.request("/api/action", {"type": "hover", "actionId": "x", "championId": 1})
+        self.assertEqual((status, body["code"]), (400, "BAD_REQUEST"))
+        status, body = self.request("/api/action", {"type": "lock", "championId": 1})
+        self.assertEqual((status, body["code"]), (400, "BAD_REQUEST"))
+
     def test_action_receives_body(self):
         with mock.patch.object(server, "do_action", return_value=(200, {})) as act:
             status, body = self.request("/api/action", {"type": "accept"})

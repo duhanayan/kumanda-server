@@ -258,6 +258,43 @@ def err(code, message, **params):
     return body
 
 
+class BadInput(ValueError):
+    """A phone command has a missing or malformed field: answered 400 BAD_REQUEST. Any other error inside a
+    command is a bug and goes to the 500 path (error.log, error report)."""
+
+
+_REQUIRED = object()
+
+
+def _int_arg(a, key, default=_REQUIRED):
+    """Integer field of a phone command; BadInput if missing (and no default) or not a number."""
+    v = a.get(key, default) if isinstance(a, dict) else default
+    if v is _REQUIRED:
+        raise BadInput(f"missing {key}")
+    if isinstance(v, bool):
+        raise BadInput(f"invalid {key}")
+    try:
+        return int(v)
+    except (TypeError, ValueError, OverflowError):
+        raise BadInput(f"invalid {key}") from None
+
+
+def _str_arg(a, key, default=None):
+    """Text field of a phone command (or [default] when missing); BadInput for another type (lists, objects)."""
+    v = a.get(key, default) if isinstance(a, dict) else default
+    if v is not None and not isinstance(v, str):
+        raise BadInput(f"invalid {key}")
+    return v
+
+
+def _int_list_arg(a, key):
+    """List of integers field of a phone command; BadInput if missing or malformed."""
+    v = a.get(key) if isinstance(a, dict) else None
+    if not isinstance(v, list):
+        raise BadInput(f"invalid {key}")
+    return [_int_arg({"x": x}, "x") for x in v]
+
+
 # The process scan is costly while the client is closed (PowerShell on Windows when the cheap ctypes check is unsure):
 # when nobody is looking (phone not polling, window hidden) background loops trigger it at this interval. While
 # someone looks, DISCOVER_RETRY_SECONDS.
@@ -1128,8 +1165,8 @@ def validate_page(primary, sub, ids):
 
 def save_page(a):
     """Saves the rune page built in the editor and makes it current."""
-    primary, sub = int(a["primaryStyleId"]), int(a["subStyleId"])
-    ids = [int(x) for x in a["selectedPerkIds"]]
+    primary, sub = _int_arg(a, "primaryStyleId"), _int_arg(a, "subStyleId")
+    ids = _int_list_arg(a, "selectedPerkIds")
     if not validate_page(primary, sub, ids):
         return 400, err("RUNES_INVALID", "Rune selection is incomplete or invalid")
     name = (str(a.get("name") or "").strip() or KUMANDA_PAGE)[:40]
@@ -1143,7 +1180,7 @@ def save_page(a):
         status, data = lcu.request("POST", "/lol-perks/v1/pages", body)
         page_id = data.get("id") if isinstance(data, dict) else None
     else:
-        page_id = int(target)
+        page_id = _int_arg(a, "pageId")
         page = next((p for p in lcu.get("/lol-perks/v1/pages") or [] if p["id"] == page_id), None)
         if not page or not page.get("isEditable"):
             return 400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")
@@ -1197,7 +1234,7 @@ def _apply_to_custom_page(a, champ, r, perks):
     target = next((p for p in pages if p.get("isEditable") and not p.get("isTemporary")
                    and p.get("name", "").startswith(KUMANDA_PAGE)), None)
     if not target and a.get("overwritePageId") is not None:
-        target = next((p for p in pages if p["id"] == int(a["overwritePageId"]) and p.get("isEditable")), None)
+        target = next((p for p in pages if p["id"] == _int_arg(a, "overwritePageId") and p.get("isEditable")), None)
         if not target:
             return None, (400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")), None
     if target:
@@ -1215,7 +1252,7 @@ def apply_recommended(a):
         return 400, err("PICK_CHAMPION_FIRST", "Pick a champion first")
     mode, map_id = current_map()
     recs = recommended_pages(me["championId"], me["position"], map_id)
-    idx = int(a.get("index", 0))
+    idx = _int_arg(a, "index", 0)
     if not 0 <= idx < len(recs):
         return 400, err("RECOMMENDATION_NOT_FOUND", "Recommendation not found")
     r = recs[idx]
@@ -2068,6 +2105,8 @@ def save_autopilot(a):
         new = autopilot.validate(a)
     except autopilot.InvalidSettings as e:
         return 400, err(e.code, e.text)
+    except (TypeError, ValueError, AttributeError):
+        raise BadInput("invalid settings") from None
     _auto.clear()
     _auto.update(new)
     with open(AUTO_FILE, "w") as f:
@@ -2849,12 +2888,12 @@ def _bot_params(a):
     diff = a.get("difficulty") or "RSINTERMEDIATE"
     team = str(a.get("team") or "100")
     if diff not in BOT_DIFFICULTIES or team not in ("100", "200"):
-        raise ValueError("invalid bot settings")
+        raise BadInput("invalid bot settings")
     position = str(a.get("position") or "").upper()
     if position not in BOT_LANES:
         position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
     # The client's LolLobbyLobbyBotParams shape; the role cannot be empty
-    return {"championId": int(a["championId"]), "botDifficulty": diff, "teamId": team,
+    return {"championId": _int_arg(a, "championId"), "botDifficulty": diff, "teamId": team,
             "position": position, "botUuid": a.get("botUuid") or ""}
 
 
@@ -2863,17 +2902,17 @@ def bot_add(a):
 
 
 def _required_id(a, key):
-    """Required id field (text or number) -> text. ValueError (400) if missing, empty or another type."""
-    v = a[key]
+    """Required id field (text or number) -> text. BadInput (400) if missing, empty or another type."""
+    v = a.get(key)
     if isinstance(v, bool) or not isinstance(v, (str, int)) or str(v) == "":
-        raise ValueError(f"invalid {key}")
+        raise BadInput(f"invalid {key}")
     return str(v)
 
 
 def bot_remove(a):
     uuid, team = quote(_required_id(a, "botUuid"), safe=""), str(a.get("team") or "100")
     if team not in ("100", "200"):
-        raise ValueError("invalid team")
+        raise BadInput("invalid team")
     name = quote(str(a.get("internalName") or ""), safe="")
     # Bots have an empty summonerInternalName; try the paths the client accepts in turn
     status, data = 404, None
@@ -3192,7 +3231,9 @@ def set_quickplay_slot(a):
 
     If the other slot has the same role the two slots swap roles (as the client does); the same champion
     cannot be in both slots. A changed slot gets the client's recommended runes and role-fitting spells."""
-    index = a["index"]  # KeyError if missing -> 400 BAD_REQUEST
+    index = a.get("index")
+    if index is None:
+        raise BadInput("missing index")
     if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < QP_SLOT_COUNT:
         return 400, err("INVALID_SLOT", "Invalid slot")
     pos = a.get("position")
@@ -3395,9 +3436,9 @@ MEMBER_OPS = {"member_kick": "kick", "member_promote": "promote"}
 
 def lobby_member_action(a):
     """The leader kicks another lobby player, gives them the lead, or grants/revokes their invite permission."""
-    sid = int(a["summonerId"])
+    sid = _int_arg(a, "summonerId")
     if a["type"] == "member_invite":
-        op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(a.get("op"))
+        op = {"grant": "grant-invite", "revoke": "revoke-invite"}.get(_str_arg(a, "op"))
         if not op:
             return 400, err("INVALID_OP", "Invalid operation")
     else:
@@ -3420,9 +3461,9 @@ def lobby_member_action(a):
 def do_action(a):
     t = a.get("type")
     if t == "create_lobby":
-        return lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": int(a["queueId"])})
+        return lcu.request("POST", "/lol-lobby/v2/lobby", {"queueId": _int_arg(a, "queueId")})
     if t == "create_custom":
-        p = CUSTOM_PRESETS.get(a.get("preset"))
+        p = CUSTOM_PRESETS.get(_str_arg(a, "preset"))
         if not p:
             return 400, err("UNKNOWN_CUSTOM_MODE", "Unknown custom mode")
         pick = a.get("pickType") or "blind"
@@ -3438,7 +3479,7 @@ def do_action(a):
     if t == "quit_champselect":
         return quit_champ_select()
     if t == "positions":
-        p1, p2 = a.get("first", "UNSELECTED"), a.get("second", "UNSELECTED")
+        p1, p2 = _str_arg(a, "first", "UNSELECTED"), _str_arg(a, "second", "UNSELECTED")
         if p1 not in POSITIONS or p2 not in POSITIONS:
             return 400, err("INVALID_POSITION", "Invalid role")
         return lcu.request(
@@ -3457,10 +3498,10 @@ def do_action(a):
     if t == "decline":
         return lcu.request("POST", "/lol-matchmaking/v1/ready-check/decline")
     if t == "hover":
-        aid, cid = int(a["actionId"]), int(a["championId"])
+        aid, cid = _int_arg(a, "actionId"), _int_arg(a, "championId")
         return lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{aid}", {"championId": cid})
     if t == "lock":
-        aid, cid = int(a["actionId"]), int(a["championId"])
+        aid, cid = _int_arg(a, "actionId"), _int_arg(a, "championId")
         # Note: ".../actions/{id}/complete" returns 204 and does nothing.
         # Sending the champion and "completed" in one request works.
         return lcu.request(
@@ -3468,11 +3509,11 @@ def do_action(a):
             {"championId": cid, "completed": True},
         )
     if t == "bench_swap":
-        return bench_swap(int(a["championId"]))
+        return bench_swap(_int_arg(a, "championId"))
     if t == "reroll":
         return reroll()
     if t == "spells":
-        s1, s2 = int(a["spell1"]), int(a["spell2"])
+        s1, s2 = _int_arg(a, "spell1"), _int_arg(a, "spell2")
         mode, _ = current_map()
         allowed = {s["id"] for s in spells_for_mode(mode)}
         if s1 not in allowed or s2 not in allowed or s1 == s2:
@@ -3480,13 +3521,13 @@ def do_action(a):
         return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
                            {"spell1Id": s1, "spell2Id": s2})
     if t == "rune_page":
-        return lcu.request("PUT", "/lol-perks/v1/currentpage", int(a["pageId"]))
+        return lcu.request("PUT", "/lol-perks/v1/currentpage", _int_arg(a, "pageId"))
     if t == "apply_runes":
         return apply_recommended(a)
     if t == "save_page":
         return save_page(a)
     if t == "skin":
-        return set_skin(int(a["skinId"]))
+        return set_skin(_int_arg(a, "skinId"))
     if t == "bot_add":
         return bot_add(a)
     if t == "bot_remove":
@@ -3498,18 +3539,18 @@ def do_action(a):
     if t == "send_message":
         body = a.get("body")
         if body is not None and not isinstance(body, str):
-            raise ValueError("invalid message")
+            raise BadInput("invalid message")
         return send_message(_required_id(a, "conversationId"), body, bool(a.get("group")))
     if t == "invite":
-        return invite(int(a["summonerId"]))
+        return invite(_int_arg(a, "summonerId"))
     if t == "invite_answer":
-        op = a.get("op")
+        op = _str_arg(a, "op")
         if op not in ("accept", "decline"):
             return 400, err("INVALID_OP", "Invalid operation")
         inv = quote(_required_id(a, "invitationId"), safe="")
         return lcu.request("POST", f"/lol-lobby/v2/received-invitations/{inv}/{op}")
     if t == "swap":
-        kind, op, sid = a.get("kind"), a.get("op"), int(a["id"])
+        kind, op, sid = _str_arg(a, "kind"), _str_arg(a, "op"), _int_arg(a, "id")
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
             return 400, err("INVALID_SWAP", "Invalid swap request")
         return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
@@ -4426,11 +4467,14 @@ class Handler(BaseHTTPRequestHandler):
             fn = {"/api/push/register": push_register, "/api/push/presence": push_presence}.get(u.path, push_unregister)
             return self._send(*fn(body))
         t0 = time.monotonic()
-        body = {}
         try:
             body = json.loads(self._raw_body or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
+        except ValueError:  # UnicodeDecodeError and JSONDecodeError are ValueErrors too
+            _note_command({}, 400, "BAD_REQUEST", t0)
+            return self._send(400, {"ok": False, "message": "Bad request", "code": "BAD_REQUEST"})
+        try:
             if body.get("type") == "send_message":
                 self._wake = ("state", "desktop", "chat")
             before = OUTCOME.before(body) if _outcome_wanted() else None
@@ -4440,8 +4484,9 @@ class Handler(BaseHTTPRequestHandler):
         except LCUOffline:
             _note_command(body, 503, "CLIENT_NOT_FOUND", t0)
             return self._send(503, {"ok": False, "message": "League client not found", "code": "CLIENT_NOT_FOUND"})
-        except (KeyError, ValueError, TypeError):
-            _note_command(body if isinstance(body, dict) else {}, 400, "BAD_REQUEST", t0)
+        except BadInput:
+            # Only a malformed field is the phone's fault; any other error goes to _guarded (500, error.log, report).
+            _note_command(body, 400, "BAD_REQUEST", t0)
             return self._send(400, {"ok": False, "message": "Bad request", "code": "BAD_REQUEST"})
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None

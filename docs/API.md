@@ -542,7 +542,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `BAD_KEY` | Wrong access key | |
 | `CLIENT_NOT_FOUND` | League client not found | |
 | `CLIENT_LAUNCH_FAILED` | The League client couldn't be started (`500`, `/api/client/launch`) | |
-| `BAD_REQUEST` | Bad request | |
+| `BAD_REQUEST` | Bad request: the body is not a JSON object, or a command field is missing or has the wrong type. Any other error inside a command is `500 INTERNAL` | |
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
 | `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |

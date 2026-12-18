@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Bugs inside commands are reported:** any `KeyError`, `ValueError` or `TypeError` inside a phone command used to be answered as `400 BAD_REQUEST` with no log, hiding real bugs. Now only a missing or malformed field is `400 BAD_REQUEST`; anything else is `500 INTERNAL`, written to `error.log` and sent as an error report.
 - **Fewer list reloads on the phone:** every request to the desktop (even a refused one, a pair request or a push presence update) reported friends and chat as changed, so the app reloaded both lists after every hover or lock. Now only accepted requests wake waiters, commands wake the phone state and the window, and only sending a chat message marks chat as changed.
 - **Match analysis no longer hangs on "loading":** an unexpected answer from the client while reading one player's data left that player in flight forever, so the analysis never finished. Each part (name, rank, recent games, mastery) now fails on its own, the rest of the player still shows, and the player is read again next time.
 - **Auto mode survives a half-filled champion select:** when the client sent `null` for the action list or a team (it does while champion select starts), auto mode logged an error and paused for 3 s; rune and spell helpers, bench swap and reroll could fail the same way. They now read the same cleaned-up session as the phone's champion select screen.
