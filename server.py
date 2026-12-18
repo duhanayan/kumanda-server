@@ -306,6 +306,10 @@ class LCU:
         self._pool_lock = threading.Lock()
         self._get_cache = {}  # (path, raw) -> (time, status, body)
         self._get_lock = threading.Lock()
+        self._client_id = None  # (port, password) of the last client connected to
+        # Called (without arguments) when a different client process is found (new port or password): a client
+        # restart, a patch or another account. Static data kept from the old client is dropped there.
+        self.on_new_client = None
 
     def discover(self):
         """Finds port and password of the running client. macOS/Linux: the `ps` command line. Windows: a ctypes
@@ -446,6 +450,10 @@ class LCU:
                 self.port, token = found
                 self.token = token
                 self.auth = "Basic " + base64.b64encode(f"riot:{token}".encode()).decode()
+                if self._client_id != (self.port, token):
+                    self._client_id = (self.port, token)
+                    if self.on_new_client is not None:
+                        self.on_new_client()
             port = self.port
             data = json.dumps(body).encode() if body is not None else None
             t0 = time.monotonic()
@@ -543,22 +551,67 @@ class ByteLRU:
         return key in self._items
 
 
+# Static client data (champions, queues, spells, runes, locale, chat id): {key: value}. Only non-empty values are
+# kept; it is dropped when another client process is found (restart, patch, other account). Images live in "icons".
 _cache = {"champions": None, "queues": None, "icons": ByteLRU(ICON_CACHE_BYTES)}
-_cache_lock = threading.Lock()
+_cache_lock = threading.Lock()  # guards the dicts below; never held during a client request
+_static_locks = {}   # key -> Lock: one fetch per key at a time, other keys are not blocked
+_static_misses = {}  # key -> (monotonic time, empty value): an empty read is retried after STATIC_MISS_TTL
+_static_gen = [0]    # bumped on forget_static_data: a fetch that started before it does not store its result
+STATIC_MISS_TTL = 5.0  # s: the client answers empty while it starts; ask again soon, not on every request
+
+
+def static_data(key, fetch):
+    """Cached `fetch()` result for [key]. The fetch runs outside the shared lock (a slow client read for one key
+    does not stall the others) and once at a time per key. Empty results are not kept (only for STATIC_MISS_TTL)."""
+    value = _cache.get(key)
+    if value:
+        return value
+    with _cache_lock:
+        lock = _static_locks.setdefault(key, threading.Lock())
+    with lock:
+        value = _cache.get(key)
+        if value:
+            return value
+        miss = _static_misses.get(key)
+        if miss and key not in _cache and 0 <= time.monotonic() - miss[0] < STATIC_MISS_TTL:
+            return miss[1]
+        gen = _static_gen[0]
+        value = fetch()
+        with _cache_lock:
+            if gen == _static_gen[0]:
+                if value:
+                    _cache[key] = value
+                    _static_misses.pop(key, None)
+                else:
+                    _static_misses[key] = (time.monotonic(), value)
+        return value
+
+
+def forget_static_data():
+    """Another client process was found: champions, queues, spells, runes, locale and the chat id may differ."""
+    with _cache_lock:
+        _static_gen[0] += 1
+        for key in [k for k in _cache if k != "icons"]:
+            _cache.pop(key, None)
+        _cache.update(champions=None, queues=None)
+        _static_misses.clear()
+    _qp_owned.update(at=0.0, ids=[])
+
+
+lcu.on_new_client = forget_static_data
 
 
 def champions():
-    with _cache_lock:
-        if _cache["champions"] is None:
-            data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
-            # Suggestions the client uses in its own role filter (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
-            pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
-            items = [{"id": c["id"], "name": c["name"],
-                      "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
-                     for c in data if 0 < c.get("id", -1) < 10000]
-            if items:
-                _cache["champions"] = sorted(items, key=lambda c: c["name"])
-        return _cache["champions"] or []
+    def fetch():
+        data = lcu.get("/lol-game-data/assets/v1/champion-summary.json") or []
+        # Suggestions the client uses in its own role filter (TOP, JUNGLE, MIDDLE, BOTTOM, UTILITY)
+        pos = lcu.get("/lol-perks/v1/recommended-champion-positions") or {}
+        items = [{"id": c["id"], "name": c["name"],
+                  "positions": (pos.get(str(c["id"])) or {}).get("recommendedPositions") or []}
+                 for c in data if 0 < c.get("id", -1) < 10000]
+        return sorted(items, key=lambda c: c["name"])
+    return static_data("champions", fetch) or []
 
 
 # Mode groups: language independent code -> fallback name (web/app translate the code themselves)
@@ -674,39 +727,37 @@ def queue_group(q):
 
 
 def queues():
-    with _cache_lock:
-        if _cache["queues"] is None:
-            data = lcu.get("/lol-game-queues/v1/queues") or []
-            items = []
-            for q in data:
-                if q.get("queueAvailability") != "Available":
-                    continue
-                if q.get("category") not in ("PvP", "VersusAi"):
-                    continue  # "Custom" queues are built separately from presets
-                mode = (q.get("gameMode") or "").upper()
-                qtype = (q.get("type") or "").upper()
-                name = q.get("description") or q.get("name") or q.get("shortName")
-                # Skip tutorial and Clash (needs registration) modes and unnamed ones (incl. TFT tutorial)
-                if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
-                        or "Clash" in name):
-                    continue
-                group = queue_group(q)
-                # mapId/gameMode: the "arena" group also collects event modes (e.g. 18v18 "Arena 3x6" on
-                # Summoner's Rift); the app picks map and subtitle from these. Old apps ignore them.
-                items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
-                              "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
-                              "gameMode": mode or None})
+    def fetch():
+        data = lcu.get("/lol-game-queues/v1/queues") or []
+        items = []
+        for q in data:
+            if q.get("queueAvailability") != "Available":
+                continue
+            if q.get("category") not in ("PvP", "VersusAi"):
+                continue  # "Custom" queues are built separately from presets
+            mode = (q.get("gameMode") or "").upper()
+            qtype = (q.get("type") or "").upper()
+            name = q.get("description") or q.get("name") or q.get("shortName")
+            # Skip tutorial and Clash (needs registration) modes and unnamed ones (incl. TFT tutorial)
+            if (not name or mode.startswith("TUTORIAL") or "TUTORIAL" in qtype or "CLASH" in qtype
+                    or "Clash" in name):
+                continue
+            group = queue_group(q)
+            # mapId/gameMode: the "arena" group also collects event modes (e.g. 18v18 "Arena 3x6" on
+            # Summoner's Rift); the app picks map and subtitle from these. Old apps ignore them.
+            items.append({"id": q["id"], "name": name, "group": GROUP_NAMES[group], "groupCode": group,
+                          "mapId": q.get("mapId") if isinstance(q.get("mapId"), int) else None,
+                          "gameMode": mode or None})
 
-            def order(q):
-                return (
-                    GROUP_ORDER.index(q["groupCode"]),
-                    QUEUE_ORDER.index(q["id"]) if q["id"] in QUEUE_ORDER else 99,
-                    q["name"],
-                )
+        def order(q):
+            return (
+                GROUP_ORDER.index(q["groupCode"]),
+                QUEUE_ORDER.index(q["id"]) if q["id"] in QUEUE_ORDER else 99,
+                q["name"],
+            )
 
-            if items:
-                _cache["queues"] = sorted(items, key=order)
-        return _cache["queues"] or []
+        return sorted(items, key=order)
+    return static_data("queues", fetch) or []
 
 
 # Language of the requesting phone (X-Kumanda-Lang header or ?lang=); mode names are given in it.
@@ -739,15 +790,14 @@ def mode_list():
 
 def all_queue_names():
     """Names of all queues (custom included) in the client language: {id: name}"""
-    with _cache_lock:
-        if not _cache.get("queue_names"):
-            names = {}
-            for q in lcu.get("/lol-game-queues/v1/queues") or []:
-                n = q.get("description") or q.get("name") or q.get("shortName")
-                if n and isinstance(q.get("id"), int):
-                    names[q["id"]] = n
-            _cache["queue_names"] = names
-        return _cache["queue_names"]
+    def fetch():
+        names = {}
+        for q in lcu.get("/lol-game-queues/v1/queues") or []:
+            n = q.get("description") or q.get("name") or q.get("shortName")
+            if n and isinstance(q.get("id"), int):
+                names[q["id"]] = n
+        return names
+    return static_data("queue_names", fetch)
 
 
 def queue_label(queue_id):
@@ -921,10 +971,7 @@ def current_map():
 
 
 def all_spells():
-    with _cache_lock:
-        if "spells" not in _cache:
-            _cache["spells"] = lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or []
-        return _cache["spells"]
+    return static_data("spells", lambda: lcu.get("/lol-game-data/assets/v1/summoner-spells.json") or [])
 
 
 def spells_for_mode(mode):
@@ -937,18 +984,15 @@ def spells_for_mode(mode):
 
 def perk_info():
     """Rune and rune tree names/icons: {id: {name, icon}}"""
-    with _cache_lock:
-        if "perks" not in _cache:
-            info = {}
-            for p in lcu.get("/lol-game-data/assets/v1/perks.json") or []:
-                info[p["id"]] = {"name": p.get("name", ""), "icon": p.get("iconPath", "")}
-            styles = (lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
-            for s in styles:
-                info[s["id"]] = {"name": s.get("name", ""), "icon": s.get("iconPath", "")}
-            if info:
-                _cache["perks"] = info
-            return info
-        return _cache["perks"]
+    def fetch():
+        info = {}
+        for p in lcu.get("/lol-game-data/assets/v1/perks.json") or []:
+            info[p["id"]] = {"name": p.get("name", ""), "icon": p.get("iconPath", "")}
+        styles = (lcu.get("/lol-game-data/assets/v1/perkstyles.json") or {}).get("styles", [])
+        for s in styles:
+            info[s["id"]] = {"name": s.get("name", ""), "icon": s.get("iconPath", "")}
+        return info
+    return static_data("perks", fetch)
 
 
 def my_champ_info():
@@ -1036,9 +1080,10 @@ def _plain(text):
 
 def rune_tree():
     """All trees for the rune editor: keystone, rows and stat shards."""
-    with _cache_lock:
-        if "tree" in _cache:
-            return _cache["tree"]
+    return static_data("tree", _fetch_rune_tree)
+
+
+def _fetch_rune_tree():
     perks = {p["id"]: p for p in lcu.get("/lol-perks/v1/perks") or []}
     styles = []
     for s in lcu.get("/lol-perks/v1/styles") or []:
@@ -1057,9 +1102,6 @@ def rune_tree():
             "id": s["id"], "name": s.get("name", ""), "icon": s.get("iconPath", ""),
             "allowedSubStyles": s.get("allowedSubStyles", []), "slots": slots,
         })
-    if styles:
-        with _cache_lock:
-            _cache["tree"] = styles
     return styles
 
 
@@ -1757,10 +1799,7 @@ GROUP_CHAT_CODES = {"championSelect": "champ_select", "customGame": "lobby", "lo
 
 
 def my_chat_id():
-    with _cache_lock:
-        if "chat_me" not in _cache:
-            _cache["chat_me"] = (lcu.get("/lol-chat/v1/me") or {}).get("pid")
-        return _cache["chat_me"]
+    return static_data("chat_me", lambda: (lcu.get("/lol-chat/v1/me") or {}).get("pid"))
 
 
 def friends_state():
@@ -2749,11 +2788,8 @@ def server_version():
 
 
 def client_locale():
-    """The client's locale (e.g. "tr_TR"). Fetched once and kept."""
-    with _cache_lock:
-        if not _cache.get("locale"):
-            _cache["locale"] = (lcu.get("/riotclient/region-locale") or {}).get("locale") or None
-        return _cache["locale"]
+    """The client's locale (e.g. "tr_TR"). Fetched once per client and kept."""
+    return static_data("locale", lambda: (lcu.get("/riotclient/region-locale") or {}).get("locale") or None)
 
 
 BOT_DIFFICULTIES = ("RSINTRO", "RSBEGINNER", "RSINTERMEDIATE")
