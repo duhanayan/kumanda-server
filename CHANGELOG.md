@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Past match analysis is developer-only:** `/api/analysis?test=<gameId>` (analyze a past match, which starts a full analysis) now works only with `KUMANDA_DEV=1`; in regular builds the parameter is ignored. Unused code was removed.
 - **Clearer errors:** a request body over 64 KiB now gets `413` with code `BODY_TOO_LARGE` instead of `BAD_REQUEST`; a command the League client did not answer in time keeps status `504` but now carries `code: "CLIENT_TIMEOUT"`; and if the client closes while `/api/state` is being built the phone gets `{"connected": false}` instead of a `503` error.
 - **Bounded player caches:** the caches of player names and profile icons grew with every player seen and were never emptied. They now keep at most 1000 names and 2000 summoner entries, dropping the oldest.
 - **Lighter wait after launching League from the phone:** while the Riot Client waited for sign-in, the desktop app scanned for the League process every 2 s for up to 5 minutes. It now checks every 2 s for the first 30 s, then every 5 and 10 s, and scans for League only once the Riot Client is signed in.

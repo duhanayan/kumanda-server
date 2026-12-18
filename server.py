@@ -934,10 +934,6 @@ def custom_label(gc):
     return CUSTOM_NAMES[code], code
 
 
-def custom_name(gc):
-    return custom_label(gc)[0]
-
-
 _names = {}
 NAMES_MAX = 1000  # lookup caches keep at most this many entries (the oldest written go first)
 
@@ -2137,11 +2133,6 @@ def parse_notice(text):
     return text, None
 
 
-def translate_notice(text):
-    """Normalizes client notices to fallback text (unknown ones stay as they are)."""
-    return parse_notice(text)[0]
-
-
 def mark_read(conv_id):
     """Marks a chat opened on the phone as read in the client.
 
@@ -3120,7 +3111,7 @@ def available_bots():
 BOT_LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
 
 
-def _default_bot_position(team, taken):
+def _default_bot_position(taken):
     """First free role in the team for a bot without one; Middle if all are taken.
     The client rejects an empty role (400 BAD_JSON_FORMAT)."""
     return next((lane for lane in BOT_LANES if lane not in taken), "MIDDLE")
@@ -3140,7 +3131,7 @@ def _bot_params(a):
         raise BadInput("invalid bot settings")
     position = str(a.get("position") or "").upper()
     if position not in BOT_LANES:
-        position = _default_bot_position(team, _team_bot_positions(team, a.get("botUuid") or ""))
+        position = _default_bot_position(_team_bot_positions(team, a.get("botUuid") or ""))
     # The client's LolLobbyLobbyBotParams shape; the role cannot be empty
     return {"championId": _int_arg(a, "championId"), "botDifficulty": diff, "teamId": team,
             "position": position, "botUuid": a.get("botUuid") or ""}
@@ -3929,11 +3920,6 @@ def connected_phone(now=None):
         if not _phone["ip"] or now - _phone["seen"] > PHONE_WINDOW:
             return None
         return {"name": _phone["name"], "web": _phone["web"]}
-
-
-def note_phone(ip, now=None):
-    """Backward compatibility (tests): records an unnamed phone."""
-    claim_phone(ip, now=now)
 
 
 def phone_count(now=None):
@@ -4781,7 +4767,8 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/rune-tree":
                     return self._send(200, rune_tree())
                 if u.path == "/api/analysis":
-                    test = qs.get("test", [""])[0]
+                    # ?test=<gameId>: analysis of a past match, for development only (it starts a full analysis).
+                    test = qs.get("test", [""])[0] if dev_mode() else ""
                     return self._send(200, analysis_state(test if test.isdigit() else None))
                 if u.path == "/asset":
                     p = qs.get("p", [""])[0]

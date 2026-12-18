@@ -81,6 +81,16 @@ class HandlerErrorTest(unittest.TestCase):
             status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 200})
         self.assertEqual((status, body["code"]), (413, "BODY_TOO_LARGE"))
 
+    def test_past_match_analysis_only_in_dev_mode(self):
+        with mock.patch.object(server, "analysis_state", return_value={"status": "idle"}) as state, \
+                mock.patch.object(server, "dev_mode", return_value=False):
+            self.assertEqual(self.request("/api/analysis?test=123")[0], 200)
+            state.assert_called_once_with(None)
+        with mock.patch.object(server, "analysis_state", return_value={"status": "idle"}) as state, \
+                mock.patch.object(server, "dev_mode", return_value=True):
+            self.request("/api/analysis?test=123")
+            state.assert_called_once_with("123")
+
     def test_rejected_post_still_answers(self):
         status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 2000}, key="wrong")
         self.assertEqual(status, 401)
