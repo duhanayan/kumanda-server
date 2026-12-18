@@ -7,7 +7,7 @@ Server: telemetry/ (Cloudflare Worker, reports.leagueremote.com). Contract: docs
   A repeated error sends one report + a counter.
 * Performance summaries (on by default, can be turned off): request times per endpoint (histogram), LCU request
   times, process CPU and memory, startup time, quality counters (client connection lost, League launch time,
-  failed commands...). An hourly summary, not raw rows. The partial summary is written to disk every few minutes;
+  failed commands...). An hourly summary, not raw rows. The partial summary is written to disk every minute;
   if the computer shuts down it is sent on the next launch.
 * Setup info (every report): OS version and build, CPU, cores, memory (GB), graphics card and driver,
   motherboard model, WebView and League client version, language. No computer name, no serial number.
@@ -49,11 +49,13 @@ SCHEMA = 1
 SETTINGS_NAME = "telemetry.json"
 QUEUE_NAME = "telemetry-queue.json"
 PARTIAL_NAME = "telemetry-perf.json"  # partial performance summary (survives shutdown)
+PENDING_NAME = "telemetry-errors.json"  # errors waiting for their post (survive a kill or a power cut)
 QUEUE_MAX = 20
 FLUSH_DELAY = 15  # wait this long after a new error (errors arriving together go in one post)
 ERROR_EVERY = 300
 PERF_EVERY = 3600
-PARTIAL_EVERY = 300
+# Every minute, so a power cut, a Windows shutdown or a killed process loses at most a minute of the summary.
+PARTIAL_EVERY = 60
 SAMPLE_EVERY = 60
 MAX_PENDING = 30
 LOG_LINES = 30
@@ -335,6 +337,7 @@ class Telemetry:
         self.settings_path = os.path.join(data_dir, SETTINGS_NAME)
         self.queue_path = os.path.join(data_dir, QUEUE_NAME)
         self.partial_path = os.path.join(data_dir, PARTIAL_NAME)
+        self.pending_path = os.path.join(data_dir, PENDING_NAME)
         self.system = {}
         self.trail_items = []  # (monotonic, kind, text)
         self.context_provider = None  # context added to every report (e.g. phase)
@@ -343,11 +346,16 @@ class Telemetry:
         if not isinstance(self.queue, list):
             self.queue = []
         self.pending = {}  # fingerprint → report (with counter)
+        # Errors a killed run had not posted yet: they go with the first post of this run.
+        restored = self._load(self.pending_path, []) if self.enabled("errors") else []
+        for i, r in enumerate(restored[:MAX_PENDING] if isinstance(restored, list) else []):
+            if isinstance(r, dict):
+                self.pending[("restored", i)] = r
         self._reset_perf()
         self.retry_at = 0
         self.backoff = 60
         self.last_error_flush = clock()
-        self.flush_at = None
+        self.flush_at = clock() + FLUSH_DELAY if self.pending else None
         self.sent = 0
         self.last_status = None
         self._wake = threading.Event()
@@ -405,6 +413,7 @@ class Telemetry:
                 self._save(self.queue_path, self.queue)
             if not self.enabled("errors"):
                 self.pending = {}
+                self._remove(self.pending_path)
                 self.queue = [q for q in self.queue if q.get("path") != "/v1/errors"]
             if not self.enabled("perf"):
                 self._reset_perf()
@@ -501,8 +510,12 @@ class Telemetry:
                 self.pending[key] = {"kind": kind, "fatal": bool(fatal), "at": int(self.clock()), "type": type_,
                                      "message": message, "stack": stack, "context": ctx, "log": lines[-40:],
                                      "count": 1, "trail": self._trail_for_report() if log else []}
+            new = p is None and key in self.pending
+            snapshot = list(self.pending.values()) if new else None
             if self.flush_at is None:
                 self.flush_at = self.clock() + FLUSH_DELAY
+        if new:  # a new error is on disk at once (a repeat only raises a counter: not worth a write)
+            self._save(self.pending_path, snapshot)
         self._wake.set()
 
     def exception(self, kind, exc, fatal=False, context=None, tb=None):
@@ -654,8 +667,12 @@ class Telemetry:
         self._enqueue("/v1/perf", body)
 
     def _drop_partial(self):
+        self._remove(self.partial_path)
+
+    @staticmethod
+    def _remove(path):
         try:
-            os.remove(self.partial_path)
+            os.remove(path)
         except OSError:
             pass
 
@@ -675,6 +692,8 @@ class Telemetry:
             self.last_error_flush = self.clock()
         for i in range(0, len(reports), 10):
             self._enqueue("/v1/errors", {**self.envelope(), "reports": reports[i:i + 10]})
+        if reports:
+            self._remove(self.pending_path)  # now in the queue file
         if perf and self.enabled("perf"):
             body = self.perf_body()
             if body:
