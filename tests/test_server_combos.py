@@ -408,7 +408,7 @@ class StateCombosTest(Base, StateShape):
         self.use(offline=True)
         self.assertEqual(set(server.build_state()), {"connected"})
 
-    def test_offline_mid_build_raises_for_503(self):
+    def test_client_closing_mid_build_reads_as_disconnected(self):
         lcu = self.use(base_routes("Lobby"))
         real = lcu.request
 
@@ -418,8 +418,8 @@ class StateCombosTest(Base, StateShape):
             return real(method, path, *a, **k)
 
         lcu.request = flaky
-        with self.assertRaises(server.LCUOffline):
-            server.build_state()
+        self.assertEqual(server.build_state(), {"connected": False},
+                         "the same answer as a closed client, not a 503 the app shows as an error")
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +632,8 @@ class ActionCombosTest(HttpBase):
                     self.use(action_routes(), write=(code, data))
                     status, body = self.action({"type": t, **args})
                     self.assertEqual(status, 200)
-                    self.assertEqual((body["ok"], body["status"], body["code"]), (False, code, None), body)
+                    want_code = "CLIENT_TIMEOUT" if (code, data) == (504, None) else None
+                    self.assertEqual((body["ok"], body["status"], body["code"]), (False, code, want_code), body)
                     self.assertEqual(body["message"], data.get("message") if isinstance(data, dict) else None)
 
     def test_client_offline_is_503(self):

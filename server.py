@@ -3279,18 +3279,29 @@ def lobby_members(lb, gc, is_custom):
     return out
 
 
+def _disconnected_state():
+    difflog.note_phase(None)
+    st = {"connected": False}
+    # If League was launched from the phone: Riot Client starting / waiting for sign-in / League starting.
+    stage = LAUNCHER.stage()
+    if stage:
+        st["launch"] = {"stage": stage}
+    return st
+
+
 def build_state():
     try:
         phase = difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase"))
     except LCUOffline:
-        difflog.note_phase(None)
-        st = {"connected": False}
-        # If League was launched from the phone: Riot Client starting / waiting for sign-in / League starting.
-        stage = LAUNCHER.stage()
-        if stage:
-            st["launch"] = {"stage": stage}
-        return st
+        return _disconnected_state()
+    try:
+        return _build_connected_state(phase)
+    except LCUOffline:
+        # The client closed while the state was being read: the same answer as a closed client (not a 503).
+        return _disconnected_state()
 
+
+def _build_connected_state(phase):
     LAUNCHER.reset_stage()
     st = {"connected": True, "phase": phase or "None",
           "locale": client_locale(),
@@ -4663,7 +4674,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, err("BAD_REQUEST", "Bad request"))
         if length > self.MAX_BODY:
             self.close_connection = True
-            return self._send(413, err("BAD_REQUEST", "Bad request"))
+            return self._send(413, err("BODY_TOO_LARGE", "Request body too large"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
         self._wake = ()  # topics to wake after this request; set once the request is accepted
         try:
@@ -4867,12 +4878,17 @@ class Handler(BaseHTTPRequestHandler):
         ok = 200 <= status < 300
         message = data.get("message") if isinstance(data, dict) else None
         spells_note = data.get("spells") if isinstance(data, dict) else None
-        _note_command(body, status, data.get("code") if isinstance(data, Err) else None, t0,
+        _note_command(body, status, data.get("code") if isinstance(data, Err)
+                      else "CLIENT_TIMEOUT" if status == 504 and data is None else None, t0,
                       lcu_message=None if ok or isinstance(data, Err) else message)
         print(f"  command: {str(body.get('type')):<14} → {status}{'' if ok else '  ' + str(message)}")
         res = {"ok": ok, "status": status, "message": message, "spells": spells_note,
                # Set only for messages made by this server; None for client (LCU) messages
                "code": data.get("code") if isinstance(data, Err) else None}
+        if status == 504 and data is None:
+            # LCU.request's own answer when the client did not reply in time. The message stays empty so app versions
+            # that do not know the code keep showing their generic error.
+            res["code"] = "CLIENT_TIMEOUT"
         if ok and isinstance(data, dict) and "botsMissing" in data:
             res["botsMissing"] = data["botsMissing"]  # change_pick_type: number of bots that could not be added back
         if isinstance(data, Err):

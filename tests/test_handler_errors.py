@@ -76,6 +76,11 @@ class HandlerErrorTest(unittest.TestCase):
         self.assertEqual((status, body["ok"]), (200, True))
         act.assert_called_once_with({"type": "accept"})
 
+    def test_too_large_body_has_its_own_code(self):
+        with mock.patch.object(server.Handler, "MAX_BODY", 100):
+            status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 200})
+        self.assertEqual((status, body["code"]), (413, "BODY_TOO_LARGE"))
+
     def test_rejected_post_still_answers(self):
         status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 2000}, key="wrong")
         self.assertEqual(status, 401)

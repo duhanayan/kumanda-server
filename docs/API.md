@@ -322,7 +322,8 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
 
 ```jsonc
 {
-  "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present
+  "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present;
+                                     // also when the client closes while the state is being read (never a 503)
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
@@ -546,6 +547,8 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `CLIENT_NOT_FOUND` | League client not found | |
 | `CLIENT_LAUNCH_FAILED` | The League client couldn't be started (`500`, `/api/client/launch`) | |
 | `BAD_REQUEST` | Bad request: the body is not a JSON object, or a command field is missing or has the wrong type. Any other error inside a command is `500 INTERNAL` | |
+| `BODY_TOO_LARGE` | Request body too large (`413`, POST bodies over 64 KiB; was `BAD_REQUEST` before) | |
+| `CLIENT_TIMEOUT` | Command response only: the League client did not answer in time (`status` `504`, `message` empty) | |
 | `NOT_FOUND` | Not found | |
 | `NO_CONVERSATION` | No chat selected | |
 | `LOCAL_ONLY` | Only available from this computer (`403`, desktop endpoints) | |
