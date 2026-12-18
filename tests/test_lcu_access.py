@@ -299,6 +299,18 @@ class DiscoverLockTest(unittest.TestCase):
                 lcu.discover()
                 self.assertEqual(lcu._discover_retry_at, 1000.0 + server.DISCOVER_RETRY_SECONDS)
 
+    def test_forced_search_skips_the_failure_cache_under_the_lock(self):
+        lcu = server.LCU()
+        with mock.patch.object(server, "client_command_lines", return_value="") as cmd, \
+                mock.patch.object(server, "lockfile_candidates", return_value=[]), \
+                mock.patch.object(server.time, "time", return_value=1000.0):
+            lcu.discover()
+            self.assertIsNone(lcu.discover(), "cached failure")
+            self.assertEqual(cmd.call_count, 1)
+            self.assertIsNone(lcu.discover(force=True))
+            self.assertEqual(cmd.call_count, 2)
+            self.assertGreater(lcu._discover_retry_at, 1000.0, "a forced search still sets the retry time")
+
     def test_phone_request_marks_demand(self):
         with mock.patch.object(server, "_demand_at", 0.0):
             server.note_api_use()

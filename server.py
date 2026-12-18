@@ -382,19 +382,19 @@ class LCU:
         # Returns True while the client's event stream is up (events then invalidate cached reads: LCU_EVENT_TTL).
         self.live = lambda: False
 
-    def discover(self):
+    def discover(self, force=False):
         """Finds port and password of the running client. macOS/Linux: the `ps` command line. Windows: a ctypes
         process list and the client's lockfile first (windows_fast_find), the PowerShell command line read only
         when that is unsure.
 
         A failed search is cached for a few seconds so the process list is not scanned on every request while the
         client is closed. One scan at a time: a thread arriving during a scan does not start a second process; it
-        waits and shares the result."""
+        waits and shares the result. force: skip the cached failure (a fresh scan unless one just finished)."""
         with self._discover_lock:
             now = time.time()
             if self._found and 0 <= now - self._found[2] < 1:
                 return self._found[0], self._found[1]
-            if now < self._discover_retry_at:
+            if now < self._discover_retry_at and not force:
                 return None
             fast = windows_fast_find() if WINDOWS_FAST_SCAN else None
             if fast is _CLIENT_NOT_RUNNING:
@@ -3956,8 +3956,7 @@ def push_presence(body):
 
 def _client_running():
     """Is the League client (LCU) running now? Skips the failed search cache."""
-    lcu._discover_retry_at = 0
-    return lcu.discover() is not None
+    return lcu.discover(force=True) is not None
 
 
 LAUNCHER = launcher_mod.Launcher(_client_running)
