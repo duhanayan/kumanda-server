@@ -347,6 +347,8 @@ class LCU:
         self._pool_lock = threading.Lock()
         self._get_cache = {}  # (path, raw) -> (time, status, body)
         self._get_lock = threading.Lock()
+        # Bumped whenever the cache is cleared: a read that started before a command does not store its (older) answer.
+        self._cache_gen = 0
         self._client_id = None  # (port, password) of the last client connected to
         # Called (without arguments) when a different client process is found (new port or password): a client
         # restart, a patch or another account. Static data kept from the old client is dropped there.
@@ -407,6 +409,7 @@ class LCU:
                 pass
         with self._get_lock:
             self._get_cache.clear()
+            self._cache_gen += 1
 
     def _take(self, port):
         """A fresh pooled connection to this port (or None)."""
@@ -503,6 +506,7 @@ class LCU:
                         self.on_new_client()
             port = self.port
             data = json.dumps(body).encode() if body is not None else None
+            gen = self._cache_gen
             t0 = time.monotonic()
             try:
                 status, content = self._exchange(port, method, path, data, timeout)
@@ -525,13 +529,19 @@ class LCU:
                 continue
             _note_lcu(method, path, t0, status)
             if method != "GET":
-                with self._get_lock:
-                    self._get_cache.clear()  # the command changed state: the next read must be fresh
+                self.clear_cache()  # the command changed state: the next read must be fresh
             elif ttl and 200 <= status < 300:
                 with self._get_lock:
-                    self._get_cache[(path, raw)] = (time.monotonic(), status, content)
+                    if gen == self._cache_gen:
+                        self._get_cache[(path, raw)] = (time.monotonic(), status, content)
             return status, (content if raw else _json(content))
         raise LCUOffline()
+
+    def clear_cache(self):
+        """Drops cached reads (and any read still in flight will not store its answer)."""
+        with self._get_lock:
+            self._get_cache.clear()
+            self._cache_gen += 1
 
     def get(self, path, timeout=5):
         status, data = self.request("GET", path, timeout=timeout)

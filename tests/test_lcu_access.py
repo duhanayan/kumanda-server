@@ -201,6 +201,20 @@ class LcuAccessTest(unittest.TestCase):
         self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
         self.assertEqual(self.lcu.get(PHASE), "Matchmaking")
 
+    def test_read_started_before_a_command_does_not_store_a_stale_answer(self):
+        real = self.lcu._exchange
+
+        def slow_read(port, method, path, data, timeout):
+            result = real(port, method, path, data, timeout)
+            if method == "GET":
+                self.lcu.clear_cache()  # a command finished while this read was in flight
+            return result
+
+        FakeConn.script = [ok(b'"Lobby"'), ok(b'"Matchmaking"')]
+        with mock.patch.object(self.lcu, "_exchange", slow_read):
+            self.assertEqual(self.lcu.get(PHASE), "Lobby")
+        self.assertEqual(self.lcu.get(PHASE), "Matchmaking", "the in-flight answer was not cached")
+
     def test_errors_and_unlisted_paths_not_cached(self):
         FakeConn.script = [ok(b"{}", 404), ok(b'"Lobby"'), ok(b"[1]"), ok(b"[2]")]
         self.assertIsNone(self.lcu.get(PHASE))
