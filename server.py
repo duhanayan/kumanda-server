@@ -42,6 +42,7 @@ import kumanda_launcher as launcher_mod
 import kumanda_log as difflog
 import kumanda_outcome as outcome
 import kumanda_telemetry as telemetry
+import kumanda_winproc as winproc
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
 import kumanda_paths as paths
@@ -170,6 +171,66 @@ def lockfile_candidates():
     return [os.path.join(d, "lockfile") for d in _client_exe_dirs] + LOCKFILE_FALLBACKS
 
 
+def read_lockfile(path):
+    """(pid, port, password) from a client lockfile (name:pid:port:password:protocol), or None.
+    pid is None when that field is not a number (the port and password are still usable)."""
+    try:
+        with open(path) as f:
+            parts = f.read().strip().split(":")
+        if len(parts) < 4:
+            return None
+        pid = int(parts[1]) if parts[1].strip().isdigit() else None
+        return pid, int(parts[2]), parts[3]
+    except (OSError, ValueError):
+        return None
+
+
+# Windows: look at the process list with ctypes first (kumanda_winproc) instead of starting PowerShell. Tests patch it.
+WINDOWS_FAST_SCAN = sys.platform.startswith("win")
+_CLIENT_NOT_RUNNING = object()  # the process list was read and has no League client
+_CLIENT_EXES = ("leagueclientux.exe", "leagueclient.exe")
+
+
+def windows_fast_find():
+    """Finds the client without PowerShell. Returns (port, password), _CLIENT_NOT_RUNNING, or None when unsure.
+
+    1. A Toolhelp32 snapshot lists processes; with no LeagueClientUx.exe / LeagueClient.exe the client is closed.
+    2. With one running, the lockfile next to its executable gives port and password. Its pid must belong to a
+       running League process (LeagueClient.exe writes it; it is also LeagueClientUx.exe's parent), so a stale
+       lockfile from a crash is not trusted.
+    None means "fall back to the PowerShell command line read": any error, no lockfile, or a pid that does not match."""
+    try:
+        procs = winproc.list_processes()
+        if not procs:
+            return None
+        league = [(pid, ppid, (name or "").lower()) for pid, ppid, name in procs
+                  if (name or "").lower() in _CLIENT_EXES]
+        if not league:
+            return _CLIENT_NOT_RUNNING
+        alive = {pid for pid, _, _ in league}
+        alive.update(ppid for _, ppid, name in league if name == "leagueclientux.exe")
+        dirs = []
+        for pid, _, _ in sorted(league, key=lambda p: p[2] != "leagueclientux.exe"):  # Ux first
+            exe = winproc.image_path(pid)
+            folder = os.path.dirname(exe) if isinstance(exe, str) and exe else ""
+            if folder and folder not in dirs:
+                dirs.append(folder)
+        for folder in reversed(dirs):
+            if folder not in _client_exe_dirs:
+                _client_exe_dirs.insert(0, folder)
+        paths_seen = set()
+        for path in [os.path.join(d, "lockfile") for d in dirs] + lockfile_candidates():
+            if path in paths_seen:
+                continue
+            paths_seen.add(path)
+            info = read_lockfile(path)
+            if info and info[0] in alive and 0 < info[1] < 65536 and info[2]:
+                return info[1], info[2]
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 class LCUOffline(Exception):
     """The client is closed or was not found."""
 
@@ -195,8 +256,9 @@ def err(code, message, **params):
     return body
 
 
-# The process scan (PowerShell on Windows) is costly while the client is closed: when nobody is looking (phone not
-# polling, window hidden) background loops trigger it at this interval. While someone looks, DISCOVER_RETRY_SECONDS.
+# The process scan is costly while the client is closed (PowerShell on Windows when the cheap ctypes check is unsure):
+# when nobody is looking (phone not polling, window hidden) background loops trigger it at this interval. While
+# someone looks, DISCOVER_RETRY_SECONDS.
 DISCOVER_IDLE_RETRY_SECONDS = 10
 DEMAND_WINDOW = 8  # s: "someone is looking" if the phone or a visible window asked within this time
 _demand_at = 0.0
@@ -243,7 +305,9 @@ class LCU:
         self._get_lock = threading.Lock()
 
     def discover(self):
-        """Finds port and password from the running client's command line (macOS: ps, Windows: PowerShell).
+        """Finds port and password of the running client. macOS/Linux: the `ps` command line. Windows: a ctypes
+        process list and the client's lockfile first (windows_fast_find), the PowerShell command line read only
+        when that is unsure.
 
         A failed search is cached for a few seconds so the process list is not scanned on every request while the
         client is closed. One scan at a time: a thread arriving during a scan does not start a second process; it
@@ -254,17 +318,19 @@ class LCU:
                 return self._found[0], self._found[1]
             if now < self._discover_retry_at:
                 return None
-            found = parse_client_args(client_command_lines())
-            if not found:
-                for path in lockfile_candidates():
-                    try:
-                        with open(path) as f:
-                            parts = f.read().strip().split(":")  # name:pid:port:password:protocol
-                        if len(parts) >= 4:
-                            found = int(parts[2]), parts[3]
+            fast = windows_fast_find() if WINDOWS_FAST_SCAN else None
+            if fast is _CLIENT_NOT_RUNNING:
+                found = None
+            elif fast:
+                found = fast
+            else:
+                found = parse_client_args(client_command_lines())
+                if not found:
+                    for path in lockfile_candidates():
+                        info = read_lockfile(path)  # name:pid:port:password:protocol
+                        if info:
+                            found = info[1], info[2]
                             break
-                    except (OSError, ValueError):
-                        pass
             now = time.time()  # the scan can take seconds
             if found and not self._found:
                 telemetry.count("lcu.found")

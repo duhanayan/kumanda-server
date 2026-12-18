@@ -37,6 +37,12 @@ class ParseTest(unittest.TestCase):
 
 
 class DiscoverTest(unittest.TestCase):
+    def setUp(self):
+        # These cover the command line path; keep the Windows ctypes check out (it would see no client on CI).
+        patcher = mock.patch.object(server, "WINDOWS_FAST_SCAN", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_failed_search_is_cached_briefly(self):
         lcu = server.LCU()
         with mock.patch.object(server, "client_command_lines", return_value="") as cmd, \

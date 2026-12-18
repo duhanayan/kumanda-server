@@ -25,7 +25,8 @@ a = Analysis(
     # server imports are not dynamic, but kumanda_desktop imports server inside a function.
     # httpx/h2/cryptography: notifications (kumanda_apns imports them on the first send).
     hiddenimports=["server", "kumanda_update", "kumanda_paths", "kumanda_pairing", "kumanda_push", "kumanda_push_events",
-                   "kumanda_apns", "kumanda_discovery", "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
+                   "kumanda_apns", "kumanda_discovery", "kumanda_winproc",
+                   "segno", "zeroconf", "httpx", "h2", "hpack", "hyperframe", "certifi",
                    "cryptography.hazmat.primitives.asymmetric.ec", "kumanda_tray"]
                   # Tray: pystray on Windows (backend chosen at runtime), PyObjC on macOS.
                   + (["kumanda_tray_win", "pystray._win32", "PIL.Image"] if sys.platform == "win32" else [])
