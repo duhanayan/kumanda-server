@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Telemetry keeps everything when the app is killed:** the partial performance summary is written to disk every minute (was 5), and a new error is written at once instead of waiting 15 s in memory for its post. After a power cut, a Windows shutdown or a killed process, the next launch sends both.
 - **Windows installer:** `Kumanda-windows-setup.exe` installs League Remote for the current user into `%LOCALAPPDATA%\Programs\League Remote`, without administrator rights and without the zip's download marks, adds Start menu (and optional desktop) shortcuts and an uninstaller in Settings → Apps. The folder stays writable, so automatic updates work (they did not under Program Files). Uninstalling also removes the start-at-login entry and keeps the pairing. CI installs it silently, runs the self-test from the installed copy and uninstalls it.
 - **Windows: the window opens when the zip was extracted with Explorer into Program Files:** Explorer marks the extracted files as downloaded, .NET then refused to load the window's components, and Kumanda could only remove the marks when run as administrator, so it crashed to the browser view. A `Kumanda.exe.config` next to the exe now lets .NET load them; no administrator rights are needed. The build checks this with a marked copy of the bundle.
 - **`GET /api/game-version`:** the League client's version, so the phone can refresh its stored champion, rune and spell images right after a patch.
