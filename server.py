@@ -462,12 +462,18 @@ class LCU:
             except TimeoutError:
                 conn.close()
                 raise
+            except http.client.InvalidURL:
+                conn.close()  # a bad path from the caller, not a broken connection
+                raise
             except (OSError, http.client.HTTPException):
                 conn.close()
                 if pooled:
                     # The client closed the idle connection: retry the GET once on a new connection.
                     conn, pooled = None, False
                     continue
+                raise
+            except BaseException:
+                conn.close()  # any other error: never leave a half-used connection open (or in the pool)
                 raise
             if reuse and not r.will_close:
                 self._give(port, conn)
@@ -500,6 +506,8 @@ class LCU:
             t0 = time.monotonic()
             try:
                 status, content = self._exchange(port, method, path, data, timeout)
+            except http.client.InvalidURL as e:
+                raise ValueError(f"invalid client path: {e}") from None  # the client is fine; do not forget it
             except TimeoutError:
                 # The client is up but slow (e.g. waiting for data from Riot's servers).
                 _note_lcu(method, path, t0, 504, timeout=True)
@@ -2461,12 +2469,22 @@ def set_skin(skin_id):
     return lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"selectedSkinId": skin_id})
 
 
+ASSET_PREFIX = "/lol-game-data/assets/"
+
+
+def valid_asset_path(p):
+    """Only game images: the asset prefix, no parent folders, no query, no control characters."""
+    return (isinstance(p, str) and p.startswith(ASSET_PREFIX) and len(p) <= 512 and ".." not in p
+            and "?" not in p and "#" not in p and not any(ord(c) < 0x21 or ord(c) == 0x7F for c in p.replace(" ", "")))
+
+
 def asset(path):
     """Forwards client game images (spell/rune icons) to the phone."""
     icons = _cache["icons"]
     data = icons.get(path)
     if data is None:
-        status, data = lcu.request("GET", path, raw=True)
+        # A space (some image names have one) is sent encoded; other characters as the client gave them.
+        status, data = lcu.request("GET", quote(path, safe="/:@-._~!$&'()*+,;=%"), raw=True)
         if status != 200:
             return None
         icons.put(path, data)
@@ -4444,7 +4462,7 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/asset":
                     p = qs.get("p", [""])[0]
                     # Allow only game images, not the client's other endpoints.
-                    if not p.startswith("/lol-game-data/assets/") or ".." in p or "?" in p:
+                    if not valid_asset_path(p):
                         return self._send(400, err("INVALID_PATH", "Invalid path"))
                     data = asset(p)
                     if data is None:

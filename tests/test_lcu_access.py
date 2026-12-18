@@ -346,6 +346,50 @@ class ByteLruTest(unittest.TestCase):
             self.assertIsNone(server.asset("/404.png"))
             self.assertEqual(Fake.calls, 4, "a missing image is not cached")
 
+    def test_asset_path_with_a_space_is_encoded(self):
+        seen = []
+
+        class Fake:
+            def request(self, method, path, raw=False):
+                seen.append(path)
+                return 200, b"PNG"
+
+        with mock.patch.object(server, "lcu", Fake()), \
+                mock.patch.dict(server._cache, {"icons": server.ByteLRU(100)}):
+            self.assertEqual(server.asset("/lol-game-data/assets/a b.png"), b"PNG")
+            server.asset("/lol-game-data/assets/c%20d.png")
+        self.assertEqual(seen, ["/lol-game-data/assets/a%20b.png", "/lol-game-data/assets/c%20d.png"])
+
+    def test_asset_path_check(self):
+        good = ["/lol-game-data/assets/v1/profile-icons/1.jpg", "/lol-game-data/assets/a b.png"]
+        bad = ["/lol-chat/v1/me", "/lol-game-data/assets/../x", "/lol-game-data/assets/x?y=1",
+               "/lol-game-data/assets/x\r\nHost: y", "/lol-game-data/assets/x\x00", "/lol-game-data/assets/" + "a" * 600]
+        for p in good:
+            self.assertTrue(server.valid_asset_path(p), p)
+        for p in bad:
+            self.assertFalse(server.valid_asset_path(p), p)
+
+
+class BadPathTest(unittest.TestCase):
+    """A path the HTTP library refuses is the caller's mistake: the connection is closed, the client kept."""
+
+    setUp = LcuAccessTest.setUp
+
+    def test_invalid_url_closes_the_connection_and_keeps_the_client(self):
+        FakeConn.script = [ok(b"[1]")]
+        self.lcu.request("GET", OTHER)  # one pooled connection
+        pooled = FakeConn.made[0]
+
+        def refuse(conn, method, path, body=None, headers=None):
+            raise http.client.InvalidURL("bad path")
+
+        with mock.patch.object(FakeConn, "request", refuse):
+            with self.assertRaises(ValueError):
+                self.lcu.request("GET", "/lol-game-data/assets/bad path")
+        self.assertTrue(pooled.closed, "the connection is not leaked")
+        self.assertEqual(self.lcu.port, 50000, "the client is not forgotten")
+        self.assertEqual(self.lcu._pool, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Odd image paths no longer drop the client connection:** an image path with a space made the HTTP library refuse the request, which the desktop took for a lost client (connections and cached data dropped, `503`). Image paths are now checked and encoded, a refused path closes only its own connection, and no connection is left open after an unexpected error.
 - **A command is never sent to the client twice:** when the connection broke after a command (for example an invite or a lobby join) had gone out, the desktop sent it again on a new connection. Commands are now repeated only when the connection failed before anything was sent; reads still retry once.
 - **Auto mode settings are saved safely:** saving settings from the phone emptied and refilled the settings the auto mode thread was reading, and wrote the file in place. The settings are now replaced in one step and the file is written to a temporary file and moved into place, so a crash or a full disk never leaves a broken or half-read file.
 - **Match analysis shows this game's bans:** bans were only recorded while the phone had champion select open, so the analysis could show the previous game's bans. The background analysis loop now records them from the session it already reads, and they are shown only for the game they came from.
