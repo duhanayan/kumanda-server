@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No champion select recording for regular users:** every build wrote raw champion select sessions (including teammates' names) to `debug/champselect.jsonl` in the data folder. This developer aid now runs only with `KUMANDA_DEV=1`.
 - **A disconnected phone gets nothing:** a phone disconnected on the computer could still load images and update its notification presence. These now answer `409 PHONE_KICKED` too.
 - **Desktop window files stay local:** the desktop window's page could be fetched from the network under another spelling of its path (`/./desktop.html`, `/i18n/../desktop.html`, a different letter case). The check now runs on the resolved file.
 - **Rune and hover results are checked:** saving a rune page or applying recommended runes reported success even when the client refused to make the page current, and auto mode logged "hovered" even when the client rejected the hover (and never tried again). Both now check the client's answer; a refused hover is retried up to 3 times during planning.

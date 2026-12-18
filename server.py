@@ -2550,10 +2550,18 @@ DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 _last_snapshot = None
 
 
+def dev_mode():
+    """KUMANDA_DEV=1: developer extras (raw champ select recording, test analysis of a past game)."""
+    return os.environ.get("KUMANDA_DEV") == "1"
+
+
 def record_snapshot(s, extra):
-    """Writes raw champ select data to a local file (only when it changes).
-    So that problems can be checked against real data instead of guesses."""
+    """Developers only (KUMANDA_DEV=1): writes raw champ select data to a local file (only when it changes), so
+    problems can be checked against real data instead of guesses. Off for everyone else: the raw session carries
+    teammates' names."""
     global _last_snapshot
+    if not dev_mode():
+        return
     key = json.dumps({
         "timer": (s.get("timer") or {}).get("phase"),
         "actions": s.get("actions"),
@@ -4053,7 +4061,7 @@ def push_ui_visible():
     Normal users have no Apple developer key; the section means nothing to them. Visible if a key is
     already set up or the app runs with KUMANDA_DEV=1.
     """
-    return PUSH.config.is_set() or os.environ.get("KUMANDA_DEV") == "1"
+    return PUSH.config.is_set() or dev_mode()
 
 
 # ---------------------------------------------------------------------------

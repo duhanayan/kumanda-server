@@ -162,8 +162,9 @@ API details: [`docs/API.md`](docs/API.md). Contributing and branch structure:
   some endpoints.
 - Features that give information a player normally can't see (e.g. tracking enemy wait
   times) violate Riot's rules and won't be added.
-- `debug/champselect.jsonl` stores raw champion select data locally
-  (it contains player names; don't share it; it isn't committed to the repository).
+- With `KUMANDA_DEV=1` only, `debug/champselect.jsonl` stores raw champion select data locally
+  (it contains player names; don't share it; it isn't committed to the repository). Regular
+  builds never write it.
 
 ## What League Remote does and doesn't do
 
