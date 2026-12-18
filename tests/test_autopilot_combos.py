@@ -564,6 +564,27 @@ class SettingsCombos(unittest.TestCase):
                 server._auto.clear()
                 server._auto.update(saved)
 
+    def test_save_replaces_settings_in_one_step_and_writes_atomically(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "AUTO_FILE", os.path.join(d, "a.json")):
+            saved = dict(server._auto)
+            before = server._auto
+            snapshot = dict(before)
+            try:
+                st, _ = server.save_autopilot({"enabled": True, "roles": {"TOP": {"picks": [A]}}})
+                self.assertEqual(st, 200)
+                self.assertIsNot(server._auto, before, "settings are swapped, not cleared and refilled")
+                self.assertEqual(before, snapshot, "a reader holding the old settings sees them unchanged")
+                self.assertEqual(os.listdir(d), ["a.json"], "no temporary file is left")
+                with mock.patch.object(server.json, "dump", side_effect=OSError("disk full")):
+                    with self.assertRaises(OSError):
+                        server.save_autopilot({"enabled": False, "roles": {}})
+                self.assertEqual(os.listdir(d), ["a.json"])
+                self.assertTrue(server.load_autopilot()["enabled"], "the old file stays whole after a failed write")
+                self.assertTrue(server._auto["enabled"], "and the old settings stay in use")
+            finally:
+                server._auto.clear()
+                server._auto.update(saved)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2121,21 +2121,36 @@ def load_autopilot():
         return autopilot.defaults()
 
 
+# Current settings. Replaced as a whole (never changed in place) so the auto mode thread always sees either the old
+# or the new settings, never a half-updated dict.
 _auto = load_autopilot()
+_auto_save_lock = threading.Lock()
+
+
+def write_json_atomic(path, data):
+    """Writes JSON next to [path] and moves it into place: a crash mid-write never leaves a broken file."""
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def save_autopilot(a):
     """Validates and saves settings from the phone."""
+    global _auto
     try:
         new = autopilot.validate(a)
     except autopilot.InvalidSettings as e:
         return 400, err(e.code, e.text)
     except (TypeError, ValueError, AttributeError):
         raise BadInput("invalid settings") from None
-    _auto.clear()
-    _auto.update(new)
-    with open(AUTO_FILE, "w") as f:
-        json.dump(_auto, f)
+    with _auto_save_lock:
+        write_json_atomic(AUTO_FILE, new)  # first: a failed write keeps the old settings in use and on disk
+        _auto = new
     if new["enabled"]:
         auto_log("Auto mode enabled", "autopilot_enabled")
     else:
@@ -2340,8 +2355,9 @@ def autopilot_tick():
     wants notifications. Notification events are detected from the same snapshot before automation acts;
     sending is queued and does not block this loop. Auto accept is independent of auto mode (champ select
     automation)."""
-    auto_on = bool(_auto.get("enabled"))
-    accept_on = bool(_auto.get("autoAccept"))
+    settings = _auto  # one consistent snapshot for this tick (a save replaces _auto as a whole)
+    auto_on = bool(settings.get("enabled"))
+    accept_on = bool(settings.get("autoAccept"))
     push_on = PUSH.active()
     activity_on = push_on and PUSH.activity_wanted()
     if not push_on:
@@ -2368,7 +2384,7 @@ def autopilot_tick():
     elif phase == "ChampSelect" and (push_on or auto_on):
         session = champ_select_session()
     if push_on:
-        for ev in _push_detector.update(phase, rc, session, _auto):
+        for ev in _push_detector.update(phase, rc, session, settings):
             PUSH.notify(ev)
     if activity_on:
         _activity_tick(phase, rc, session)
