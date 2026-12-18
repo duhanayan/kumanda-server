@@ -40,6 +40,7 @@ import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
 import kumanda_log as difflog
+import kumanda_outcome as outcome
 import kumanda_telemetry as telemetry
 import kumanda_live_activity as live_activity
 import kumanda_pairing as pairing
@@ -4084,7 +4085,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self._raw_body or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
+            before = OUTCOME.before(body) if _outcome_wanted() else None
             status, data = do_action(body)
+            if 200 <= status < 300 and _outcome_wanted():
+                OUTCOME.schedule(body, before)
         except LCUOffline:
             _note_command(body, 503, "CLIENT_NOT_FOUND", t0)
             return self._send(503, {"ok": False, "message": "League istemcisi bulunamadı", "code": "CLIENT_NOT_FOUND"})
@@ -4109,6 +4113,25 @@ class Handler(BaseHTTPRequestHandler):
                 res["spellsCode"] = data["spellsCode"]
                 res["spellsParams"] = data.get("spellsParams") or {}
         return self._send(200, res)
+
+
+def _outcome_wanted():
+    """Komut sonucu denetimi yalnız hata raporları açıkken yapılır (kapalıyken istemciye ek istek gitmez)."""
+    st = telemetry.state()
+    return bool(st is not None and st.url and st.enabled("errors"))
+
+
+def _report_unexpected(name, expected, observed, after_ms):
+    """İstemci komuta "tamam" dedi ama beklenen sonuç görülmedi: "action" raporu (yalnız kısa durum kodları)."""
+    name = re.sub(r"[^a-z0-9_]", "_", name.lower())[:32] or "x"
+    telemetry.trail("result", f"{name} unexpected {observed}")
+    telemetry.count("cmd.unexpected")
+    telemetry.event("action", name, "200 UNEXPECTED_RESULT",
+                    context={"action": name, "status": 200, "code": "UNEXPECTED_RESULT",
+                             "expected": expected, "observed": observed, "after_ms": after_ms})
+
+
+OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpected(*a))
 
 
 def _note_command(body, status, code, t0, lcu_message=None):

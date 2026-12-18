@@ -730,6 +730,13 @@ device or computer name, serial number, vendor id or user name; language without
 
 `action` reports carry `context.action`, `status`, `code`, `ms`, plus `screen` (phone) and `phase` (both). Desktop
 action reports add `lcu_message` (the client's own error text, scrubbed) when the League client refused the command.
+When the client answered a command with success but the result does not show up (checked about 2.5 s and again 3 s
+later; only while error reports are on), the desktop sends an `action` report with `code: UNEXPECTED_RESULT`,
+`context.expected` and `context.observed` (short state codes such as `locked` / `not_completed`, `searching` /
+`Invalid/QUEUE_DODGER`; never ids or names) and `after_ms`. Checked commands: `create_lobby`, `leave_lobby`,
+`positions`, `search_start`, `search_cancel`, `accept`, `decline`, `hover`, `lock`, `spells`, `skin`, `bench_swap`,
+`reroll`, `rune_page`, `invite`, `invite_answer` (accept), `custom_switch_team`, `member_kick`, `member_promote`,
+`member_invite`. Nothing is reported when the phase moved on (ready check over, champion select ended).
 
 ### `POST /v1/perf`
 
@@ -745,7 +752,7 @@ or computer was closed (the partial summary is kept on disk every few minutes):
 - `process` (desktop): `{samples, cpu_avg, cpu_max (% of one core), rss_avg_mb, rss_max_mb}`.
 - `counters[]` (≤ 60, unique names `[a-z][a-z0-9_.]{0,47}`): `{name, n, sum?, max?}`: how often a quality event
   happened in the period, and for timings the total and longest ms. Desktop: `lcu.found`, `lcu.lost`,
-  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `phone.kicked_refused`. Phone:
+  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `cmd.unexpected`, `phone.kicked_refused`. Phone:
   `conn.lost`, `conn.restored` (ms down), `conn.pc_switch`, `pair.ok`, `pair.fail`, `cmd.fail`, `poll.slow` (ms).
 
 Responses: `202 {ok: true}`. `400 SCHEMA/BAD_JSON`, `413 TOO_LARGE`, `415 JSON_ONLY` are permanent (drop the batch);
