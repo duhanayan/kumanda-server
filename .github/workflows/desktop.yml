@@ -61,6 +61,7 @@ jobs:
       # in the log, what the config prevents.
       - name: Self-test with download marks (Windows)
         if: runner.os == 'Windows'
+        timeout-minutes: 6
         shell: pwsh
         run: |
           function Mark($dir) {
@@ -73,12 +74,22 @@ jobs:
           Copy-Item dist/Kumanda "$env:RUNNER_TEMP/marked-noconfig" -Recurse
           Remove-Item "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe.config"
           Mark "$env:RUNNER_TEMP/marked-noconfig"
-          $n = Start-Process -FilePath "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe" -ArgumentList '--self-test', "$PWD/selftest-noconfig.json" -Wait -PassThru
-          Write-Host "Without the config: exit code $($n.ExitCode) (1 expected)"
+          # Started without the shell: a marked exe opened through the shell waits for the "Open file?" security
+          # prompt, which nobody answers on a runner. Capped at 2 minutes either way.
+          function SelfTest($exe, $report) {
+            $si = New-Object System.Diagnostics.ProcessStartInfo $exe
+            $si.Arguments = "--self-test `"$report`""
+            $si.UseShellExecute = $false
+            $proc = [System.Diagnostics.Process]::Start($si)
+            if (-not $proc.WaitForExit(120000)) { $proc.Kill(); return 124 }
+            return $proc.ExitCode
+          }
+          $n = SelfTest "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe" "$PWD/selftest-noconfig.json"
+          Write-Host "Without the config: exit code $n (1 expected)"
           Get-Content selftest-noconfig.json -ErrorAction SilentlyContinue | Select-String -Pattern '"ok"|Exception' | Select-Object -First 8
-          $p = Start-Process -FilePath "$env:RUNNER_TEMP/marked/Kumanda.exe" -ArgumentList '--self-test', "$PWD/selftest-marked.json" -Wait -PassThru
+          $p = SelfTest "$env:RUNNER_TEMP/marked/Kumanda.exe" "$PWD/selftest-marked.json"
           Get-Content selftest-marked.json -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { Write-Error "Self-test with download marks failed (exit code $($p.ExitCode))"; exit 1 }
+          if ($p -ne 0) { Write-Error "Self-test with download marks failed (exit code $p)"; exit 1 }
 
       - name: Self-test (macOS)
         if: runner.os == 'macOS'
