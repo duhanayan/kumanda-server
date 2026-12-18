@@ -3697,7 +3697,9 @@ LAUNCHER = launcher_mod.Launcher(_client_running)
 # - "friends", "chat": GET /api/changes tells the app which list changed; the app then reloads only that list.
 # - "desktop": the desktop window's GET /api/desktop/info?since=<rev> (pair requests, phone, client found).
 # Without the stream (client closed, old client, error) phone requests answer at once and every loop runs on its old
-# fixed interval, exactly as before. Every POST to this server wakes every topic.
+# fixed interval, exactly as before. An accepted POST to this server wakes "state" and "desktop" (a command may have
+# changed something the client reports late or never, e.g. auto mode settings); a chat message also wakes "chat".
+# Refused POSTs (wrong key, another phone) wake nothing.
 STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts as connected
 STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (desktop-side changes, missed events)
 STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
@@ -4155,6 +4157,8 @@ class Handler(BaseHTTPRequestHandler):
     def _desktop(self, method, path):
         if not self._desktop_ok():
             return self._send(403, err("LOCAL_ONLY", "Only available from this computer"))
+        if method == "POST":
+            self._wake = ("state", "desktop")
         if path.startswith("/api/desktop/push"):
             return self._desktop_push(method, path)
         if method == "GET" and path == "/api/desktop/info":
@@ -4249,10 +4253,12 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._send(413, err("BAD_REQUEST", "Bad request"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
+        self._wake = ()  # topics to wake after this request; set once the request is accepted
         try:
             self._guarded(self._do_post)
         finally:
-            notify_change()  # a command may have changed the state (also desktop-side ones, e.g. auto mode)
+            if self._wake:
+                notify_change(*self._wake)  # a command may have changed the state (also desktop-side ones)
 
     def _guarded(self, handler):
         """Unexpected error in an endpoint: send 500 instead of dropping the connection, and write
@@ -4397,6 +4403,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body(max_len=4096)
             except (ValueError, TypeError):
                 return self._send(400, err("BAD_REQUEST", "Bad request"))
+            self._wake = ("desktop",)  # the window shows the request at once
             return self._send(*pair_request_create(body, self.client_address[0], authed=self._authed(parse_qs(u.query))))
         if u.path not in ("/api/action", "/api/push/register", "/api/push/unregister", "/api/push/presence",
                           "/api/client/launch", "/api/update/check"):
@@ -4406,6 +4413,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
                 and not self._phone_ok():
             return
+        self._wake = ("state", "desktop")
         if u.path == "/api/update/check":
             return self._send(*desktop_update_request())  # body not read: no address/version is taken from the phone
         if u.path == "/api/client/launch":
@@ -4423,6 +4431,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self._raw_body or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("body must be an object")
+            if body.get("type") == "send_message":
+                self._wake = ("state", "desktop", "chat")
             before = OUTCOME.before(body) if _outcome_wanted() else None
             status, data = do_action(body)
             if 200 <= status < 300 and _outcome_wanted():

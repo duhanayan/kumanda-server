@@ -298,7 +298,9 @@ after `wait` seconds (capped at 6) it answers the unchanged state. Changes in se
 stream is up it waits until one of them changes (at most 6 s). An empty or unknown token (for example from before a
 restart) reports every topic as changed. The app reloads only the lists that changed, so a new message or a friend
 coming online shows at once, and while `live` is true its own list timers slow down to 15 s. `live: false`: answered
-at once, the app keeps its 2.5 s timers. Old desktops answer 404 and the app polls as before.
+at once, the app keeps its 2.5 s timers. Old desktops answer 404 and the app polls as before. Commands from the phone
+do not mark a list as changed, except `send_message`, which marks `chat`; refused requests (wrong key, another phone)
+wake nothing.
 
 ### Desktop window
 

@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -64,6 +65,41 @@ class HandlerErrorTest(unittest.TestCase):
         status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 2000}, key="wrong")
         self.assertEqual(status, 401)
         self.assertEqual(body["code"], "BAD_KEY")
+
+    @staticmethod
+    def settle(done, limit=0.3):
+        """The handler wakes waiters after the reply is written: give its thread a moment to finish."""
+        end = time.monotonic() + limit
+        while time.monotonic() < end and not done():
+            time.sleep(0.01)
+        time.sleep(0.05)
+
+    def test_posts_wake_only_the_topics_they_can_change(self):
+        cases = [
+            ("wrong key", "/api/action", {"type": "accept"}, "wrong", []),
+            ("command", "/api/action", {"type": "accept"}, None, [("state", "desktop")]),
+            ("chat message", "/api/action", {"type": "send_message", "conversationId": "c", "body": "hi"}, None,
+             [("state", "desktop", "chat")]),
+            ("unknown path", "/api/nothing", {"x": 1}, None, []),
+        ]
+        for name, path, body, key, want in cases:
+            with self.subTest(name), mock.patch.object(server, "notify_change") as wake, \
+                    mock.patch.object(server, "do_action", return_value=(200, {})):
+                self.request(path, body, key=key)
+                self.settle(lambda: len(wake.call_args_list) >= len(want))
+                self.assertEqual([c.args for c in wake.call_args_list], want)
+
+    def test_kicked_phone_wakes_nothing(self):
+        server._kicked.add("127.0.0.2")
+        try:
+            with mock.patch.object(server, "notify_change") as wake, \
+                    mock.patch.object(server, "phone_kicked", return_value=True):
+                status, body = self.request("/api/action", {"type": "accept"})
+                self.settle(lambda: False)
+            self.assertEqual((status, body["code"]), (409, "PHONE_KICKED"))
+            wake.assert_not_called()
+        finally:
+            server._kicked.discard("127.0.0.2")
 
 
 class PairRequestWindowTest(unittest.TestCase):
