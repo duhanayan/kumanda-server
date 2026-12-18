@@ -4193,6 +4193,12 @@ CONTENT_TYPES = {
 ERROR_LOG_MAX = 256 * 1024
 
 
+def is_desktop_file(rel):
+    """Is the web folder file [rel] (relative, resolved) part of the desktop window page (this computer only)?"""
+    name = rel.replace("\\", "/").lower().rstrip(". ")
+    return name in DESKTOP_FILES
+
+
 def log_handler_error(method, path):
     """Appends an unexpected endpoint error to DATA_DIR/error.log (restarts when too big). The query string
     (access key) is not written."""
@@ -4503,10 +4509,13 @@ class Handler(BaseHTTPRequestHandler):
         # files it uses. The root is a short page pointing to the app, replacing the removed browser UI.
         # Nothing secret here, no key needed.
         rel = "index.html" if u.path in ("", "/") else u.path.lstrip("/")
-        if rel in DESKTOP_FILES and not self._from_local():
+        root = os.path.realpath(WEB_DIR)
+        path = os.path.realpath(os.path.join(root, rel))
+        if not path.startswith(root + os.sep) or not os.path.isfile(path):
             return self._send(404, b"Not found", "text/plain")
-        path = os.path.realpath(os.path.join(WEB_DIR, rel))
-        if not path.startswith(os.path.realpath(WEB_DIR) + os.sep) or not os.path.isfile(path):
+        # Checked on the resolved name ("/./desktop.html", "/i18n/../desktop.html" and other spellings, and a
+        # different case on case-insensitive disks, all reach the same file).
+        if is_desktop_file(os.path.relpath(path, root)) and not self._from_local():
             return self._send(404, b"Not found", "text/plain")
         with open(path, "rb") as f:
             data = f.read()

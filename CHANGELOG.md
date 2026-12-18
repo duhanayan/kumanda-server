@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Desktop window files stay local:** the desktop window's page could be fetched from the network under another spelling of its path (`/./desktop.html`, `/i18n/../desktop.html`, a different letter case). The check now runs on the resolved file.
 - **Rune and hover results are checked:** saving a rune page or applying recommended runes reported success even when the client refused to make the page current, and auto mode logged "hovered" even when the client rejected the hover (and never tried again). Both now check the client's answer; a refused hover is retried up to 3 times during planning.
 - **No stale reads after a command:** a read that was already on its way when a command cleared the short read cache could store its older answer, so the phone saw the state from before its own command for a moment. Such answers are no longer stored.
 - **Odd image paths no longer drop the client connection:** an image path with a space made the HTTP library refuse the request, which the desktop took for a lost client (connections and cached data dropped, `503`). Image paths are now checked and encoded, a refused path closes only its own connection, and no connection is left open after an unexpected error.

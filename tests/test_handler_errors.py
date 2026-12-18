@@ -116,6 +116,22 @@ class HandlerErrorTest(unittest.TestCase):
         finally:
             server._kicked.discard("127.0.0.2")
 
+    def test_desktop_page_is_not_served_to_the_network_under_other_spellings(self):
+        def get(path):
+            try:
+                with urllib.request.urlopen(self.base + path, timeout=5) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        with mock.patch.object(server.Handler, "_from_local", lambda self: False):
+            for path in ("/desktop.html", "/./desktop.html", "/i18n/../desktop.html", "/fonts/../desktop.js",
+                         "//desktop.css"):
+                with self.subTest(path=path):
+                    self.assertEqual(get(path), 404)
+            self.assertEqual(get("/style.css"), 200, "shared files stay public")
+        self.assertEqual(get("/./desktop.html"), 200, "this computer still gets it")
+
 
 class PairRequestWindowTest(unittest.TestCase):
     def tearDown(self):
