@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`GET /api/game-version`:** the League client's version, so the phone can refresh its stored champion, rune and spell images right after a patch.
 - **Past match analysis is developer-only:** `/api/analysis?test=<gameId>` (analyze a past match, which starts a full analysis) now works only with `KUMANDA_DEV=1`; in regular builds the parameter is ignored. Unused code was removed.
 - **Clearer errors:** a request body over 64 KiB now gets `413` with code `BODY_TOO_LARGE` instead of `BAD_REQUEST`; a command the League client did not answer in time keeps status `504` but now carries `code: "CLIENT_TIMEOUT"`; and if the client closes while `/api/state` is being built the phone gets `{"connected": false}` instead of a `503` error.
 - **Bounded player caches:** the caches of player names and profile icons grew with every player seen and were never emptied. They now keep at most 1000 names and 2000 summoner entries, dropping the oldest.

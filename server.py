@@ -719,6 +719,12 @@ def champions():
     return static_data("champions", fetch) or []
 
 
+def game_version():
+    """The connected League client's version, e.g. "15.24.712.1234". The phone refreshes its stored game images when
+    it changes (a patch may redraw icons). A patch restarts the client, which clears this cache."""
+    return static_data("game_version", lambda: str((lcu.get("/system/v1/builds") or {}).get("version") or ""))
+
+
 # Mode groups: language independent code -> fallback name (web/app translate the code themselves)
 GROUP_NAMES = {"ranked": "Ranked", "normal": "Normal", "aram": "ARAM", "arena": "Arena and events",
                "tft": "Teamfight Tactics", "bots": "Versus AI", "custom": "Custom and practice"}
@@ -4725,6 +4731,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, pairing.pair_info(SERVER_NAME, lan_hosts(), PORT))
                 if u.path == "/api/champions":
                     return self._send(200, champions())
+                if u.path == "/api/game-version":
+                    return self._send(200, {"version": game_version()})
                 if u.path == "/api/queues":
                     return self._send(200, mode_list())
                 if u.path == "/api/spells":

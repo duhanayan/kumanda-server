@@ -27,6 +27,20 @@ class StaticDataTest(unittest.TestCase):
         server.forget_static_data()
         self.addCleanup(server.forget_static_data)
 
+    def test_game_version_is_read_once_per_client(self):
+        fake = FakeLcu({"/system/v1/builds": {"version": "15.24.712.1234"}})
+        with mock.patch.object(server, "lcu", fake):
+            self.assertEqual(server.game_version(), "15.24.712.1234")
+            self.assertEqual(server.game_version(), "15.24.712.1234")
+            self.assertEqual(fake.calls, ["/system/v1/builds"])
+            server.forget_static_data()  # a patch restarts the client
+            fake.routes["/system/v1/builds"] = {"version": "16.1.1.1"}
+            self.assertEqual(server.game_version(), "16.1.1.1")
+
+    def test_game_version_without_client_answer_is_empty(self):
+        with mock.patch.object(server, "lcu", FakeLcu({})):
+            self.assertEqual(server.game_version(), "")
+
     def test_empty_spell_list_is_not_kept(self):
         fake = FakeLcu({"/lol-game-data/assets/v1/summoner-spells.json": None})
         with mock.patch.object(server, "lcu", fake):

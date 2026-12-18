@@ -252,6 +252,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 | Endpoint | Returns |
 |---|---|
 | `/api/state` | The current state that drives the app's entire screen (below). Held until it changes when the app sends `since` (see Held state requests); otherwise polled. |
+| `/api/game-version` | The connected League client's version: `{version}` (e.g. `"15.24.712.1234"`, empty if the client did not say). The app refreshes its stored game images when it changes. |
 | `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
 | `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
