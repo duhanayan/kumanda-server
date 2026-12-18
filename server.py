@@ -3882,8 +3882,9 @@ def _on_stream_state(connected):
     notify_change()  # waiting requests answer now: without the stream the app goes back to its own interval
 
 
+# with_data=False: only each event's uri is read (events only wake waiters; the data is read over HTTP).
 EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
-                                _on_lcu_event, _on_stream_state, log=print)
+                                _on_lcu_event, _on_stream_state, log=print, with_data=False)
 
 
 def loop_wait(fallback, timeout, topics=("state",), seqs=None):

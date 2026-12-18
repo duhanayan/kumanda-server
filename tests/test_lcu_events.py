@@ -84,6 +84,41 @@ class ParseEventTest(unittest.TestCase):
         for text in ("[0, \"session\", 1, \"x\"]", "not json", "{}", "[8, \"OnJsonApiEvent\", {\"uri\": 5}]"):
             self.assertIsNone(ev.parse_event(text))
 
+    def test_uri_without_parsing_the_data(self):
+        for order in ("uri-first", "uri-last"):
+            body = {"uri": "/lol-chat/v1/friends", "eventType": "Update", "data": [{"name": 'x "uri" in text'}]}
+            if order == "uri-last":
+                body = {"data": body["data"], "eventType": "Update", "uri": body["uri"]}
+            msg = json.dumps([8, "OnJsonApiEvent", body], separators=(",", ":")).encode()
+            with self.subTest(order=order):
+                self.assertEqual(ev.event_uri(msg), (True, "/lol-chat/v1/friends"))
+        self.assertEqual(ev.event_uri(b'[0,"session",1,"x"]'), (True, None))
+        self.assertEqual(ev.event_uri(event_msg("/a/\u00e7 \\\"q\\\"")), (True, "/a/\u00e7 \\\"q\\\""))  # escapes decoded
+        # A second "uri" key in the data: unsure, the caller parses the whole message.
+        two = event_msg("/lol-x", data={"uri": "/other"})
+        self.assertEqual(ev.event_uri(two), (False, None))
+        stream = ev.EventStream(lambda: None, lambda *e: None, with_data=False)
+        self.assertEqual(stream._event(two), ("/lol-x", None, None))
+        self.assertEqual(stream._event(b"not json"), None)
+
+    def test_uri_only_reading_uses_much_less_cpu_on_a_big_burst(self):
+        data = [{"puuid": f"p{i}", "gameName": f"Friend {i}", "lol": {"gameStatus": "inGame", "championId": str(i)},
+                 "availability": "chat", "statusMessage": "hello " * 5} for i in range(4000)]
+        msg = event_msg("/lol-chat/v1/friends", data=data)  # about 1 MB, like a full friend list update
+        full = ev.EventStream(lambda: None, lambda *e: None)
+        light = ev.EventStream(lambda: None, lambda *e: None, with_data=False)
+        self.assertEqual(light._event(msg)[0], full._event(msg)[0])
+
+        def cpu(stream, n=5):
+            t0 = time.process_time()
+            for _ in range(n):
+                stream._event(msg)
+            return time.process_time() - t0
+
+        heavy, cheap = cpu(full), cpu(light)
+        print(f"\n  event of {len(msg) // 1024} KiB: full parse {heavy * 200:.2f} ms, uri only {cheap * 200:.2f} ms")
+        self.assertLess(cheap * 3, heavy, "reading only the uri should cost a fraction of the full parse")
+
 
 class FakeSocket:
     """Plays back the client's side: the handshake answer, then the given chunks, then EOF (or blocks)."""

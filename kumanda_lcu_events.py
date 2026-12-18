@@ -16,6 +16,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -138,21 +139,48 @@ def parse_event(text):
     return uri, ev.get("eventType"), ev.get("data")
 
 
+_EVENT_HEAD = re.compile(rb'\s*\[\s*8\s*,\s*"OnJsonApiEvent"\s*,\s*\{')
+_URI = re.compile(rb'"uri"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def event_uri(payload):
+    """Only the `uri` of an event message (bytes), without parsing its data: the client sends big bursts (a whole
+    friend list, champion select sessions) and the server only needs to know which resource changed.
+
+    Returns (True, uri) for an event, (True, None) for another message, or (False, None) when it cannot tell cheaply
+    (a second "uri" key somewhere in the data): then the caller parses the whole message."""
+    if not _EVENT_HEAD.match(payload):
+        return True, None
+    if payload.count(b'"uri"') != 1:
+        return False, None
+    m = _URI.search(payload)
+    if not m:
+        return False, None
+    try:
+        uri = json.loads(b'"' + m.group(1) + b'"')
+    except ValueError:
+        return False, None
+    return True, uri if isinstance(uri, str) else None
+
+
 class EventStream:
     """Keeps the event stream open while the client runs.
 
     `credentials()` returns (port, password) or None (client closed). `on_event(uri, event_type, data)` runs on the
     stream thread for every event; `on_state(connected)` when the stream opens or drops. `connect` can be replaced in
-    tests (it must return a socket-like object with `sendall`, `recv`, `settimeout` and `close`)."""
+    tests (it must return a socket-like object with `sendall`, `recv`, `settimeout` and `close`).
+    with_data=False: only the uri is read (event_uri); `on_event` gets (uri, None, None). Far less CPU for listeners
+    that read the data over HTTP anyway."""
 
     def __init__(self, credentials, on_event, on_state=lambda connected: None, log=lambda msg: None,
-                 connect=None, sleep=time.sleep):
+                 connect=None, sleep=time.sleep, with_data=True):
         self.credentials = credentials
         self.on_event = on_event
         self.on_state = on_state
         self.log = log
         self.connect = connect or self._connect
         self.sleep = sleep
+        self.with_data = with_data
         self.connected = False
         self.events = 0  # total events received (diagnostics)
         self._stop = threading.Event()
@@ -250,7 +278,7 @@ class EventStream:
                 elif opcode == 0x8:
                     raise StreamClosed("close frame")
                 elif opcode == 0x1:
-                    ev = parse_event(payload.decode("utf-8", "replace"))
+                    ev = self._event(payload)
                     if ev is None:
                         continue
                     self.events += 1
@@ -258,6 +286,16 @@ class EventStream:
                         self.on_event(*ev)
                     except Exception as e:  # noqa: BLE001 - one bad event must not drop the stream
                         self.log(f"  event stream: handler error on {ev[0]}: {type(e).__name__}: {e}")
+
+
+    def _event(self, payload):
+        if not self.with_data:
+            sure, uri = event_uri(payload)
+            if sure:
+                return (uri, None, None) if uri is not None else None
+            ev = parse_event(payload.decode("utf-8", "replace"))
+            return (ev[0], None, None) if ev else None
+        return parse_event(payload.decode("utf-8", "replace"))
 
 
 def handshake(sock, port, password):
