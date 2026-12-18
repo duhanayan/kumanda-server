@@ -116,6 +116,17 @@ class HandlerErrorTest(unittest.TestCase):
         finally:
             server._kicked.discard("127.0.0.2")
 
+    def test_kicked_phone_gets_no_images_or_push_updates(self):
+        with mock.patch.object(server, "phone_kicked", return_value=True), \
+                mock.patch.object(server, "asset", return_value=b"PNG"), \
+                mock.patch.object(server, "champion_icon", return_value=b"PNG"):
+            for path, body in (("/asset?p=/lol-game-data/assets/x.png", None), ("/icon/1", None),
+                               ("/api/push/presence", {"token": "ab" * 32, "appState": "foreground"}),
+                               ("/api/push/unregister", {"token": "ab" * 32})):
+                with self.subTest(path=path):
+                    status, body = self.request(path, body)
+                    self.assertEqual((status, body["code"]), (409, "PHONE_KICKED"))
+
     def test_desktop_page_is_not_served_to_the_network_under_other_spellings(self):
         def get(path):
             try:

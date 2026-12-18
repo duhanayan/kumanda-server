@@ -708,7 +708,7 @@ The endpoints below **don't require a key**:
 
 ## One phone
 
-Only one phone can be connected at a time. A remote device that sent a keyed `/api/*` request (GET endpoints and `POST /api/action`) in the last 10 s is the "connected phone"; during that time requests from any other IP get `409 {code: "PHONE_BUSY", params: {device}}` (`device`: the connected phone's name). If the connected phone sends no request for 10 s, the slot frees up. A browser on this computer (127.0.0.1) doesn't count; images (`/icon`, `/asset`) and notification registration (`/api/push/*`) are exempt from this rule. A QR-less pairing approved on the computer (`GET /api/pair-request` → `approved`) replaces the old phone.
+Only one phone can be connected at a time. A remote device that sent a keyed `/api/*` request (GET endpoints and `POST /api/action`) in the last 10 s is the "connected phone"; during that time requests from any other IP get `409 {code: "PHONE_BUSY", params: {device}}` (`device`: the connected phone's name). If the connected phone sends no request for 10 s, the slot frees up. A browser on this computer (127.0.0.1) doesn't count; images (`/icon`, `/asset`) and notification presence and unregistration (`/api/push/presence`, `/api/push/unregister`) are exempt from this rule. A device disconnected on the computer gets `409 PHONE_KICKED` on all of them, images and push included. A QR-less pairing approved on the computer (`GET /api/pair-request` → `approved`) replaces the old phone.
 
 Device name: the app sends the `X-Kumanda-Device: iPhone 11` header with every request (ASCII, at most 40 characters). Without the header, the name is guessed from the User-Agent (`iPhone`, `Android`…) and `web: true` is set.
 

@@ -4244,12 +4244,18 @@ class Handler(BaseHTTPRequestHandler):
         # Compare bytes: as str, non-ASCII characters made compare_digest raise TypeError (500)
         return bool(key) and secrets.compare_digest(key.encode("utf-8", "replace"), ACCESS_KEY.encode("utf-8"))
 
+    def _not_kicked(self):
+        """A device disconnected on the computer gets nothing (409 PHONE_KICKED), not even images."""
+        if phone_kicked(self.client_address[0]):
+            telemetry.count("phone.kicked_refused")
+            self._send(409, err("PHONE_KICKED", "Disconnected from the computer"))
+            return False
+        return True
+
     def _phone_ok(self):
         """One phone rule; sends 409 and returns False if another phone is connected."""
         ip = self.client_address[0]
-        if phone_kicked(ip):
-            telemetry.count("phone.kicked_refused")
-            self._send(409, err("PHONE_KICKED", "Disconnected from the computer"))
+        if not self._not_kicked():
             return False
         name, web = device_from_headers(self.headers)
         busy = claim_phone(ip, name, web)
@@ -4422,7 +4428,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith(("/api/", "/icon/")) or u.path == "/asset":
             if not self._authed(qs):
                 return self._send(401, err("BAD_KEY", "Wrong access key"))
-            if u.path.startswith("/api/") and not self._phone_ok():
+            if not (self._phone_ok() if u.path.startswith("/api/") else self._not_kicked()):
                 return
             try:
                 if u.path == "/api/state":
@@ -4538,8 +4544,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, err("NOT_FOUND", "Not found"))
         if not self._authed(parse_qs(u.query)):
             return self._send(401, err("BAD_KEY", "Wrong access key"))
-        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check") \
-                and not self._phone_ok():
+        if u.path in ("/api/action", "/api/client/launch", "/api/push/register", "/api/update/check"):
+            if not self._phone_ok():
+                return
+        elif not self._not_kicked():  # push presence / unregister: no busy check, but a disconnected phone is refused
             return
         self._wake = ("state", "desktop")
         if u.path == "/api/update/check":
