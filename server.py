@@ -1358,6 +1358,10 @@ def _spell_note(code, text, **params):
     return {"code": code, "text": text, "params": params}
 
 
+SPELLS_SETTLE = 0.4  # s: longest wait for the client to show new spells
+CHAMP_SELECT_SESSION = "/lol-champ-select/v1/session"
+
+
 def apply_spells(ids, mode):
     """Sets the spells and verifies by reading them back from the client.
     Result: None (ok) or {code, text (fallback), params}."""
@@ -1370,12 +1374,19 @@ def apply_spells(ids, mode):
                            spell1=s1, spell2=s2)
     last = None
     for attempt in range(2):
-        status, data = lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
-                                   {"spell1Id": s1, "spell2Id": s2})
-        time.sleep(0.4)
-        me = my_champ_info() or {}
-        if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
-            return None
+        # Read back as soon as the client reports the session changed (at most SPELLS_SETTLE s; without the event
+        # stream after SPELLS_SETTLE, as before).
+        with EventWaiter((CHAMP_SELECT_SESSION,)) as w:
+            status, data = lcu.request("PATCH", "/lol-champ-select/v1/session/my-selection",
+                                       {"spell1Id": s1, "spell2Id": s2})
+            deadline = time.monotonic() + SPELLS_SETTLE
+            while True:
+                w.wait(deadline - time.monotonic())
+                me = my_champ_info() or {}
+                if {me.get("spell1"), me.get("spell2")} == {s1, s2}:
+                    return None
+                if time.monotonic() >= deadline:
+                    break
         last = f"{status} {(data or {}).get('message') if isinstance(data, dict) else ''}".strip()
         print(f"  could not set spells (attempt {attempt + 1}): client {last}, current spells "
               f"{me.get('spell1')}/{me.get('spell2')}")
@@ -2397,6 +2408,12 @@ def _auto_champ_select(s):
                              "no_champion_left", kind=kind)
                     continue
                 time.sleep(1.5)  # short wait so the client UI can catch up
+                # The player may have locked or banned on the PC meanwhile: look again before acting.
+                fresh = champ_select_session() or {}
+                now_a = next((x for g in fresh.get("actions", []) for x in g if x.get("id") == a["id"]), None)
+                if now_a is None or now_a.get("completed") or not now_a.get("isInProgress"):
+                    _auto_done["actions"].add(a["id"])
+                    continue
                 st, d = lcu.request("PATCH", f"/lol-champ-select/v1/session/actions/{a['id']}",
                                     {"championId": cid, "completed": True})
                 ok_text, fail_text = ("banned", "ban failed") if kind == "ban" else ("locked", "lock failed")
@@ -3547,19 +3564,21 @@ def start_custom():
     The client may accept the request with 2xx and not start (e.g. tournament draft with an empty enemy team):
     the phase stays Lobby and the phone would wait thinking it started. If the phase does not change soon, an
     error is returned. If the phase cannot be read (client not answering) no verdict; the reply is passed on."""
-    status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
-    if status >= 400:
-        return status, data
-    stuck = isinstance(data, dict) and data.get("success") is False
-    deadline = time.monotonic() + CUSTOM_START_WAIT
-    while not stuck:
-        phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
-        if phase != "Lobby":
-            return status, data  # started (or the phase could not be read)
-        if time.monotonic() >= deadline:
-            stuck = True
-            break
-        time.sleep(0.25)
+    with EventWaiter(("/lol-gameflow/v1/gameflow-phase",)) as w:
+        status, data = lcu.request("POST", "/lol-lobby/v1/lobby/custom/start-champ-select")
+        if status >= 400:
+            return status, data
+        stuck = isinstance(data, dict) and data.get("success") is False
+        deadline = time.monotonic() + CUSTOM_START_WAIT
+        while not stuck:
+            phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+            if phase != "Lobby":
+                return status, data  # started (or the phase could not be read)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                stuck = True
+                break
+            w.wait(remaining, fallback=0.25)  # the phase event; without the stream the old 0.25 s polling
     return 409, err("CUSTOM_START_FAILED", "The client did not start the game. Check that both teams are ready.")
 
 
@@ -4014,6 +4033,11 @@ def _on_lcu_event(uri, event_type, data):
     lcu.invalidate(uri)  # before waking anyone: their next read must not come from the short cache
     if uri == "/lol-gameflow/v1/gameflow-phase":
         _awake_wake.set()
+    if _event_waiters:
+        with _event_waiters_lock:
+            waiters = list(_event_waiters)
+        for w in waiters:
+            w.notify(uri)
     if uri in TICKING_URIS:
         mark = json.dumps([event_type, _without_ticking(data)], sort_keys=True, default=str)
         if _ticking_seen.get(uri) == mark:
@@ -4048,6 +4072,55 @@ def loop_wait(fallback, timeout, topics=("state",), seqs=None):
     else:
         time.sleep(fallback)
     return _seqs(topics)
+
+
+_event_waiters = set()
+_event_waiters_lock = threading.Lock()
+
+
+class EventWaiter:
+    """Waits for a client event under one of `prefixes`, with a fixed wait as the upper limit. Enter it before sending
+    the command whose effect is awaited, so an early event is not missed:
+
+        with EventWaiter(("/lol-gameflow/v1/gameflow-phase",)) as w:
+            lcu.request("POST", ...)
+            w.wait(3.0, fallback=0.25)
+
+    Without the event stream wait() sleeps `fallback` (default: `timeout`), the fixed wait used before."""
+
+    def __init__(self, prefixes):
+        self.prefixes = tuple(prefixes)
+        self._event = threading.Event()
+
+    def __enter__(self):
+        with _event_waiters_lock:
+            _event_waiters.add(self)
+        return self
+
+    def __exit__(self, *exc):
+        with _event_waiters_lock:
+            _event_waiters.discard(self)
+
+    def notify(self, uri):
+        if uri.startswith(self.prefixes):
+            self._event.set()
+
+    def wait(self, timeout, fallback=None):
+        """True if a matching event came (it is consumed), False after the time limit or without the stream."""
+        if timeout <= 0:
+            return False
+        if not EVENTS.connected:
+            time.sleep(timeout if fallback is None else min(fallback, timeout))
+            return False
+        hit = self._event.wait(timeout)
+        self._event.clear()
+        return hit
+
+
+def wait_for_event(prefixes, timeout):
+    """Waits for the next client event under `prefixes` (at most `timeout` s; without the stream: sleeps `timeout`)."""
+    with EventWaiter(prefixes) as w:
+        return w.wait(timeout)
 
 
 def _without_volatile(v):
@@ -4804,7 +4877,7 @@ def _report_unexpected(name, expected, observed, after_ms):
                              "expected": expected, "observed": observed, "after_ms": after_ms})
 
 
-OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpected(*a))
+OUTCOME = outcome.Checker(lambda path: lcu.get(path), lambda *a: _report_unexpected(*a), wait_event=wait_for_event)
 
 
 def _note_command(body, status, code, t0, lcu_message=None):

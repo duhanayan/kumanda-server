@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -133,6 +134,22 @@ class CheckerTest(unittest.TestCase):
         reports = []
         outcome.Checker(get, lambda *a: reports.append(a), timer=ImmediateTimer).schedule({"type": "accept"})
         self.assertEqual(reports, [])
+
+    def test_first_look_at_the_first_relevant_event(self):
+        reports, waits = [], []
+        done = threading.Event()
+
+        def wait_event(prefixes, timeout):
+            waits.append((prefixes, timeout))
+            return True  # the client reported a change at once
+
+        c = outcome.Checker(lambda p: {"state": "InProgress", "playerResponse": "None"},
+                            lambda *a: (reports.append(a), done.set()), timer=ImmediateTimer, wait_event=wait_event)
+        c.schedule({"type": "accept"})
+        self.assertTrue(done.wait(2))
+        self.assertEqual(waits, [(("/lol-matchmaking/",), outcome.FIRST_DELAY)])
+        self.assertEqual(reports[0][:3], ("accept", "accepted", "None"))
+        self.assertLess(reports[0][3], 5500, "the report says how long it really waited")
 
     def test_unchecked_type_is_not_scheduled(self):
         timer = mock.Mock()

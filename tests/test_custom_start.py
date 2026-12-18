@@ -24,6 +24,9 @@ class FakeLCU:
         self.calls.append(("GET", path))
         return self.phases.pop(0) if len(self.phases) > 1 else self.phases[0]
 
+    def invalidate(self, uri):
+        pass
+
 
 class StartCustomTest(unittest.TestCase):
     def run_start(self, fake, wait=0.6):
@@ -53,6 +56,62 @@ class StartCustomTest(unittest.TestCase):
 
     def test_unreadable_phase_is_not_called_a_failure(self):
         self.assertEqual(self.run_start(FakeLCU([None])), (204, None))
+
+    def test_with_the_event_stream_the_phase_event_ends_the_wait(self):
+        fake = FakeLCU(["Lobby", "ChampSelect"])
+        real_request = fake.request
+
+        def request(method, path, body=None, raw=False, timeout=5):
+            result = real_request(method, path, body, raw, timeout)
+            # The client reports the phase change shortly after accepting the start.
+            server.threading.Timer(0.05, server._on_lcu_event, args=("/lol-gameflow/v1/gameflow-phase", None, None)).start()
+            return result
+
+        fake.request = request
+        with mock.patch.object(server.EVENTS, "connected", True):
+            t0 = server.time.monotonic()
+            self.assertEqual(self.run_start(fake, wait=3.0), (204, None))
+            self.assertLess(server.time.monotonic() - t0, 1.0)
+        self.assertEqual([c for c in fake.calls if c[0] == "GET"], [("GET", "/lol-gameflow/v1/gameflow-phase")] * 2,
+                         "one read before the event, one after it: no 0.25 s polling")
+
+
+class EventWaiterTest(unittest.TestCase):
+    def test_without_the_stream_it_sleeps_the_fallback(self):
+        with mock.patch.object(server.EVENTS, "connected", False), mock.patch.object(server.time, "sleep") as sleep:
+            with server.EventWaiter(("/x",)) as w:
+                self.assertFalse(w.wait(3.0, fallback=0.25))
+        sleep.assert_called_once_with(0.25)
+
+    def test_an_event_before_the_wait_is_not_missed(self):
+        with mock.patch.object(server.EVENTS, "connected", True):
+            with server.EventWaiter(("/lol-champ-select/",)) as w:
+                server._on_lcu_event("/lol-chat/v1/friends", None, None)
+                server._on_lcu_event("/lol-champ-select/v1/session", None, None)
+                self.assertTrue(w.wait(1.0))
+                self.assertFalse(w.wait(0.01), "consumed")
+        self.assertFalse(server._event_waiters)
+
+    def test_spells_are_read_back_at_the_session_event(self):
+        reads = []
+
+        class Fake:
+            def request(self, method, path, body=None, raw=False, timeout=5):
+                server.threading.Timer(0.02, server._on_lcu_event, args=("/lol-champ-select/v1/session", None, None)).start()
+                return 204, None
+
+            def invalidate(self, uri):
+                pass
+
+            def get(self, path, timeout=5):
+                reads.append(path)
+                return {"localPlayerCellId": 1, "myTeam": [{"cellId": 1, "spell1Id": 4, "spell2Id": 14}]}
+
+        with mock.patch.object(server, "lcu", Fake()), mock.patch.object(server.EVENTS, "connected", True), \
+                mock.patch.object(server, "spells_for_mode", return_value=[{"id": 4}, {"id": 14}]):
+            t0 = server.time.monotonic()
+            self.assertIsNone(server.apply_spells([4, 14], "CLASSIC"))
+            self.assertLess(server.time.monotonic() - t0, 0.3)
 
 
 if __name__ == "__main__":
