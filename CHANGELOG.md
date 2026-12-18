@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fewer client reads while the phone waits:** a held state request rebuilt the whole phone state every 2 s even with the event stream up, which meant extra reads from the client for nothing. Outside a game it is now rebuilt only on an event or when the hold ends; in a game (no client events for the match) and without the event stream it still rebuilds every 2 s. Auto mode log entries now reach a waiting phone at once.
 - **Less CPU on the client's event stream:** every event from the League client used to be fully parsed, including big bursts (a whole friend list, champion select sessions), although only the changed resource's address is used. The desktop now reads just that address; on a 700 KB event this takes about 0.3 ms instead of 2.6 ms. Messages it cannot read cheaply are still parsed in full.
 - **No champion select recording for regular users:** every build wrote raw champion select sessions (including teammates' names) to `debug/champselect.jsonl` in the data folder. This developer aid now runs only with `KUMANDA_DEV=1`.
 - **A disconnected phone gets nothing:** a phone disconnected on the computer could still load images and update its notification presence. These now answer `409 PHONE_KICKED` too.

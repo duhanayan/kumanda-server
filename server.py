@@ -2190,6 +2190,7 @@ def auto_log(text, code, **params):
     """Auto mode log entry: fallback `text` + language independent `code`/`params`."""
     _auto_events.appendleft({"time": time.strftime("%H:%M:%S"), "text": text, "code": code, "params": params})
     print(f"  auto: {text}")
+    notify_change("state")  # the phone shows the last entry (autopilot.last)
 
 
 def champ_name_of(cid):
@@ -3828,7 +3829,7 @@ LAUNCHER = launcher_mod.Launcher(_client_running)
 # changed something the client reports late or never, e.g. auto mode settings); a chat message also wakes "chat".
 # Refused POSTs (wrong key, another phone) wake nothing.
 STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts as connected
-STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (desktop-side changes, missed events)
+STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (in game: the client sends none for the match)
 STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
 TOPICS = ("state", "friends", "chat", "desktop")
 # Events by topic. Everything else (patcher, clash, hovercards...) is ignored.
@@ -3921,9 +3922,23 @@ def phone_state():
     return st
 
 
-def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.monotonic):
+GAME_PHASES = ("GameStart", "InProgress", "Reconnect")
+
+
+def phone_state_recheck(st):
+    """How often a held phone state is rebuilt without an event. With the stream up and outside a game every change
+    arrives as an event (or a request to this server), so it is rebuilt only when the hold ends; in game (the client
+    sends no events for the match itself) and without the stream every STATE_RECHECK s."""
+    if EVENTS.connected and st.get("phase") not in GAME_PHASES:
+        return None
+    return STATE_RECHECK
+
+
+def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.monotonic,
+                       recheck=lambda st: STATE_RECHECK):
     """`build()` result and its rev, held until the rev differs from `since` (at most `wait` s, capped at
-    STATE_HOLD_MAX). live_only: hold only while the event stream is up. Returns (result, rev, held)."""
+    STATE_HOLD_MAX). live_only: hold only while the event stream is up. recheck(result): seconds between rebuilds
+    without an event (None: only at the end of the hold). Returns (result, rev, held)."""
     deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
     held = False
     while True:
@@ -3934,7 +3949,8 @@ def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.mon
         if not since or rev != since or remaining <= 0 or (live_only and not EVENTS.connected):
             return st, rev, held
         held = True
-        wait_topics((topic,), seqs, min(remaining, STATE_RECHECK))
+        every = recheck(st)
+        wait_topics((topic,), seqs, remaining if every is None else min(remaining, every))
         if EVENTS.connected:
             time.sleep(STATE_SETTLE)
 
@@ -3942,7 +3958,7 @@ def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.mon
 def wait_for_state(since, wait, clock=time.monotonic):
     """The phone state, held until it differs from `since` while the event stream is up (at most `wait` s,
     capped at STATE_HOLD_MAX). Adds `rev` (fingerprint) and `live` (true: the next request may wait again)."""
-    st, rev, held = hold_until_changed(phone_state, since, wait, "state", clock=clock)
+    st, rev, held = hold_until_changed(phone_state, since, wait, "state", clock=clock, recheck=phone_state_recheck)
     if held:
         telemetry.count("state.held")
     st["rev"] = rev

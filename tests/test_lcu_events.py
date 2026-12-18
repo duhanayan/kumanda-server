@@ -287,9 +287,25 @@ class WaitForStateTest(unittest.TestCase):
     def test_wait_is_capped_and_ends_unchanged(self):
         rev = server.wait_for_state("", 0)["rev"]
         clock = iter([0.0, 0.0, 100.0, 100.0, 100.0])
-        with mock.patch.object(server, "STATE_RECHECK", 0.01):
+        with mock.patch.object(server, "phone_state_recheck", lambda st: 0.01):
             st = server.wait_for_state(rev, 999, clock=lambda: next(clock))
         self.assertEqual(st["rev"], rev)
+
+    def test_no_rebuilds_while_held_outside_a_game(self):
+        builds = []
+        real = server.phone_state.side_effect
+        server.phone_state.side_effect = lambda: builds.append(1) or real()
+        rev = server.wait_for_state("", 0)["rev"]
+        builds.clear()
+        with mock.patch.object(server, "STATE_RECHECK", 0.02):
+            server.wait_for_state(rev, 0.3)
+        self.assertEqual(len(builds), 2, "built at the start and once when the hold ends")
+        self.states.append({"phase": "InProgress", "n": 0})
+        rev = server.wait_for_state("", 0)["rev"]
+        builds.clear()
+        with mock.patch.object(server, "STATE_RECHECK", 0.02):
+            server.wait_for_state(rev, 0.3)
+        self.assertGreater(len(builds), 5, "in game the state is rebuilt every STATE_RECHECK")
 
     def test_ticking_fields_do_not_end_the_wait(self):
         self.assertEqual(server.state_rev({"search": {"timeInQueue": 1, "estimate": 60}}),
