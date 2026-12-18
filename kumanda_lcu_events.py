@@ -170,10 +170,11 @@ class EventStream:
     stream thread for every event; `on_state(connected)` when the stream opens or drops. `connect` can be replaced in
     tests (it must return a socket-like object with `sendall`, `recv`, `settimeout` and `close`).
     with_data=False: only the uri is read (event_uri); `on_event` gets (uri, None, None). Far less CPU for listeners
-    that read the data over HTTP anyway."""
+    that read the data over HTTP anyway. `data_for`: uri prefixes whose events are still parsed in full (small
+    resources the listener inspects)."""
 
     def __init__(self, credentials, on_event, on_state=lambda connected: None, log=lambda msg: None,
-                 connect=None, sleep=time.sleep, with_data=True):
+                 connect=None, sleep=time.sleep, with_data=True, data_for=()):
         self.credentials = credentials
         self.on_event = on_event
         self.on_state = on_state
@@ -181,6 +182,7 @@ class EventStream:
         self.connect = connect or self._connect
         self.sleep = sleep
         self.with_data = with_data
+        self.data_for = tuple(data_for)
         self.connected = False
         self.events = 0  # total events received (diagnostics)
         self._stop = threading.Event()
@@ -291,8 +293,10 @@ class EventStream:
     def _event(self, payload):
         if not self.with_data:
             sure, uri = event_uri(payload)
-            if sure:
+            if sure and not (uri and self.data_for and uri.startswith(self.data_for)):
                 return (uri, None, None) if uri is not None else None
+            if sure and uri:
+                return parse_event(payload.decode("utf-8", "replace"))
             ev = parse_event(payload.decode("utf-8", "replace"))
             return (ev[0], None, None) if ev else None
         return parse_event(payload.decode("utf-8", "replace"))

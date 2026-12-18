@@ -3832,7 +3832,9 @@ STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts a
 STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (in game: the client sends none for the match)
 STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
 TOPICS = ("state", "friends", "chat", "desktop")
-# Events by topic. Everything else (patcher, clash, hovercards...) is ignored.
+# Events by topic. Everything else (patcher, clash, hovercards...) is ignored. TOPIC_SKIP: events of a prefix that do
+# not change that topic (the phone state reads conversations for unread counts, never messages: a new message also
+# updates its conversation).
 TOPIC_PREFIXES = {
     "state": (
         "/lol-gameflow/", "/lol-lobby/", "/lol-lobby-team-builder/", "/lol-champ-select/", "/lol-matchmaking/",
@@ -3843,6 +3845,13 @@ TOPIC_PREFIXES = {
     "chat": ("/lol-chat/v1/conversations",),
     "desktop": ("/lol-gameflow/v1/gameflow-phase", "/lol-summoner/v1/current-summoner"),
 }
+TOPIC_SKIP = {"state": re.compile(r"^/lol-chat/v1/conversations/[^/]+/messages")}
+# Resources the client updates every second only because a counter ticks (time in queue, ready check timer, penalty
+# countdown). Their event data is read and the topic is woken only when something else in it changed.
+TICKING_URIS = ("/lol-matchmaking/v1/search", "/lol-matchmaking/v1/ready-check",
+                "/lol-lobby/v2/lobby/matchmaking/search-state", "/lol-lobby-team-builder/v1/matchmaking")
+TICKING_KEYS = {"timeInQueue", "timer", "penaltyTimeRemaining"}
+_ticking_seen = {}  # uri -> fingerprint of the last event without its ticking fields
 # Fields that tick every second on their own; the app counts them down locally. A change only in these does not
 # end a wait (it would answer every second for nothing). In game the client sends no events for the match itself;
 # the game screen changes (loaded, player cards) are found by the STATE_RECHECK rebuild.
@@ -3871,13 +3880,28 @@ def wait_topics(topics, seqs, timeout):
         return _change.wait_for(lambda: tuple(_topic_seq[t] for t in topics) != tuple(seqs), timeout=timeout)
 
 
-def _on_lcu_event(uri, _event_type, _data):
-    hit = [t for t, prefixes in TOPIC_PREFIXES.items() if uri.startswith(prefixes)]
+def _without_ticking(v):
+    if isinstance(v, dict):
+        return {k: _without_ticking(x) for k, x in v.items() if k not in TICKING_KEYS}
+    if isinstance(v, list):
+        return [_without_ticking(x) for x in v]
+    return v
+
+
+def _on_lcu_event(uri, event_type, data):
+    if uri in TICKING_URIS:
+        mark = json.dumps([event_type, _without_ticking(data)], sort_keys=True, default=str)
+        if _ticking_seen.get(uri) == mark:
+            return  # only a counter moved
+        _ticking_seen[uri] = mark
+    hit = [t for t, prefixes in TOPIC_PREFIXES.items()
+           if uri.startswith(prefixes) and not (t in TOPIC_SKIP and TOPIC_SKIP[t].match(uri))]
     if hit:
         notify_change(*hit)
 
 
 def _on_stream_state(connected):
+    _ticking_seen.clear()
     telemetry.count("lcu.stream_up" if connected else "lcu.stream_down")
     telemetry.trail("conn", "event stream " + ("up" if connected else "down"))
     notify_change()  # waiting requests answer now: without the stream the app goes back to its own interval
@@ -3885,7 +3909,7 @@ def _on_stream_state(connected):
 
 # with_data=False: only each event's uri is read (events only wake waiters; the data is read over HTTP).
 EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
-                                _on_lcu_event, _on_stream_state, log=print, with_data=False)
+                                _on_lcu_event, _on_stream_state, log=print, with_data=False, data_for=TICKING_URIS)
 
 
 def loop_wait(fallback, timeout, topics=("state",), seqs=None):

@@ -349,13 +349,40 @@ class WaitForStateTest(unittest.TestCase):
         server._on_lcu_event("/lol-champ-select/v1/session", "Update", {})
         server._on_lcu_event("/lol-chat/v1/friends/abc", "Update", {})
         server._on_lcu_event("/lol-chat/v1/conversations/x/messages", "Create", {})
+        server._on_lcu_event("/lol-chat/v1/conversations/x/messages/m1", "Create", {})
+        server._on_lcu_event("/lol-chat/v1/conversations/x", "Update", {"unreadMessageCount": 1})
         after = server._topic_seq
-        self.assertEqual(after["state"] - before["state"], 2)  # champ select + conversations (unread count)
+        # champ select + the conversation (unread count); messages themselves do not change the phone state
+        self.assertEqual(after["state"] - before["state"], 2)
         self.assertEqual(after["friends"] - before["friends"], 1)
-        self.assertEqual(after["chat"] - before["chat"], 1)
+        self.assertEqual(after["chat"] - before["chat"], 3)
         self.assertEqual(after["desktop"], before["desktop"])
         server.notify_change()
         self.assertTrue(all(server._topic_seq[t] > after[t] - 1 for t in server.TOPICS))
+
+    def test_ticking_counters_alone_do_not_wake(self):
+        server._ticking_seen.clear()
+        search = "/lol-matchmaking/v1/search"
+        before = server._topic_seq["state"]
+        server._on_lcu_event(search, "Update", {"timeInQueue": 1.0, "estimatedQueueTime": 90, "searchState": "Searching"})
+        server._on_lcu_event(search, "Update", {"timeInQueue": 2.0, "estimatedQueueTime": 90, "searchState": "Searching"})
+        server._on_lcu_event(search, "Update", {"timeInQueue": 3.0, "estimatedQueueTime": 90, "searchState": "Searching"})
+        self.assertEqual(server._topic_seq["state"] - before, 1, "only the first one")
+        server._on_lcu_event(search, "Update", {"timeInQueue": 4.0, "estimatedQueueTime": 120, "searchState": "Searching"})
+        self.assertEqual(server._topic_seq["state"] - before, 2, "a new estimate is shown")
+        server._on_lcu_event(search, "Delete", None)
+        self.assertEqual(server._topic_seq["state"] - before, 3)
+        rc = "/lol-matchmaking/v1/ready-check"
+        server._on_lcu_event(rc, "Update", {"timer": 1, "playerResponse": "None"})
+        server._on_lcu_event(rc, "Update", {"timer": 2, "playerResponse": "None"})
+        server._on_lcu_event(rc, "Update", {"timer": 3, "playerResponse": "Accepted"})
+        self.assertEqual(server._topic_seq["state"] - before, 5)
+
+    def test_ticking_resources_are_read_with_their_data(self):
+        stream = ev.EventStream(lambda: None, lambda *e: None, with_data=False, data_for=server.TICKING_URIS)
+        self.assertEqual(stream._event(event_msg("/lol-matchmaking/v1/search", data={"timeInQueue": 3})),
+                         ("/lol-matchmaking/v1/search", "Update", {"timeInQueue": 3}))
+        self.assertEqual(stream._event(event_msg("/lol-lobby/v2/lobby", data={"x": 1})), ("/lol-lobby/v2/lobby", None, None))
 
 
 class ChangesTest(unittest.TestCase):
