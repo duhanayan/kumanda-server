@@ -50,6 +50,15 @@ exe = EXE(
 
 coll = COLLECT(exe, a.binaries, a.datas, name="Kumanda", upx=False)
 
+if sys.platform == "win32":
+    # Explorer marks every file it extracts from a downloaded zip as "from the internet" (Zone.Identifier), and
+    # .NET Framework then refuses to load pythonnet's Python.Runtime.dll and the WebView2 assemblies: the window
+    # cannot open. Kumanda removes the marks at start, but under Program Files a normal user may not change the files.
+    # This config, read by .NET for Kumanda.exe, lets it load marked assemblies, so no admin rights are needed.
+    with open(os.path.join(DISTPATH, "Kumanda", "Kumanda.exe.config"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <runtime>\n'
+                '    <loadFromRemoteSources enabled="true"/>\n  </runtime>\n</configuration>\n')
+
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,

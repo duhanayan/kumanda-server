@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Windows: the window opens when the zip was extracted with Explorer into Program Files:** Explorer marks the extracted files as downloaded, .NET then refused to load the window's components, and Kumanda could only remove the marks when run as administrator, so it crashed to the browser view. A `Kumanda.exe.config` next to the exe now lets .NET load them; no administrator rights are needed. The build checks this with a marked copy of the bundle.
 - **`GET /api/game-version`:** the League client's version, so the phone can refresh its stored champion, rune and spell images right after a patch.
 - **Past match analysis is developer-only:** `/api/analysis?test=<gameId>` (analyze a past match, which starts a full analysis) now works only with `KUMANDA_DEV=1`; in regular builds the parameter is ignored. Unused code was removed.
 - **Clearer errors:** a request body over 64 KiB now gets `413` with code `BODY_TOO_LARGE` instead of `BAD_REQUEST`; a command the League client did not answer in time keeps status `504` but now carries `code: "CLIENT_TIMEOUT"`; and if the client closes while `/api/state` is being built the phone gets `{"connected": false}` instead of a `503` error.

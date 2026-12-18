@@ -55,6 +55,31 @@ jobs:
           Get-Content selftest.json -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { Write-Error "Self-test failed (exit code $($p.ExitCode))"; exit 1 }
 
+      # Explorer marks files extracted from a downloaded zip as "from the internet" and .NET then refuses to load
+      # them. Mark a copy of the bundle the same way and check that the window stack still loads (Kumanda.exe.config).
+      # Self-test does not remove the marks, so this checks the config alone. The run without the config only shows,
+      # in the log, what the config prevents.
+      - name: Self-test with download marks (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Mark($dir) {
+            Get-ChildItem $dir -Recurse -File | ForEach-Object {
+              Set-Content -Path $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+            }
+          }
+          Copy-Item dist/Kumanda "$env:RUNNER_TEMP/marked" -Recurse
+          Mark "$env:RUNNER_TEMP/marked"
+          Copy-Item dist/Kumanda "$env:RUNNER_TEMP/marked-noconfig" -Recurse
+          Remove-Item "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe.config"
+          Mark "$env:RUNNER_TEMP/marked-noconfig"
+          $n = Start-Process -FilePath "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe" -ArgumentList '--self-test', "$PWD/selftest-noconfig.json" -Wait -PassThru
+          Write-Host "Without the config: exit code $($n.ExitCode) (1 expected)"
+          Get-Content selftest-noconfig.json -ErrorAction SilentlyContinue | Select-String -Pattern '"ok"|Exception' | Select-Object -First 8
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP/marked/Kumanda.exe" -ArgumentList '--self-test', "$PWD/selftest-marked.json" -Wait -PassThru
+          Get-Content selftest-marked.json -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Error "Self-test with download marks failed (exit code $($p.ExitCode))"; exit 1 }
+
       - name: Self-test (macOS)
         if: runner.os == 'macOS'
         run: |
