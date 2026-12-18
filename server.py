@@ -997,9 +997,9 @@ def perk_info():
 
 def my_champ_info():
     """Our own champion, role and spells in champ select."""
-    s = lcu.get("/lol-champ-select/v1/session") or {}
+    s = champ_select_session() or {}
     me = s.get("localPlayerCellId")
-    for p in s.get("myTeam", []):
+    for p in s["myTeam"] if s else []:
         if p.get("cellId") == me:
             return {
                 "championId": p.get("championId") or p.get("championPickIntent") or 0,
@@ -2280,7 +2280,7 @@ def autopilot_tick():
     if phase == "ReadyCheck" and (push_on or accept_on):
         rc = lcu.get("/lol-matchmaking/v1/ready-check") or {}
     elif phase == "ChampSelect" and (push_on or auto_on):
-        session = lcu.get("/lol-champ-select/v1/session")
+        session = champ_select_session()
     if push_on:
         for ev in _push_detector.update(phase, rc, session, _auto):
             PUSH.notify(ev)
@@ -2538,7 +2538,7 @@ def bench_swap(champion_id):
     """Swaps your champion with one on the bench (ARAM).
 
     Sent to the client only while the bench is on and the champion is on the bench now."""
-    s = lcu.get("/lol-champ-select/v1/session")
+    s = champ_select_session()
     bench = bench_state(s) if s else None
     if bench is None or champion_id not in {b["championId"] for b in bench}:
         return 409, err("BENCH_CHAMPION_UNAVAILABLE", "This champion is not on the bench", championId=champion_id)
@@ -2547,7 +2547,7 @@ def bench_swap(champion_id):
 
 def reroll():
     """Rerolls the champion (ARAM); only if the client allows it and rerolls are left."""
-    s = lcu.get("/lol-champ-select/v1/session")
+    s = champ_select_session()
     if not s or rerolls_remaining(s) <= 0:
         return 409, err("REROLL_NOT_ALLOWED", "No rerolls left")
     return lcu.request("POST", "/lol-champ-select/v1/session/my-selection/reroll")
@@ -2563,11 +2563,17 @@ def _normalized_session(s):
             "myTeam": players(s.get("myTeam")), "theirTeam": players(s.get("theirTeam"))}
 
 
-def champ_select_state():
+def champ_select_session():
+    """The champ select session with null or broken list fields replaced (see _normalized_session); None outside
+    champ select."""
     s = lcu.get("/lol-champ-select/v1/session")
+    return _normalized_session(s) if isinstance(s, dict) and s else None
+
+
+def champ_select_state():
+    s = champ_select_session()
     if not s:
         return None
-    s = _normalized_session(s)
     me = s.get("localPlayerCellId")
     timer = s["timer"]
     planning = timer.get("phase") == "PLANNING"

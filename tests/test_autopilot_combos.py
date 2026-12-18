@@ -427,6 +427,27 @@ class SessionCombos(Base):
             server.autopilot_tick()
         self.assertEqual(sim.patches(), [(1, {"championId": A, "completed": True})] * 2)
 
+    def test_null_session_lists_do_not_raise(self):
+        """The client can send null actions / myTeam / theirTeam (e.g. while champ select starts)."""
+        self.settings({"MIDDLE": {"picks": [A], "bans": [B]}})
+        for field in ("actions", "myTeam", "theirTeam"):
+            with self.subTest(field=field):
+                self.reset_done()
+                server._auto_events.clear()
+                raw = session("MIDDLE", [[act(1, "pick")]])
+                raw[field] = None
+                sim = Sim(raw)
+                server.lcu = sim
+                with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: "ChampSelect"
+                                       if p == "/lol-gameflow/v1/gameflow-phase" else Sim.get(sim, p)), \
+                        mock.patch.object(server.PUSH, "active", return_value=False):
+                    server._auto["enabled"] = True
+                    server.autopilot_tick()
+                    self.assertNotIn("error", self.codes())
+                    server.my_champ_info()
+                    self.assertEqual(server.reroll()[0], 409)
+                    self.assertEqual(server.bench_swap(A)[0], 409)
+
     def test_lock_failure_is_retried_then_given_up(self):
         self.settings({"MIDDLE": {"picks": [A, B]}})
         sim = Sim(session("MIDDLE", [[act(9, "pick")]]), fail=[500, 500, 500, 500])
