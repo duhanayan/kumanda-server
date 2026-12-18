@@ -1348,29 +1348,51 @@ def recent_games(puuid, count=20):
     return out[:count]
 
 
+_FAILED = object()  # a part of a player's data raised an unexpected error
+
+
+def _part(fn, *args, **kw):
+    """One part of a player's data; an unexpected error (a strange client answer) costs only that part.
+    LCUOffline still ends the whole fetch."""
+    try:
+        return fn(*args, **kw)
+    except LCUOffline:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"  analysis: {getattr(fn, '__name__', 'read')} failed: {type(e).__name__}: {e}")
+        return _FAILED
+
+
 def _fetch_raw(puuid):
     """The player's champion independent raw data. `complete`: every part was fetched (only then cached)."""
-    summ = summoner_by_puuid(puuid, timeout=ANALYSIS_TIMEOUT) or {}
-    rank = rank_info(puuid)
-    games = recent_games(puuid)
-    mastery = lcu.get(f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
-    return {"summoner": summ, "rank": rank, "games": games or [], "mastery": mastery or [],
-            "complete": games is not None and mastery is not None}
+    summ = _part(summoner_by_puuid, puuid, timeout=ANALYSIS_TIMEOUT)
+    rank = _part(rank_info, puuid)
+    games = _part(recent_games, puuid)
+    mastery = _part(lcu.get, f"/lol-champion-mastery/v1/{puuid}/champion-mastery", timeout=ANALYSIS_TIMEOUT)
+    failed = any(x is _FAILED for x in (summ, rank, games, mastery))
+    summ, rank, games, mastery = (None if x is _FAILED else x for x in (summ, rank, games, mastery))
+    return {"summoner": summ or {}, "rank": rank, "games": games or [],
+            "mastery": mastery if isinstance(mastery, list) else [],
+            "complete": not failed and games is not None and mastery is not None}
 
 
 def _load_raw(puuid):
+    raw = None
     try:
         raw = _fetch_raw(puuid)
     except LCUOffline:
-        raw = None
-    with _raw_lock:
-        _player_inflight.pop(puuid, None)
-        if raw and raw["complete"]:
-            now = time.time()
-            # Expired entries are dropped here (else every player ever met would stay in memory).
-            for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
-                del _player_raw[old]
-            _player_raw[puuid] = (now, raw)
+        pass
+    except Exception as e:  # noqa: BLE001 - the Future must finish and leave _player_inflight in any case
+        print(f"  analysis: player data failed: {type(e).__name__}: {e}")
+    finally:
+        with _raw_lock:
+            _player_inflight.pop(puuid, None)
+            if raw and raw["complete"]:
+                now = time.time()
+                # Expired entries are dropped here (else every player ever met would stay in memory).
+                for old in [p for p, (at, _) in _player_raw.items() if now - at >= PLAYER_TTL]:
+                    del _player_raw[old]
+                _player_raw[puuid] = (now, raw)
     return raw
 
 

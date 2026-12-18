@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Match analysis no longer hangs on "loading":** an unexpected answer from the client while reading one player's data left that player in flight forever, so the analysis never finished. Each part (name, rank, recent games, mastery) now fails on its own, the rest of the player still shows, and the player is read again next time.
 - **Auto mode survives a half-filled champion select:** when the client sent `null` for the action list or a team (it does while champion select starts), auto mode logged an error and paused for 3 s; rune and spell helpers, bench swap and reroll could fail the same way. They now read the same cleaned-up session as the phone's champion select screen.
 - **Static client data follows the client:** champions, modes, spells, runes, the rune tree, the client language and your chat id are dropped when a different client process is found (restart, patch, other account) instead of being kept until Kumanda restarts. An empty read (the client still starting) is retried after 5 s instead of being kept forever (an empty spell list or a missing chat id used to stay until restart). Each of these is fetched once at a time on its own, without holding up the others or phone requests that need none of them.
 - **"Disconnect" sticks:** a phone disconnected on the computer could pair again on its own right away, because with no phone connected every pair request was approved at once. A disconnected device now always needs "Allow" on the computer.

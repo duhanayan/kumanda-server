@@ -169,6 +169,30 @@ class AnalysisSpeedTest(unittest.TestCase):
             self.assertEqual(len(fake.calls) - n, 1, "only the phase query")
         self.wait(lambda: server._analysis["status"] == "ready")
 
+    def test_unexpected_error_does_not_leave_the_player_loading(self):
+        fake = FakeLCU()
+        real = fake.get
+
+        def broken(path, timeout=5):
+            if "/ranked-stats/" in path and "pa1" in path:
+                return {"queues": "not a list"}  # rank_info raises AttributeError on this
+            return real(path, timeout)
+
+        fake.get = broken
+        res = self.run_analysis(fake)
+        self.assertEqual(res["status"], "ready")
+        p = res["data"]["teams"][0]["players"][1]
+        self.assertIsNone(p["rank"])
+        self.assertIsNotNone(p["form"], "the other parts of the player still arrive")
+        self.assertNotIn("pa1", server._player_inflight, "a failed Future is not reused")
+        self.assertNotIn("pa1", server._player_raw, "incomplete data is not cached")
+
+    def test_failure_outside_the_parts_still_finishes(self):
+        with mock.patch.object(server, "_fetch_raw", side_effect=RuntimeError("boom")):
+            f = server.player_raw("px")
+            self.assertIsNone(f.result(5))
+        self.assertNotIn("px", server._player_inflight)
+
     def test_idle_server_does_not_touch_client(self):
         server._last_api_use = 0
         get = mock.Mock()
