@@ -210,6 +210,13 @@ class AnalysisSpeedTest(unittest.TestCase):
             self.assertEqual((out["teams"][0]["bans"], out["teams"][1]["bans"]), ([11], [22]))
             self.assertNotIn("bans", server.enrich_analysis(data, 78)["teams"][0])
 
+    def test_loop_slows_down_once_the_match_analysis_started(self):
+        for phase, want in (("ChampSelect", 2), ("InProgress", 2), ("game", 10), ("Lobby", 10), (None, 10)):
+            with self.subTest(phase=phase):
+                server._analysis_auto["phase"] = phase
+                self.assertEqual(server.analysis_wait_timeout(), want)
+        server._analysis_auto["phase"] = None
+
     def test_idle_server_does_not_touch_client(self):
         server._last_api_use = 0
         get = mock.Mock()

@@ -312,7 +312,7 @@ without the event stream, because pair requests and phone changes come as reques
 
 With the event stream up, the auto mode / notification loop runs when the client reports a change, and at least every
 1 s in ready check and champion select (timed picks, Live Activity) and every 5 s otherwise; the analysis loop runs on
-a change and at least every 2 s in champion select or a game, every 10 s otherwise. Without the stream both run on
+a change and at least every 2 s in champion select or until the match analysis has started, every 10 s otherwise. Without the stream both run on
 their old fixed intervals (1 s and 2 s). While the League client is closed and nobody is looking (no phone request, the
 window hidden), the auto mode / notification loop checks for the client every 30 s (auto accept or auto mode on) or
 60 s (notifications only), and the keep-awake check every 60 s instead of 20 s; they wake at once when the phone or

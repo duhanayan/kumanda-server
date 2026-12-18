@@ -1970,8 +1970,8 @@ def analysis_tick():
                 player_raw(p["puuid"])
     elif phase in ("GameStart", "InProgress", "Reconnect"):
         if _analysis_auto["phase"] != "game" and not is_tft_mode(current_game_mode()):
-            if analysis_state().get("status") in ("loading", "ready"):
-                _analysis_auto["phase"] = "game"
+            started = analysis_state().get("status") in ("loading", "ready")
+            _analysis_auto["phase"] = "game" if started else phase  # not yet: try again soon
     else:
         _analysis_auto["phase"] = phase
 
@@ -1988,12 +1988,17 @@ def _note_league_version():
 ANALYSIS_BUSY_PHASES = ("ChampSelect", "GameStart", "InProgress", "Reconnect")
 
 
+def analysis_wait_timeout():
+    return 2 if _analysis_auto.get("phase") in ANALYSIS_BUSY_PHASES else 10
+
+
 def analysis_loop():
     seqs = None
     while True:
-        # With the stream: on a phase change, else every 2 s in champ select / game and every 10 s otherwise.
-        timeout = 2 if _analysis_auto.get("phase") in ANALYSIS_BUSY_PHASES + ("game",) else 10
-        seqs = loop_wait(2, timeout, seqs=seqs)
+        # With the stream: on a change, else every 2 s in champ select and while waiting for the game's players, and
+        # every 10 s otherwise (also once the match analysis started: only a phase change matters then, and it comes
+        # as an event). Without the stream: every 2 s (the loop_wait fallback), as before.
+        seqs = loop_wait(2, analysis_wait_timeout(), seqs=seqs)
         try:
             _note_league_version()
             analysis_tick()
@@ -4065,7 +4070,8 @@ lcu.live = lambda: EVENTS.connected
 
 def loop_wait(fallback, timeout, topics=("state",), seqs=None):
     """Background loops: with the stream up, wait for an event of `topics` (at most `timeout` s, so time based work
-    still runs); without it, sleep `fallback` s as before. Returns the topic counters to pass next time."""
+    still runs); without it, sleep `fallback` s as before (`timeout` is not used then). Returns the topic counters
+    to pass next time."""
     if EVENTS.connected and seqs is not None:
         if wait_topics(topics, seqs, timeout):
             time.sleep(STATE_SETTLE)
