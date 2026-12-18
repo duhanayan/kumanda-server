@@ -318,6 +318,10 @@ class WaitForStateTest(unittest.TestCase):
                             server.state_rev({"game": {"loaded": True, "gameTime": 1}}))
         self.assertNotEqual(server.state_rev({"champSelect": {"timeLeft": 30, "x": [1]}}),
                             server.state_rev({"champSelect": {"timeLeft": 30, "x": [2]}}))
+        lp = {"penalty": {"lowPriority": {"seconds": 300, "total": 600, "mine": True}}}
+        self.assertEqual(server.state_rev(lp), server.state_rev(
+            {"penalty": {"lowPriority": {"seconds": 290, "total": 600, "mine": True}}}))
+        self.assertNotEqual(server.state_rev(lp), server.state_rev({"penalty": {}}))
 
     def test_without_stream_answers_at_once(self):
         rev = server.wait_for_state("", 0)["rev"]

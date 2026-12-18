@@ -4015,7 +4015,9 @@ _ticking_seen = {}  # uri -> fingerprint of the last event without its ticking f
 # Fields that tick every second on their own; the app counts them down locally. A change only in these does not
 # end a wait (it would answer every second for nothing). In game the client sends no events for the match itself;
 # the game screen changes (loaded, player cards) are found by the STATE_RECHECK rebuild.
-VOLATILE_STATE_KEYS = {"timeInQueue", "timeLeft", "timer", "gameTime", "loadingSeconds"}
+# "seconds": the penalty countdowns (queue lockout, low priority, ban); the app counts them down too, and the penalty
+# ending removes its whole entry, which is a real change.
+VOLATILE_STATE_KEYS = {"timeInQueue", "timeLeft", "timer", "gameTime", "loadingSeconds", "seconds"}
 _change = threading.Condition()
 _topic_seq = dict.fromkeys(TOPICS, 0)
 BOOT_ID = secrets.token_hex(3)  # change tokens from before a restart never match
