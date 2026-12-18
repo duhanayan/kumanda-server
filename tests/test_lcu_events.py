@@ -109,13 +109,18 @@ class ParseEventTest(unittest.TestCase):
         light = ev.EventStream(lambda: None, lambda *e: None, with_data=False)
         self.assertEqual(light._event(msg)[0], full._event(msg)[0])
 
-        def cpu(stream, n=5):
-            t0 = time.process_time()
-            for _ in range(n):
-                stream._event(msg)
-            return time.process_time() - t0
+        def cost(stream, n=5):
+            # perf_counter, best of 3: process_time counts in 15.6 ms steps on Windows, a few steps for both sides
+            # made the comparison random; the best run also leaves out other tests' background threads.
+            best = float("inf")
+            for _ in range(3):
+                t0 = time.perf_counter()
+                for _ in range(n):
+                    stream._event(msg)
+                best = min(best, time.perf_counter() - t0)
+            return best
 
-        heavy, cheap = cpu(full), cpu(light)
+        heavy, cheap = cost(full), cost(light)
         print(f"\n  event of {len(msg) // 1024} KiB: full parse {heavy * 200:.2f} ms, uri only {cheap * 200:.2f} ms")
         self.assertLess(cheap * 3, heavy, "reading only the uri should cost a fraction of the full parse")
 
