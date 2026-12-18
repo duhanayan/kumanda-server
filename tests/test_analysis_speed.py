@@ -193,6 +193,23 @@ class AnalysisSpeedTest(unittest.TestCase):
             self.assertIsNone(f.result(5))
         self.assertNotIn("px", server._player_inflight)
 
+    def test_bans_come_from_this_games_champ_select(self):
+        fake = FakeLCU()
+        fake.phase = "ChampSelect"
+        ban = lambda cell, cid: {"type": "ban", "completed": True, "championId": cid, "actorCellId": cell}  # noqa: E731
+        fake.session = {"gameId": 77, "localPlayerCellId": 0, "myTeam": [{"cellId": 0}], "theirTeam": [{"cellId": 5}],
+                        "actions": [[ban(0, 11), ban(5, 22)]]}
+        server.note_api_use()
+        server._last_bans.update(mine=[1], theirs=[2], time=time.time(), game=76)  # the previous game
+        data = {"teams": [{"players": []}, {"players": []}]}
+        with mock.patch.object(server, "lcu", fake), mock.patch.object(server, "live_client_players", return_value=None):
+            self.assertEqual(server.enrich_analysis(data, 77)["teams"][0].get("bans"), None,
+                             "the previous game's bans are not shown")
+            server.analysis_tick()  # the phone never opened champ select
+            out = server.enrich_analysis(data, 77)
+            self.assertEqual((out["teams"][0]["bans"], out["teams"][1]["bans"]), ([11], [22]))
+            self.assertNotIn("bans", server.enrich_analysis(data, 78)["teams"][0])
+
     def test_idle_server_does_not_touch_client(self):
         server._last_api_use = 0
         get = mock.Mock()

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Match analysis shows this game's bans:** bans were only recorded while the phone had champion select open, so the analysis could show the previous game's bans. The background analysis loop now records them from the session it already reads, and they are shown only for the game they came from.
 - **Bugs inside commands are reported:** any `KeyError`, `ValueError` or `TypeError` inside a phone command used to be answered as `400 BAD_REQUEST` with no log, hiding real bugs. Now only a missing or malformed field is `400 BAD_REQUEST`; anything else is `500 INTERNAL`, written to `error.log` and sent as an error report.
 - **Fewer list reloads on the phone:** every request to the desktop (even a refused one, a pair request or a push presence update) reported friends and chat as changed, so the app reloaded both lists after every hover or lock. Now only accepted requests wake waiters, commands wake the phone state and the window, and only sending a chat message marks chat as changed.
 - **Match analysis no longer hangs on "loading":** an unexpected answer from the client while reading one player's data left that player in flight forever, so the analysis never finished. Each part (name, rank, recent games, mastery) now fails on its own, the rest of the player still shows, and the player is read again next time.

@@ -1691,7 +1691,30 @@ def _partial_data():
 
 
 _live = {"key": None, "players": None}
-_last_bans = {"mine": [], "theirs": [], "time": 0}
+_last_bans = {"mine": [], "theirs": [], "time": 0, "game": None}
+BANS_MAX_AGE = 20 * 60  # s: bans without a game id are shown only this long after champ select
+
+
+def record_bans(s):
+    """Bans of a (normalized) champ select session split by team, kept for the game's analysis."""
+    my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
+    mine, theirs = [], []
+    for group in s.get("actions", []):
+        for a in group:
+            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
+                (mine if a.get("actorCellId") in my_cells else theirs).append(a["championId"])
+    _last_bans.update(mine=mine, theirs=theirs, time=time.time(), game=s.get("gameId") or None)
+
+
+def bans_for(key):
+    """Bans recorded for the game [key] (gameflow gameId); None if they belong to another game."""
+    game = _last_bans.get("game")
+    if game is not None and key is not None:
+        if str(game) != str(key):
+            return None
+    elif time.time() - _last_bans["time"] >= BANS_MAX_AGE:
+        return None
+    return _last_bans["mine"], _last_bans["theirs"]
 
 
 def live_client_players():
@@ -1709,9 +1732,9 @@ def live_client_players():
 def enrich_analysis(data, key):
     """Adds live spell/rune info, bots and bans to a finished analysis."""
     out = {**data, "teams": [{**t, "players": [dict(p) for p in t["players"]]} for t in data["teams"]]}
-    if time.time() - _last_bans["time"] < 20 * 60:
-        out["teams"][0]["bans"] = _last_bans["mine"]
-        out["teams"][1]["bans"] = _last_bans["theirs"]
+    bans = bans_for(key)
+    if bans and len(out["teams"]) >= 2:
+        out["teams"][0]["bans"], out["teams"][1]["bans"] = bans
 
     if _live["key"] != key:
         pl = live_client_players()
@@ -1804,7 +1827,9 @@ def analysis_tick():
     phase = lcu.get("/lol-gameflow/v1/gameflow-phase", timeout=2)
     if phase == "ChampSelect":
         _analysis_auto["phase"] = phase
-        s = lcu.get("/lol-champ-select/v1/session") or {}
+        s = champ_select_session() or {}
+        if s:
+            record_bans(s)  # the analysis shows this game's bans even if the phone never opened champ select
         # Only my team: enemy ids are hidden in champ select (Riot rule), they come at game start.
         for p in s.get("myTeam") or []:
             if p.get("puuid"):
@@ -2731,14 +2756,7 @@ def champ_select_state():
     record_snapshot(s, {"myAction": my_action, "allowedCount": len(allowed or []), "allowedSource": source,
                         "subset": subset})
 
-    # Keep bans split by team: shown in the analysis once the game starts.
-    my_cells = {p.get("cellId") for p in s.get("myTeam", [])}
-    mine_b, theirs_b = [], []
-    for group in s.get("actions", []):
-        for a in group:
-            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
-                (mine_b if a.get("actorCellId") in my_cells else theirs_b).append(a["championId"])
-    _last_bans.update(mine=mine_b, theirs=theirs_b, time=time.time())
+    record_bans(s)  # split by team: shown in the analysis once the game starts
     qid = s.get("queueId")
     qname, qcode, qparams = queue_label(qid) if qid and qid > 0 else ("", None, None)
 
