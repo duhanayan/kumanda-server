@@ -251,7 +251,7 @@ client (LCU) (queue names, champion, spell, rune and skin names) are already in 
 
 | Endpoint | Returns |
 |---|---|
-| `/api/state` | The current state that drives the app's entire screen (below). Polled once a second. |
+| `/api/state` | The current state that drives the app's entire screen (below). Held until it changes when the app sends `since` (see Held state requests); otherwise polled. |
 | `/api/queues` | Playable modes: `[{id?, custom?, name, nameCode?, group, groupCode}]`. If `custom` is present (`sr`, `aram`, `practice`), the mode is created with `create_custom`; these have a `nameCode` (server-generated name) and `pickTypes` (pick types to choose from when creating; empty = not asked). `groupCode`: `ranked normal aram arena tft bots custom`. |
 | `/api/champions` | `[{id, name, positions: ["TOP"…]}]` (sorted by name). |
 | `/api/spells` | Spells selectable in the current mode: `[{id, name, icon}]` (`icon` → `/asset`). `?mode=CLASSIC` lists another mode's spells instead (Auto mode uses Summoner's Rift spells whatever mode the client is on). |
@@ -277,6 +277,19 @@ with caching (15 min; not-found entries aren't asked again for 1 min), and uses 
 batch request for recent players.
 | `/api/pair-info` | Pairing info: `{"v": 1, "name": "DUHAN-PC", "hosts": ["192.168.1.4", "10.0.0.12"], "port": 8765}`. Works even while the client is closed. The app uses it after connecting to refresh the address list (see [Pairing via QR code](#pairing-via-qr-code)). |
 
+### Held state requests
+
+`GET /api/state?since=<rev>&wait=<seconds>` waits until the state differs from `<rev>` and then answers at once;
+after `wait` seconds (capped at 6) it answers the unchanged state. Changes in self-ticking fields (`timeInQueue`,
+`timeLeft`, `timer`, `gameTime`, `loadingSeconds`) alone do not end the wait: the app counts them down locally.
+
+- The desktop holds requests only while it listens to the League client's event stream (`live: true`). Then the app
+  sends the next request right away, with the `rev` it just got. Changes reach the phone within ~0.1 s; an unchanged
+  screen costs one request per 6 s.
+- When `live` is false (client closed, stream down) the desktop answers at once and the app polls on its own interval.
+- Old desktops ignore `since` / `wait` and send no `rev`: the app polls them as before. Old apps never send `since`.
+- The event stream only wakes waiting requests; the state is always read from the client over HTTP, as before.
+
 ### `/api/state`
 
 ```jsonc
@@ -286,6 +299,8 @@ batch request for recent players.
   "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
   "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
+  "rev": "3f9a1c0b7d2e",             // fingerprint of this state (see Held state requests); always present
+  "live": true,                      // the desktop listens to the client's event stream: the next request may be held
   "phase": "Lobby",                  // None | Lobby | Matchmaking | ReadyCheck | ChampSelect |
                                      // GameStart | InProgress | Reconnect | PreEndOfGame | WaitingForStats | EndOfGame
   "locale": "tr_TR",                 // the client's language (/riotclient/region-locale), null if unknown
@@ -752,7 +767,7 @@ or computer was closed (the partial summary is kept on disk every few minutes):
 - `process` (desktop): `{samples, cpu_avg, cpu_max (% of one core), rss_avg_mb, rss_max_mb}`.
 - `counters[]` (≤ 60, unique names `[a-z][a-z0-9_.]{0,47}`): `{name, n, sum?, max?}`: how often a quality event
   happened in the period, and for timings the total and longest ms. Desktop: `lcu.found`, `lcu.lost`,
-  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `cmd.unexpected`, `phone.kicked_refused`. Phone:
+  `client.launch.<status>` (ms), `client.launch_fail`, `cmd.ok`/`cmd.fail` (ms), `cmd.unexpected`, `phone.kicked_refused`, `lcu.stream_up`/`lcu.stream_down` (event stream), `state.held` (a held state request waited). Phone:
   `conn.lost`, `conn.restored` (ms down), `conn.pc_switch`, `pair.ok`, `pair.fail`, `cmd.fail`, `poll.slow` (ms).
 
 Responses: `202 {ok: true}`. `400 SCHEMA/BAD_JSON`, `413 TOO_LARGE`, `415 JSON_ONLY` are permanent (drop the batch);

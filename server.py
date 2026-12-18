@@ -17,6 +17,7 @@ Desktop app (window + QR): python3 kumanda_desktop.py
 import base64
 import codecs
 import contextvars
+import hashlib
 import http.client
 import io
 import json
@@ -39,6 +40,7 @@ import kumanda_awake as awake_mod
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
 import kumanda_launcher as launcher_mod
+import kumanda_lcu_events as lcu_events
 import kumanda_log as difflog
 import kumanda_outcome as outcome
 import kumanda_telemetry as telemetry
@@ -232,6 +234,7 @@ class LCU:
         self._discover_lock = threading.Lock()
         self._found = None  # (port, password, time): fresh result, so concurrent threads do not rescan
         self.auth = None
+        self.token = None  # remoting password of the found client (the event stream logs in with it)
         # The client uses a self-signed certificate, so verification is off.
         # Safe because we only connect to 127.0.0.1.
         self.ctx = ssl.create_default_context()
@@ -282,6 +285,7 @@ class LCU:
             telemetry.trail("conn", "lcu lost")
             telemetry.set_system("league", None)
         self.port = None
+        self.token = None
         self._found = None
         with self._pool_lock:
             pool, self._pool = self._pool, []
@@ -374,6 +378,7 @@ class LCU:
                 if not found:
                     raise LCUOffline()
                 self.port, token = found
+                self.token = token
                 self.auth = "Basic " + base64.b64encode(f"riot:{token}".encode()).decode()
             port = self.port
             data = json.dumps(body).encode() if body is not None else None
@@ -3536,6 +3541,100 @@ def _client_running():
 LAUNCHER = launcher_mod.Launcher(_client_running)
 
 # Keep the computer from sleeping when idle while in queue / champ select / game.
+# --- Event stream: the phone sees changes at once ---
+# The client's event stream (kumanda_lcu_events) only wakes waiting phone requests; the state itself is always read
+# over HTTP as before (event data can differ from a fresh read). While the stream is up, GET /api/state?since=<rev>
+# waits until the state differs from <rev> (or STATE_HOLD_MAX passes) instead of answering an unchanged state;
+# the app then asks again at once. Without the stream (client closed, old client, error) it answers at once
+# and the app polls on its own interval, exactly as before.
+STATE_HOLD_MAX = 6.0  # s: below PHONE_WINDOW, so a waiting phone still counts as connected
+STATE_RECHECK = 2.0   # s: rebuild while waiting even without events (desktop-side changes, missed events)
+STATE_SETTLE = 0.05   # s: events come in bursts (a lobby change is ~8 events); read once after the burst
+# Events that can change what the phone shows. Everything else (patcher, clash, hovercards...) is ignored.
+WAKE_PREFIXES = (
+    "/lol-gameflow/", "/lol-lobby/", "/lol-lobby-team-builder/", "/lol-champ-select/", "/lol-matchmaking/",
+    "/lol-chat/v1/conversations", "/lol-end-of-game/", "/lol-pre-end-of-game/", "/lol-leaver-buster/",
+    "/lol-player-behavior/", "/lol-summoner/v1/current-summoner", "/lol-perks/", "/lol-champ-select-legacy/",
+)
+# Fields that tick every second on their own; the app counts them down locally. A change only in these does not
+# end a wait (it would answer every second for nothing). In game the client sends no events for the match itself;
+# the game screen changes (loaded, player cards) are found by the STATE_RECHECK rebuild.
+VOLATILE_STATE_KEYS = {"timeInQueue", "timeLeft", "timer", "gameTime", "loadingSeconds"}
+_change = threading.Condition()
+_change_seq = 0
+
+
+def notify_change():
+    """Something the phone may show changed: wake waiting state requests."""
+    global _change_seq
+    with _change:
+        _change_seq += 1
+        _change.notify_all()
+
+
+def _on_lcu_event(uri, _event_type, _data):
+    if uri.startswith(WAKE_PREFIXES):
+        notify_change()
+
+
+def _on_stream_state(connected):
+    telemetry.count("lcu.stream_up" if connected else "lcu.stream_down")
+    telemetry.trail("conn", "event stream " + ("up" if connected else "down"))
+    notify_change()  # waiting requests answer now: without the stream the app goes back to its own interval
+
+
+EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
+                                _on_lcu_event, _on_stream_state, log=print)
+
+
+def _without_volatile(v):
+    if isinstance(v, dict):
+        return {k: _without_volatile(x) for k, x in v.items() if k not in VOLATILE_STATE_KEYS}
+    if isinstance(v, list):
+        return [_without_volatile(x) for x in v]
+    return v
+
+
+def state_rev(st):
+    """Short fingerprint of the state without the self-ticking fields."""
+    raw = json.dumps(_without_volatile(st), sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(raw.encode()).hexdigest()[:12]
+
+
+def phone_state():
+    st = build_state()
+    st["serverName"] = SERVER_NAME
+    st["serverVersion"] = server_version()
+    st["minAppVersion"] = MIN_APP_VERSION
+    st["desktopUpdate"] = desktop_update_status()
+    return st
+
+
+def wait_for_state(since, wait, clock=time.monotonic):
+    """The phone state, held until it differs from `since` while the event stream is up (at most `wait` s,
+    capped at STATE_HOLD_MAX). Adds `rev` (fingerprint) and `live` (true: the next request may wait again)."""
+    deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
+    held = False
+    while True:
+        with _change:
+            seq = _change_seq
+        st = phone_state()
+        rev = state_rev(st)
+        remaining = deadline - clock()
+        if not since or rev != since or remaining <= 0 or not EVENTS.connected:
+            break
+        held = True
+        with _change:
+            _change.wait_for(lambda: _change_seq != seq, timeout=min(remaining, STATE_RECHECK))
+        if EVENTS.connected:
+            time.sleep(STATE_SETTLE)
+    if held:
+        telemetry.count("state.held")
+    st["rev"] = rev
+    st["live"] = EVENTS.connected
+    return st
+
+
 KEEP_AWAKE = awake_mod.KeepAwake(lambda: difflog.note_phase(lcu.get("/lol-gameflow/v1/gameflow-phase")),
                                  backend=awake_mod.default_backend())
 
@@ -3923,7 +4022,10 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._send(413, err("BAD_REQUEST", "Bad request"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
-        self._guarded(self._do_post)
+        try:
+            self._guarded(self._do_post)
+        finally:
+            notify_change()  # a command may have changed the state (also desktop-side ones, e.g. auto mode)
 
     def _guarded(self, handler):
         """Unexpected error in an endpoint: send 500 instead of dropping the connection, and write
@@ -3967,12 +4069,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if u.path == "/api/state":
                     note_api_use()
-                    st = build_state()
-                    st["serverName"] = SERVER_NAME
-                    st["serverVersion"] = server_version()
-                    st["minAppVersion"] = MIN_APP_VERSION
-                    st["desktopUpdate"] = desktop_update_status()
-                    return self._send(200, st)
+                    since = (qs.get("since") or [""])[0][:40]
+                    try:
+                        wait = float((qs.get("wait") or ["0"])[0])
+                    except ValueError:
+                        wait = 0.0
+                    return self._send(200, wait_for_state(since, wait))
                 if u.path == "/api/push/status":
                     return self._send(200, PUSH.public_status())
                 if u.path == "/api/pair-info":
@@ -4187,6 +4289,7 @@ def make_server(port=None, host="0.0.0.0", background=True):
         threading.Thread(target=autopilot_loop, name="autopilot", daemon=True).start()
         threading.Thread(target=analysis_loop, name="analysis", daemon=True).start()
         threading.Thread(target=KEEP_AWAKE.run, args=(time.sleep,), name="keep-awake", daemon=True).start()
+        threading.Thread(target=EVENTS.run, name="lcu-events", daemon=True).start()
     return server
 
 
