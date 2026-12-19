@@ -10,7 +10,9 @@ Who gets what depends on the app's state (`POST /api/push/presence`):
 | app                                        | sent                                        |
 |--------------------------------------------|---------------------------------------------|
 | foreground                                 | nothing (the app shows it itself)           |
-| background, Live Activity on               | Live Activity only (Dynamic Island)         |
+| background, Live Activity on               | Live Activity only (Dynamic Island); also   |
+|                                            | the notification until the phone confirms   |
+|                                            | a running activity (update token)           |
 | background, Live Activity off              | notification only                           |
 | closed / unknown / PRESENCE_LEASE expired  | nothing                                     |
 | never reported its state (old app)         | as before: notification + Live Activity     |
@@ -246,6 +248,16 @@ class PushService:
             return None
         return "activity" if la else "alert"
 
+    def alert_wanted(self, dev, now=None):
+        """Does this device get the notification for an event? Also when it should get a Live Activity but none is
+        confirmed running on the phone (no update token yet): a push-to-start can be dropped by iOS without an
+        error (seen on an iPhone 11, iOS 18), and an app in the background may not get to report the new token.
+        Without this the player would get nothing for match found / their turn."""
+        kind = self.delivery(dev, now)
+        if kind in ("alert", "both"):
+            return True
+        return kind == "activity" and dev.get("platform") != "android" and not dev.get("activityToken")
+
     # --- status ---
     def local_key(self):
         """The developer's own APNs key is saved and the dependencies are installed."""
@@ -296,7 +308,7 @@ class PushService:
         host = self.host_fn()
         n = 0
         for dev in self.devices.all():
-            if not dev["events"].get(ev["event"], True) or self.delivery(dev) not in ("alert", "both"):
+            if not dev["events"].get(ev["event"], True) or not self.alert_wanted(dev):
                 continue
             self.sender.submit(apns.Notification(dev, ev["event"], ev["dedupe"], host, auto=ev.get("auto"),
                                                  seconds=ev.get("seconds"), expires_in=ev.get("expiresIn") or 30))

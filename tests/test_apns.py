@@ -79,6 +79,17 @@ class PayloadTest(unittest.TestCase):
             "PUSH_BAN_TURN_BODY_AUTO", "PUSH_TEST_TITLE", "PUSH_TEST_BODY", "PUSH_GAME_START_TITLE",
             "PUSH_GAME_START_BODY"})
 
+    def test_start_payload_carries_a_silent_alert(self):
+        state = {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}
+        aps = apns.build_activity_payload("start", state, "PC", now=100)["aps"]
+        self.assertEqual(aps["alert"], {"title": {"loc-key": "PUSH_TEST_TITLE"}, "body": ""})
+        self.assertNotIn("sound", aps["alert"])
+        # a phase alert wins over the generic one; updates get no generic alert
+        found = dict(state, phase="found", deadline=110)
+        aps = apns.build_activity_payload("start", found, "PC", now=100, alert=True)["aps"]
+        self.assertEqual(aps["alert"]["title"], {"loc-key": "PUSH_READY_CHECK_TITLE"})
+        self.assertNotIn("alert", apns.build_activity_payload("update", state, now=100)["aps"])
+
     def test_game_start_payload(self):
         p = apns.build_payload("game_start", "10.0.0.2:8765", auto=True)["aps"]
         self.assertEqual(p["alert"], {"title-loc-key": "PUSH_GAME_START_TITLE", "loc-key": "PUSH_GAME_START_BODY",

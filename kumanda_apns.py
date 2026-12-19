@@ -165,6 +165,7 @@ ACTIVITY_EVENTS = ("start", "update", "end")
 
 
 ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
+START_ALERT = {"title": {"loc-key": "PUSH_TEST_TITLE"}, "body": ""}  # "League Remote"
 STARTED_DISMISS = 60  # s: "Game started" stays on the lock screen this long
 
 
@@ -201,6 +202,9 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
     if event == "start":
         aps["attributes-type"] = "KumandaActivityAttributes"
         aps["attributes"] = {"host": host or ""}
+        # Push-to-start carries an alert (Apple's examples always do; an iPhone 11 on iOS 18 ignored a start
+        # without one). Silent, title only: a key every app version has.
+        aps.setdefault("alert", START_ALERT)
     return {"aps": aps}
 
 
