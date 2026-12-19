@@ -2768,7 +2768,10 @@ def record_snapshot(s, extra):
 
 # Client field -> our type name, and its name in the request path
 SWAP_FIELDS = {"positionSwaps": "position", "pickOrderSwaps": "order", "trades": "trade"}
-SWAP_PATHS = {"position": "position-swaps", "order": "pick-order-swaps", "trade": "trades"}
+# The session still lists champion trades under `trades`, but since late 2025 the client takes requests at
+# `champion-swaps/{id}/...` and answers 404 "Invalid URI format" at the old `trades/{id}/...`.
+SWAP_PATHS = {"position": "position-swaps", "order": "pick-order-swaps", "trade": "champion-swaps"}
+SWAP_LEGACY_PATHS = {"trade": "trades"}  # older clients, tried once if the new path is not there
 SWAP_OPS = {"request", "accept", "decline", "cancel"}
 
 
@@ -3855,7 +3858,10 @@ def do_action(a):
         kind, op, sid = _str_arg(a, "kind"), _str_arg(a, "op"), _int_arg(a, "id")
         if kind not in SWAP_PATHS or op not in SWAP_OPS:
             return 400, err("INVALID_SWAP", "Invalid swap request")
-        return lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
+        status, data = lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_PATHS[kind]}/{sid}/{op}")
+        if status == 404 and kind in SWAP_LEGACY_PATHS:
+            status, data = lcu.request("POST", f"/lol-champ-select/v1/session/{SWAP_LEGACY_PATHS[kind]}/{sid}/{op}")
+        return status, data
     if t == "custom_switch_team":
         return custom_switch_team()
     if t in ("member_kick", "member_promote", "member_invite"):
@@ -4977,9 +4983,14 @@ def _note_command(body, status, code, t0, lcu_message=None):
     telemetry.count("cmd.ok" if ok else "cmd.fail", ms)
     if not ok:
         ctx = {"action": name, "status": status, "code": code, "ms": ms}
+        if name == "swap":  # which swap (fixed words only)
+            ctx.update({k: str(body.get(k))[:12] for k in ("kind", "op") if isinstance(body.get(k), str)})
+        title = f"{status} {code}"
         if lcu_message:
             ctx["lcu_message"] = str(lcu_message)[:200]  # the client's own error text (scrubbed)
-        telemetry.event("action", name, f"{status} {code}", context=ctx)
+            if code == "-":  # no code of our own: the client's text tells errors apart in the reports list
+                title = f"{status} {str(lcu_message)[:60]}"
+        telemetry.event("action", name, title, context=ctx)
 
 
 def telemetry_secrets():
