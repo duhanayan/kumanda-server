@@ -546,7 +546,7 @@ ACTIONS = {
                    "selectedPerkIds": list(range(9))}, ("PUT", "/lol-perks/v1/pages/5"),
                   ["primaryStyleId", "subStyleId", "selectedPerkIds"]),
     "skin": ({"skinId": 1002}, ("PATCH", "/lol-champ-select/v1/session/my-selection"), ["skinId"]),
-    "swap": ({"kind": "trade", "id": 3, "op": "accept"}, ("POST", "/lol-champ-select/v1/session/trades/3/accept"),
+    "swap": ({"kind": "trade", "id": 3, "op": "accept"}, ("POST", "/lol-champ-select/v1/session/champion-swaps/3/accept"),
              ["id"]),
     "bench_swap": ({"championId": 22}, ("POST", "/lol-champ-select/v1/session/bench/swap/22"), ["championId"]),
     "reroll": ({}, ("POST", "/lol-champ-select/v1/session/my-selection/reroll"), []),
