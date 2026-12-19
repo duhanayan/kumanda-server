@@ -141,6 +141,9 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
     if (cs.phase === "started") alert.sound = "default";
     aps.alert = alert;
   }
+  // Push-to-start carries an alert (Apple's examples always do; an iPhone 11 on iOS 18 ignored a start without
+  // one). Silent, title only: a key every app version has. Same as kumanda_apns.START_ALERT.
+  if (event === "start" && !aps.alert) aps.alert = { title: { "loc-key": "PUSH_TEST_TITLE" }, body: "" };
   return {
     env: b.env,
     token: b.token,

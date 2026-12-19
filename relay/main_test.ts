@@ -124,3 +124,15 @@ Deno.test("tokens: accepts 128-byte (simulator) tokens, rejects absurd lengths",
   buildNotify({ token: long, env: "sandbox", event: "ready_check" }, now);
   assertThrows(() => buildNotify({ token: "cd".repeat(300), env: "sandbox", event: "ready_check" }, now));
 });
+
+Deno.test("activity: push-to-start carries a silent title-only alert unless the phase has one", () => {
+  const start = JSON.parse(buildActivity({ token, env: "sandbox", event: "start", host: "PC",
+    state: { phase: "queue", since: now - 5 } }, now).body).aps;
+  assertEquals(start.alert, { title: { "loc-key": "PUSH_TEST_TITLE" }, body: "" });
+  const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "start", alert: true,
+    state: { phase: "found", since: now - 5, deadline: now + 10 } }, now).body).aps;
+  assertEquals(found.alert.title, { "loc-key": "PUSH_READY_CHECK_TITLE" });
+  const update = JSON.parse(buildActivity({ token, env: "sandbox", event: "update",
+    state: { phase: "queue", since: now - 5 } }, now).body).aps;
+  assertEquals(update.alert, undefined);
+});

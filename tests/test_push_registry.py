@@ -141,13 +141,20 @@ class ServiceTest(unittest.TestCase):
             svc.devices.set_presence(TOKEN, state)
             self.assertEqual(svc.delivery(dev(), now[0]), want, state)
         self.assertEqual(svc.notify(ev), 1)
-        # Live Activity on and startable → no alert, activity
+        # Live Activity on and startable → activity, and the alert too until the phone confirms a running
+        # activity (iOS may drop a push-to-start silently)
         svc.devices.register(push.normalize_registration(reg(activityStartToken="ef" * 32)))
         self.assertEqual(svc.delivery(dev(), now[0]), "activity")
-        self.assertEqual(svc.notify(ev), 0)
+        self.assertEqual(svc.notify(ev), 1)
         self.assertTrue(svc.activity_wanted())
         state = {"phase": "found", "since": 1, "queue": "", "champion": "", "auto": False}
         self.assertEqual(svc.activity(("update", state)), 1)
+        # the phone reported the running activity's update token → activity only, no alert
+        svc.devices.register(push.normalize_registration(reg(activityStartToken="ef" * 32, activityToken="12" * 32)))
+        self.assertEqual(svc.delivery(dev(), now[0]), "activity")
+        self.assertEqual(svc.notify(ev), 0)
+        self.assertEqual(svc.activity(("update", state)), 1)
+        svc.devices.register(push.normalize_registration(reg(activityStartToken="ef" * 32)))
         # Live Activity turned off in iOS settings → alert again
         svc.devices.set_presence(TOKEN, "background", live_activity=False)
         self.assertEqual(svc.delivery(dev(), now[0]), "alert")
