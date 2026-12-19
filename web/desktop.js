@@ -63,6 +63,34 @@
     renderPairRequest(d.pairRequests || []);
     $("#push").hidden = !d.pushUi;
     renderVersion(d);
+    renderFirewall(d.firewall);
+  }
+
+  // Windows Firewall blocks the phone: the reason and "Allow" (one Windows approval prompt). Hidden when fine.
+  let fwNote = "";
+  function renderFirewall(fw) {
+    const bad = fw && (fw.status === "blocked" || fw.status === "missing");
+    $("#fw-banner").hidden = !bad && !fwNote;
+    if (!bad && !fwNote) return;
+    const busy = fw && fw.fixing;
+    $("#fw-text").textContent = busy ? t("desktop.fw.waiting")
+      : fwNote || t(fw.status === "blocked" ? "desktop.fw.blocked" : "desktop.fw.missing");
+    $("#fw-fix").hidden = !bad;
+    $("#fw-fix").disabled = !!busy;
+  }
+
+  async function fixFirewall() {
+    fwNote = "";
+    $("#fw-fix").disabled = true;
+    $("#fw-text").textContent = t("desktop.fw.waiting");
+    try {
+      const r = await api("POST", "/api/desktop/firewall/fix");
+      fwNote = r.result === "ok" ? "" : t(r.result === "cancelled" ? "desktop.fw.cancelled" : "desktop.fw.failed");
+      renderFirewall(r);
+    } catch {
+      fwNote = t("desktop.fw.failed");
+      renderFirewall({ status: "blocked" });
+    }
   }
 
   // Small version line; a short status if an update is downloaded / installing.
@@ -490,6 +518,7 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") confirmBox(false); });
     $("#pair-req-yes").onclick = () => decidePair(true);
     $("#btn-disconnect").onclick = disconnectPhone;
+    $("#fw-fix").onclick = fixFirewall;
     $("#pair-req-no").onclick = () => decidePair(false);
     poll();
     fitWindow();
