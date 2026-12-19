@@ -29,6 +29,10 @@ DefaultDirName={localappdata}\Programs\{#AppName}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
+; No pages to click through: setup installs, then opens League Remote. It is in the Start menu for later.
+DisableFinishedPage=yes
+; The setup language follows Windows (Turkish or English) without asking.
+ShowLanguageDialog=no
 OutputDir={#Root}\dist
 OutputBaseFilename=Kumanda-windows-setup
 ; The app icon with a download badge, so the installer is told apart from the app (scripts/make_setup_icon.py).
@@ -49,9 +53,6 @@ RestartApplications=no
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-
 [InstallDelete]
 ; An older version's libraries must not stay next to the new ones.
 Type: filesandordirs; Name: "{app}\_internal"
@@ -61,10 +62,10 @@ Source: "{#Root}\dist\Kumanda\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Always opened after setup (not a checkbox on a last page). Not in silent installs (CI).
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifsilent
 
 [UninstallRun]
 ; The app keeps running in the tray after its window closes: stop it so its files can be removed.

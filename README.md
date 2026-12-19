@@ -14,7 +14,7 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
 1. **[Download the latest release](https://github.com/duhanayan/kumanda-server/releases/latest)**:
    `Kumanda-windows-setup.exe` for Windows, `Kumanda-macos.zip` for Mac.
 2. **Windows:** run `Kumanda-windows-setup.exe`. It installs League Remote for your user (no administrator rights),
-   adds it to the Start menu and opens it. Uninstall from **Settings → Apps**; your pairing stays for a reinstall.
+   adds it to the Start menu (no desktop icon) and opens it. Uninstall from **Settings → Apps**; your pairing stays for a reinstall.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
    - `Kumanda-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
      folder of your own, not `Program Files`: there League Remote cannot update itself.
