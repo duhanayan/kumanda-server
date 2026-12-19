@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 - 2026-12-20
+
+- **Phone app 1.7.0 or newer required:** the desktop now reports `minAppVersion` 1.7.0, so a phone app that knows this field and is older shows its "Update required" screen. Phone app 1.7.0 is on the App Store; earlier apps do not read the field and keep working as before.
+
 ## 1.7.0 - 2026-12-19
 
 - **Windows installer:** `Kumanda-windows-setup.exe` installs League Remote for the current user into `%LOCALAPPDATA%\Programs\League Remote`, without administrator rights and without the zip's download marks, adds a Start menu shortcut (no desktop icon), opens the app right after installing without further pages and an uninstaller in Settings → Apps. The folder stays writable, so automatic updates work (they did not under Program Files). Uninstalling also removes the start-at-login entry and keeps the pairing. CI installs it silently, runs the self-test from the installed copy and uninstalls it.

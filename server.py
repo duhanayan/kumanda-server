@@ -3132,8 +3132,9 @@ def game_status(game_id=None):
 
 # Oldest phone app this desktop works with. When an older one connects, the app (in versions that know this field)
 # shows an "Update required" screen. Raise it BY HAND when a release breaks old apps (e.g. "1.7.0"); leave it
-# alone otherwise. 1.6.0 = the first "League Remote" release on the App Store: nobody is locked out.
-MIN_APP_VERSION = "1.6.0"
+# alone otherwise. 1.7.0 is on the App Store (2026-12-19); apps before 1.7.0 do not read this field and are not
+# blocked by it.
+MIN_APP_VERSION = "1.7.0"
 
 
 def server_version():
