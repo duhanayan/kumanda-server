@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.6.4"
+__version__ = "1.7.0"
 _T0 = time.monotonic()  # startup time (telemetry performance summary)
 APP_NAME = "League Remote"
 
