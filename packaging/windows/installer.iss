@@ -1,6 +1,6 @@
 ; Windows installer for League Remote (Inno Setup 6). Built by CI after PyInstaller:
 ;
-;     iscc /DAppVersion=1.6.4 packaging\windows\installer.iss
+;     iscc /DAppVersion=1.7.0 packaging\windows\installer.iss
 ;
 ; Installs for the current user only, into %LOCALAPPDATA%\Programs\League Remote: no administrator rights, no
 ; "downloaded from the internet" marks on the files (only the setup exe carries one), and the folder stays writable,

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 - 2026-12-19
 
 - **Windows installer:** `Kumanda-windows-setup.exe` installs League Remote for the current user into `%LOCALAPPDATA%\Programs\League Remote`, without administrator rights and without the zip's download marks, adds a Start menu shortcut (no desktop icon), opens the app right after installing without further pages and an uninstaller in Settings → Apps. The folder stays writable, so automatic updates work (they did not under Program Files). Uninstalling also removes the start-at-login entry and keeps the pairing. CI installs it silently, runs the self-test from the installed copy and uninstalls it.
 - **Windows Firewall no longer blocks the phone:** the phone listed the computer (its network announcement goes out) but could not connect ("Couldn't reach the computer") when Windows Firewall blocked the incoming connection; a dismissed or cancelled first-start prompt leaves block rules and Windows never asks again. Setup now removes any rules for `Kumanda.exe` (including those block rules) and adds one allow rule for all network profiles, behind a single UAC prompt for that step only (the install itself still needs no administrator rights; silent installs skip it; uninstalling removes the rule). The running app also checks the rules (no administrator rights needed): if a block rule is in the way it opens the same UAC prompt once by itself, and the window shows why the phone cannot connect with an **Allow** button. The network's Private / Public setting is never changed.
