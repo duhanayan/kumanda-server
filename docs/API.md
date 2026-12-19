@@ -789,7 +789,7 @@ later; only while error reports are on), the desktop sends an `action` report wi
 
 `{...envelope, period: {start, end}, sessions: {count, seconds, start_ms?: {n, sum, max}}, screens: [≤40],
 requests: [≤80], process?, counters?}`. Sent every hour of use, and at the next start for what was left when the app
-or computer was closed (the partial summary is kept on disk every few minutes):
+or computer was closed (the partial summary is kept on disk every minute; errors as soon as they happen):
 
 - `screens[]` (phone): `{name, seconds, frames, jank, worst_ms, build: [11], raster: [11], thermal: {fair, serious,
   critical} (seconds), battery: {seconds (on battery), drop (permille)}, requests}`. `build`/`raster` count frames per

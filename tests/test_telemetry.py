@@ -117,9 +117,38 @@ class ReportTest(unittest.TestCase):
             f.write("--- Kumanda 1.6.4 (darwin)\nOSError: x\n")
         a = make(d)
         a.take_crash_log()
-        b = make(d)
+        b = make(d)  # killed before sending: the report comes back from disk, the crash log is not read again
         b.take_crash_log()
-        self.assertEqual(len(b.pending), 0)
+        self.assertEqual([r["kind"] for r in b.pending.values()], ["crash_log"])
+
+
+class NoLossTest(unittest.TestCase):
+    """Nothing collected may be lost when the process is killed or the power goes (no exit handler runs)."""
+
+    def test_a_new_error_is_on_disk_at_once_and_comes_back_after_a_kill(self):
+        d = tempfile.mkdtemp()
+        t = make(d)
+        t.event("lcu", "HTTP 503", "GET /lol-x")
+        self.assertTrue(os.path.exists(os.path.join(d, tm.PENDING_NAME)), "written before the 15 s flush")
+        # Killed here: a new run in the same folder sends it.
+        again = make(d, opener=Opener())
+        self.assertIsNotNone(again.flush_at, "restored errors are flushed soon")
+        again.collect()
+        reports = again.queue[0]["body"]["reports"]
+        self.assertEqual([(r["type"], r["count"]) for r in reports], [("HTTP 503", 1)])
+        self.assertFalse(os.path.exists(os.path.join(d, tm.PENDING_NAME)), "in the queue file now, not twice")
+        self.assertEqual(make(d).pending, {}, "not restored a second time")
+
+    def test_errors_turned_off_restore_nothing(self):
+        d = tempfile.mkdtemp()
+        make(d).event("lcu", "HTTP 503", "GET /lol-x")
+        t = make(d)
+        t.configure(errors=False)
+        self.assertFalse(os.path.exists(os.path.join(d, tm.PENDING_NAME)))
+        self.assertEqual(make(d).pending, {})
+
+    def test_partial_summary_is_saved_every_minute(self):
+        self.assertLessEqual(tm.PARTIAL_EVERY, 60)
 
 
 class SendTest(unittest.TestCase):
