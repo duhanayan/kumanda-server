@@ -18,7 +18,7 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
    - `Kumanda-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
      folder of your own, not `Program Files`: there League Remote cannot update itself.
-   - If the firewall asks, choose **Allow access** for **Private networks** (needed so the phone can connect).
+   - Setup asks once for administrator rights to allow League Remote through Windows Firewall on private networks (needed so the phone can connect). If you skip it and the firewall asks later, choose **Allow access** for **Private networks**. Your Wi-Fi should be set to **Private**, not Public.
    - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; League Remote still works.
      To use the windowed app, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
    - If League Remote doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.

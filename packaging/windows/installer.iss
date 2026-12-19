@@ -53,6 +53,10 @@ RestartApplications=no
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
+[CustomMessages]
+en.FirewallStatus=Allowing League Remote through Windows Firewall (private networks)...
+tr.FirewallStatus=League Remote için Windows Güvenlik Duvarı izni veriliyor (özel ağlar)...
+
 [InstallDelete]
 ; An older version's libraries must not stay next to the new ones.
 Type: filesandordirs; Name: "{app}\_internal"
@@ -76,10 +80,57 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#AppExe}"; Flags: runhid
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+const
+  FirewallRule = 'League Remote';
+
+// Windows Firewall: the phone connects to the app (TCP 8765). The network announcement goes out, so the phone lists
+// the computer even when the firewall blocks the connection ("Couldn't reach the computer"). Windows asks only once,
+// on first start, and a dismissed prompt or a Cancel leaves a block rule that wins over any allow rule. So setup
+// removes every rule for Kumanda.exe (including prompt-made blocks) and adds one allow rule for private and domain
+// networks (not public). Needs administrator rights: one UAC prompt, for this step only; the install itself stays
+// per-user. Skipped in silent installs (CI) and if the user declines the prompt (then Windows asks on first start
+// as before). The built-in updater replaces files from the zip and does not run setup, so updates keep the rule.
+procedure AllowThroughFirewall;
+var
+  Exe, Params: String;
+  Code: Integer;
+begin
+  Exe := ExpandConstant('{app}\{#AppExe}');
+  Params := '/c netsh advfirewall firewall delete rule name=all program="' + Exe + '"' +
+    ' & netsh advfirewall firewall add rule name="' + FirewallRule + '" dir=in action=allow' +
+    ' program="' + Exe + '" enable=yes profile=private,domain';
+  WizardForm.StatusLabel.Caption := CustomMessage('FirewallStatus');
+  if not ShellExec('runas', ExpandConstant('{cmd}'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Log('Firewall rule not added (code ' + IntToStr(Code) + ')');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and not WizardSilent then
+    AllowThroughFirewall;
+end;
+
+// Our allow rule, if setup added one (reading rules needs no administrator rights).
+function FirewallRuleExists: Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\netsh.exe'),
+    'advfirewall firewall show rule name="' + FirewallRule + '"', '', SW_HIDE, ewWaitUntilTerminated, Code)
+    and (Code = 0);
+end;
+
 // "Start at login" is a Run value the app writes itself; remove it so Windows does not try to start a removed app.
+// The firewall rule goes too (one UAC prompt, only if it exists).
 // The data folder (%APPDATA%\Kumanda, with the pairing key) stays: reinstalling keeps the phone paired.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
 begin
-  if CurUninstallStep = usUninstall then
+  if CurUninstallStep = usUninstall then begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Kumanda');
+    if not UninstallSilent and FirewallRuleExists then
+      ShellExec('runas', ExpandConstant('{sys}\netsh.exe'),
+        'advfirewall firewall delete rule name="' + FirewallRule + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
 end;
