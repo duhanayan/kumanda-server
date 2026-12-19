@@ -136,6 +136,12 @@ body.desk {
 @keyframes update-flow { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) { .update-track.flow i { animation: none; width: 100%; opacity: 0.5; } }
 
+.fw-banner { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--copper, #b06a4a); background: rgba(176, 106, 74, 0.1);
+  display: flex; align-items: center; gap: 12px; }
+.fw-banner[hidden] { display: none; }
+.fw-text { margin: 0; flex: 1; font-size: 13px; line-height: 1.4; color: var(--text, #f0e6d2); }
+.fw-banner .small-btn { flex: none; }
+
 /* Header tools: language picker + settings */
 .head-tools { display: flex; align-items: center; gap: 10px; }
 .icon-btn {

@@ -37,6 +37,7 @@ import kumanda_apns as apns
 import kumanda_awake as awake_mod
 import kumanda_autopilot as autopilot
 import kumanda_discovery as discovery
+import kumanda_firewall as firewall_mod
 import kumanda_launcher as launcher_mod
 import kumanda_lcu_events as lcu_events
 import kumanda_log as difflog
@@ -2487,6 +2488,35 @@ def _apply_loadout(entry):
 
 # Notification events (match found, ban/pick turn) are detected in the same loop
 PUSH = push_mod.PushService(DATA_DIR, host_fn=lambda: push_host())
+FIREWALL = firewall_mod.Firewall()
+FIREWALL_STATE = os.path.join(DATA_DIR, "firewall.json")
+
+
+def firewall_watch(sleep=time.sleep):
+    """Windows: a while after start, check whether the firewall lets the phone in. If a block rule is in the way
+    (a dismissed or cancelled Windows prompt), open the fix's UAC prompt once; after the user declines it, only the
+    window's banner and its Allow button remain (no prompt at every start)."""
+    sleep(20)
+    status = FIREWALL.check()
+    telemetry.count(f"fw.{status}")
+    if status != "blocked" or _firewall_declined():
+        return
+    result = FIREWALL.fix()
+    telemetry.count(f"fw.fix_{result}")
+    if result == "cancelled":
+        try:
+            with open(FIREWALL_STATE, "w", encoding="utf-8") as f:
+                json.dump({"declinedAt": int(time.time())}, f)
+        except OSError:
+            pass
+
+
+def _firewall_declined():
+    try:
+        with open(FIREWALL_STATE, encoding="utf-8") as f:
+            return bool(json.load(f).get("declinedAt"))
+    except (OSError, ValueError, AttributeError):
+        return False
 _push_detector = push_events.EventDetector()
 _activity = live_activity.ActivityTracker()
 _activity_queue = {"name": None}  # queue name for this cycle (read once when queueing)
@@ -4343,6 +4373,7 @@ def desktop_info():
         "pushUi": push_ui_visible(),
         "version": server_version(),
         "update": updater.status() if updater is not None else None,
+        "firewall": FIREWALL.public() if FIREWALL.supported else None,
     }
 
 
@@ -4627,6 +4658,12 @@ class Handler(BaseHTTPRequestHandler):
                 pick = lambda k: bool(body[k]) if isinstance(body.get(k), bool) else None  # noqa: E731
                 return self._send(200, telemetry.configure(errors=pick("errors"), perf=pick("perf")))
             return self._send(200, telemetry.status())
+        if method == "POST" and path == "/api/desktop/firewall/fix":
+            # Blocks until the user answers the UAC prompt (the window shows "waiting for your approval").
+            result = FIREWALL.fix()
+            telemetry.count(f"fw.fix_{result}")
+            self._wake = ("desktop",)
+            return self._send(200, {"result": result, **FIREWALL.public()})
         if method == "POST" and path == "/api/desktop/rotate-key":
             rotate_access_key()
             return self._send(200, desktop_info())
@@ -4984,6 +5021,8 @@ def make_server(port=None, host="0.0.0.0", background=True):
                          kwargs={"wake": _awake_wake, "interval": keep_awake_interval},
                          name="keep-awake", daemon=True).start()
         threading.Thread(target=EVENTS.run, name="lcu-events", daemon=True).start()
+        if FIREWALL.supported:
+            threading.Thread(target=firewall_watch, name="firewall", daemon=True).start()
     return server
 
 

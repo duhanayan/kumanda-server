@@ -54,8 +54,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [CustomMessages]
-en.FirewallStatus=Allowing League Remote through Windows Firewall (private networks)...
-tr.FirewallStatus=League Remote için Windows Güvenlik Duvarı izni veriliyor (özel ağlar)...
+en.FirewallStatus=Allowing League Remote through Windows Firewall...
+tr.FirewallStatus=League Remote için Windows Güvenlik Duvarı izni veriliyor...
 
 [InstallDelete]
 ; An older version's libraries must not stay next to the new ones.
@@ -86,8 +86,8 @@ const
 // Windows Firewall: the phone connects to the app (TCP 8765). The network announcement goes out, so the phone lists
 // the computer even when the firewall blocks the connection ("Couldn't reach the computer"). Windows asks only once,
 // on first start, and a dismissed prompt or a Cancel leaves a block rule that wins over any allow rule. So setup
-// removes every rule for Kumanda.exe (including prompt-made blocks) and adds one allow rule for private and domain
-// networks (not public). Needs administrator rights: one UAC prompt, for this step only; the install itself stays
+// removes every rule for Kumanda.exe (including prompt-made blocks) and adds one allow rule for all network profiles
+// (the network's own Private / Public setting is left as the user has it; the phone still needs the access key). Needs administrator rights: one UAC prompt, for this step only; the install itself stays
 // per-user. Skipped in silent installs (CI) and if the user declines the prompt (then Windows asks on first start
 // as before). The built-in updater replaces files from the zip and does not run setup, so updates keep the rule.
 procedure AllowThroughFirewall;
@@ -98,7 +98,7 @@ begin
   Exe := ExpandConstant('{app}\{#AppExe}');
   Params := '/c netsh advfirewall firewall delete rule name=all program="' + Exe + '"' +
     ' & netsh advfirewall firewall add rule name="' + FirewallRule + '" dir=in action=allow' +
-    ' program="' + Exe + '" enable=yes profile=private,domain';
+    ' program="' + Exe + '" enable=yes profile=any';
   WizardForm.StatusLabel.Caption := CustomMessage('FirewallStatus');
   if not ShellExec('runas', ExpandConstant('{cmd}'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Log('Firewall rule not added (code ' + IntToStr(Code) + ')');
