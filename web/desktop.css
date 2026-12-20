@@ -13,9 +13,10 @@ body.desk {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 18px 28px; border-bottom: 1px solid var(--line); background: var(--head);
 }
-.brand { display: flex; align-items: center; gap: 16px; }
+.brand { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 14px; }
 .brand h1 { font-family: var(--serif); font-size: 26px; letter-spacing: 0.12em; color: var(--gold-hi); text-transform: uppercase; }
-.brand-mark { width: 48px; height: 48px; display: block; filter: drop-shadow(0 0 10px rgba(242, 217, 140, 0.18)); }
+/* Transparent mark (same as leagueremote.com), as tall as the title and subtitle together. */
+.brand-mark { height: 100%; width: auto; aspect-ratio: 1; contain: size; align-self: stretch; display: block; filter: drop-shadow(0 0 10px rgba(242, 217, 140, 0.18)); }
 .lang select { width: auto; min-width: 190px; height: 36px; font-size: 13px; }
 
 .desk-main {
