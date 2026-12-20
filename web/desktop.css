@@ -139,6 +139,9 @@ body.desk {
 .fw-banner { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--copper, #b06a4a); background: rgba(176, 106, 74, 0.1);
   display: flex; align-items: center; gap: 12px; }
 .fw-banner[hidden] { display: none; }
+/* Banners take the whole row of the two-column grid; as grid items of their own they pushed the QR code to the
+   right column and the pairing column below it. */
+.update-banner, .fw-banner { grid-column: 1 / -1; }
 .fw-text { margin: 0; flex: 1; font-size: 13px; line-height: 1.4; color: var(--text, #f0e6d2); }
 .fw-banner .small-btn { flex: none; }
 
