@@ -3878,7 +3878,7 @@ def do_action(a):
 SERVER_NAME = pairing.computer_name()
 LOCAL_IPS = ("127.0.0.1", "::1")
 # Desktop page files: served only to this computer
-DESKTOP_FILES = ("desktop.html", "desktop.js", "desktop.css", "desktop-icon.png")
+DESKTOP_FILES = ("desktop.html", "desktop.js", "desktop.css", "desktop-icon.png", "desktop-logo.svg")
 PHONE_WINDOW = 10  # s: any remote IP asking /api/state within this time is a "connected phone"
 
 _hosts_cache = {"at": 0.0, "hosts": []}
