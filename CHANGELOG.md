@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.2 - 2026-12-20
+
+- **Windows Firewall check works without administrator rights:** the app read its firewall rules with `Get-NetFirewallRule`, which answers "access denied" to a normal user, so it never saw any rule: the window always said League Remote was not allowed and every **Allow** ended with "Couldn't change the firewall settings", even right after setup had added the rule. The rules are now read through the firewall's COM interface (`HNetCfg.FwPolicy2`), which works without administrator rights, and paths are compared case-insensitive with `%VARIABLES%` expanded. Tested on a real PC: setup's rule, a declined prompt, a cancelled UAC prompt and **Allow** all end in the right state.
+- **Window layout with a banner:** the firewall and update banners took a cell of the two-column page, so the QR code moved to the right and the pairing column dropped below it. Banners now span the whole width.
+- **Transparent logo in the window:** the header shows the transparent League Remote mark from leagueremote.com, as tall as the title and subtitle, instead of the square app icon.
+- **No partial mode list right after League starts:** launched from the phone, the client has no queues for a few seconds, and the desktop answered with the custom modes only, which the phone kept as the full list (only "Summoner's Rift, custom" and "Practice Tool" on the Play tab). It now answers an empty list until the client's queues are loaded, so the phone asks again.
+
 ## 1.7.1 - 2026-12-20
 
 - **Phone app 1.7.0 or newer required:** the desktop now reports `minAppVersion` 1.7.0, so a phone app that knows this field and is older shows its "Update required" screen. Phone app 1.7.0 is on the App Store; earlier apps do not read the field and keep working as before.
