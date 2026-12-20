@@ -4,7 +4,8 @@ The phone lists the computer from its network announcement, which goes out, so a
 connection shows up only as "Couldn't reach the computer". Windows asks about a new program once; a dismissed or
 cancelled prompt leaves block rules that win over any allow rule, and the question is never asked again.
 
-- `check()` reads, without administrator rights, the inbound rules for this exe, the active network categories and
+- `check()` reads, without administrator rights, the inbound rules for this exe (path compared case-insensitive,
+  %VARIABLES% expanded), the active network categories and
   which firewall profiles are on (one PowerShell call, English enum names, so not affected by the Windows language).
   Status: "ok", "blocked" (a block rule applies to an active network), "missing" (no allow rule for an active
   network yet) or "unknown" (not Windows, not a packaged build, or the check failed).
@@ -27,7 +28,12 @@ CATEGORY_PROFILE = {"Public": "Public", "Private": "Private", "DomainAuthenticat
 _PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $exe = $env:KUMANDA_FW_EXE
-$rules = @(Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule |
+# Not `-Program $exe`: that filter missed our own rule on a real PC (it is a CIM query on the raw path). Compare
+# every application filter's path ourselves, case-insensitive and with %VARIABLES% expanded (Windows may store
+# paths under the user profile as %USERPROFILE%\...).
+$rules = @(Get-NetFirewallApplicationFilter |
+  Where-Object { $_.Program -and [Environment]::ExpandEnvironmentVariables($_.Program) -ieq $exe } |
+  Get-NetFirewallRule |
   Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' } |
   ForEach-Object { @{ a = [string]$_.Action; p = [string]$_.Profile } })
 $cats = @(Get-NetConnectionProfile | ForEach-Object { [string]$_.NetworkCategory })
@@ -87,7 +93,7 @@ class Firewall:
         env = dict(os.environ, KUMANDA_FW_EXE=self.exe)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _PS],
-                             capture_output=True, text=True, timeout=20, env=env, creationflags=flags)
+                             capture_output=True, text=True, timeout=45, env=env, creationflags=flags)
         return out.stdout
 
     def check(self):

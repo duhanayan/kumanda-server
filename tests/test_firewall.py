@@ -77,5 +77,12 @@ class FirewallTest(unittest.TestCase):
         self.assertEqual(self.make(still).fix(), "failed")
 
 
+
+class CheckScriptTest(unittest.TestCase):
+    def test_rules_matched_by_expanded_path_not_program_filter(self):
+        self.assertNotIn("ApplicationFilter -Program", fw._PS)
+        self.assertIn("ExpandEnvironmentVariables", fw._PS)
+        self.assertIn("-ieq $exe", fw._PS)
+
 if __name__ == "__main__":
     unittest.main()
