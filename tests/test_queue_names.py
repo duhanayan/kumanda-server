@@ -76,6 +76,16 @@ class ServerNamesTest(unittest.TestCase):
         finally:
             server._request_lang.reset(token)
 
+    def test_no_custom_only_list_before_client_queues_load(self):
+        # Client just started: no matchmade queues yet. Customs alone would be kept by the phone as the full list.
+        with mock.patch.object(server, "queues", return_value=[]):
+            self.assertEqual(server.mode_list(), [])
+        with mock.patch.object(server, "queues", return_value=self.QUEUES), \
+                mock.patch.object(server, "localized_queue_names", return_value={}):
+            modes = server.mode_list()
+        self.assertEqual(modes[0]["id"], 480)
+        self.assertTrue(any(m.get("custom") == "practice" for m in modes))
+
     def test_phone_language_names(self):
         mode, label, get = self.run_with("tr", names={480: "Tam Gaz"})
         self.assertEqual((mode, label), ("Tam Gaz", "Tam Gaz"))
