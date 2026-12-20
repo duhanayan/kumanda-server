@@ -896,8 +896,13 @@ def mode_list():
     """All modes for the phone: matchmade queues + custom/practice."""
     customs = [{"custom": k, "name": v["name"], "nameCode": v["nameCode"], "group": v["group"],
                 "groupCode": v["groupCode"], "pickTypes": v["pickTypes"]} for k, v in CUSTOM_PRESETS.items()]
+    matchmade = queues()
+    if not matchmade:
+        # The client has not loaded its queues yet (just started, still signing in). Custom modes alone would look
+        # like a complete list and the phone keeps it for the session; an empty list makes it ask again.
+        return []
     names = localized_queue_names(wait=4) or {}
-    return [dict(q, name=names.get(q["id"], q["name"])) for q in queues()] + customs
+    return [dict(q, name=names.get(q["id"], q["name"])) for q in matchmade] + customs
 
 
 def all_queue_names():
