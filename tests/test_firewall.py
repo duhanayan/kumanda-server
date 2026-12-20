@@ -79,8 +79,11 @@ class FirewallTest(unittest.TestCase):
 
 
 class CheckScriptTest(unittest.TestCase):
-    def test_rules_matched_by_expanded_path_not_program_filter(self):
-        self.assertNotIn("ApplicationFilter -Program", fw._PS)
+    def test_rules_read_through_com_by_expanded_path(self):
+        code = "\n".join(l for l in fw._PS.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("Get-NetFirewallApplicationFilter", code)  # access denied without admin rights
+        self.assertNotIn("Get-NetFirewallRule", code)
+        self.assertIn("HNetCfg.FwPolicy2", fw._PS)
         self.assertIn("ExpandEnvironmentVariables", fw._PS)
         self.assertIn("-ieq $exe", fw._PS)
 

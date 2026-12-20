@@ -4,8 +4,8 @@ The phone lists the computer from its network announcement, which goes out, so a
 connection shows up only as "Couldn't reach the computer". Windows asks about a new program once; a dismissed or
 cancelled prompt leaves block rules that win over any allow rule, and the question is never asked again.
 
-- `check()` reads, without administrator rights, the inbound rules for this exe (path compared case-insensitive,
-  %VARIABLES% expanded), the active network categories and
+- `check()` reads, without administrator rights, the inbound rules for this exe through the firewall COM API
+  (Get-NetFirewallRule needs administrator rights; path compared case-insensitive, %VARIABLES% expanded), the active network categories and
   which firewall profiles are on (one PowerShell call, English enum names, so not affected by the Windows language).
   Status: "ok", "blocked" (a block rule applies to an active network), "missing" (no allow rule for an active
   network yet) or "unknown" (not Windows, not a packaged build, or the check failed).
@@ -28,14 +28,20 @@ CATEGORY_PROFILE = {"Public": "Public", "Private": "Private", "DomainAuthenticat
 _PS = r"""
 $ErrorActionPreference = 'SilentlyContinue'
 $exe = $env:KUMANDA_FW_EXE
-# Not `-Program $exe`: that filter missed our own rule on a real PC (it is a CIM query on the raw path). Compare
-# every application filter's path ourselves, case-insensitive and with %VARIABLES% expanded (Windows may store
-# paths under the user profile as %USERPROFILE%\...).
-$rules = @(Get-NetFirewallApplicationFilter |
-  Where-Object { $_.Program -and [Environment]::ExpandEnvironmentVariables($_.Program) -ieq $exe } |
-  Get-NetFirewallRule |
-  Where-Object { $_.Direction -eq 'Inbound' -and $_.Enabled -eq 'True' } |
-  ForEach-Object { @{ a = [string]$_.Action; p = [string]$_.Profile } })
+# The firewall COM API, not Get-NetFirewallRule / Get-NetFirewallApplicationFilter: those answer "access denied"
+# without administrator rights (the app never runs elevated), so the check never saw any rule. Paths are compared
+# case-insensitive with %VARIABLES% expanded. Direction 1 = inbound; Action 1 = allow, 0 = block; Profiles is a
+# bit mask (1 Domain, 2 Private, 4 Public, 0x7FFFFFFF all).
+$pol = New-Object -ComObject HNetCfg.FwPolicy2
+$rules = @($pol.Rules | Where-Object {
+    $_.Direction -eq 1 -and $_.Enabled -and $_.ApplicationName -and
+    [Environment]::ExpandEnvironmentVariables($_.ApplicationName) -ieq $exe } |
+  ForEach-Object {
+    $m = [int]$_.Profiles
+    $p = if ($m -eq 0x7FFFFFFF) { 'Any' } else {
+      (@(@{ b = 1; n = 'Domain' }, @{ b = 2; n = 'Private' }, @{ b = 4; n = 'Public' }) |
+        Where-Object { $m -band $_.b } | ForEach-Object { $_.n }) -join ', ' }
+    @{ a = $(if ($_.Action -eq 1) { 'Allow' } else { 'Block' }); p = $p } })
 $cats = @(Get-NetConnectionProfile | ForEach-Object { [string]$_.NetworkCategory })
 $on = @(Get-NetFirewallProfile | Where-Object { $_.Enabled -eq 'True' } | ForEach-Object { [string]$_.Name })
 @{ rules = $rules; cats = $cats; on = $on } | ConvertTo-Json -Compress -Depth 3
