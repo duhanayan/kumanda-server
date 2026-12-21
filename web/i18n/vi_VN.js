@@ -26,6 +26,7 @@ I18N.register("vi_VN", {
   "desktop.fw.blocked": "Tường lửa Windows đang chặn League Remote nên điện thoại của bạn không kết nối được.",
   "desktop.fw.missing": "League Remote chưa được cho phép trong Tường lửa Windows, điện thoại của bạn có thể không kết nối được.",
   "desktop.fw.allow": "Cho phép",
+  "desktop.fw.rename": "Kumanda nay đã đổi tên thành League Remote. Hãy cho phép phiên bản mới một lần trong Windows Firewall để điện thoại tiếp tục kết nối được.",
   "desktop.fw.waiting": "Chọn Có trong cửa sổ Windows…",
   "desktop.fw.cancelled": "Chưa được cho phép. Nhấn Cho phép lần nữa và chọn Có trong cửa sổ Windows.",
   "desktop.fw.failed": "Không thể thay đổi cài đặt tường lửa.",

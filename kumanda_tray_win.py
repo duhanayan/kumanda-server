@@ -1,4 +1,4 @@
-"""Kumanda - Windows tray icon (pystray + Pillow).
+"""League Remote - Windows tray icon (pystray + Pillow).
 
 The window's X and minimize buttons hide the window; left click on the icon brings it back,
 right-click menu: Open / Quit.
@@ -95,7 +95,7 @@ class WinTray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t["quit"], lambda icon, item: c.quit()),
         )
-        self.icon = pystray.Icon("Kumanda", load_icon(), "League Remote", menu)
+        self.icon = pystray.Icon("League Remote", load_icon(), "League Remote", menu)
         threading.Thread(target=self.icon.run, name="kumanda-tray", daemon=True).start()
 
 

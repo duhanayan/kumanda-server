@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -14,13 +15,17 @@ import kumanda_update as ku
 DIGEST = "sha256:" + "ab" * 32
 
 
+def asset(name, size=10):
+    return {"name": name, "digest": DIGEST, "size": size,
+            "browser_download_url": f"https://github.com/x/releases/download/v1.4.1/{name}"}
+
+
 def release(tag="v1.4.1", **extra):
-    assets = [
-        {"name": "Kumanda-macos.zip", "digest": DIGEST, "size": 10,
-         "browser_download_url": "https://github.com/x/releases/download/v1.4.1/Kumanda-macos.zip"},
-        {"name": "Kumanda-windows.zip", "digest": DIGEST, "size": 20,
-         "browser_download_url": "https://github.com/x/releases/download/v1.4.1/Kumanda-windows.zip"},
-    ]
+    """A release from 1.7.3 on: the old-name zips (for desktops before 1.7.3) and the new ones. Indexes 0/1 are the old
+    names, 2/3 the new ones."""
+    assets = [asset("Kumanda-macos.zip"), asset("Kumanda-windows.zip", 20),
+              asset("LeagueRemote-macos.zip", 30), asset("LeagueRemote-windows.zip", 40),
+              asset("LeagueRemote-windows-setup.exe", 50)]
     return {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets, **extra}
 
 
@@ -37,10 +42,38 @@ class PickUpdateTest(unittest.TestCase):
     def test_newer_release_for_each_platform(self):
         mac = ku.pick_update(release(), "1.4.0", "darwin")
         self.assertEqual(mac["version"], "1.4.1")
-        self.assertTrue(mac["url"].endswith("Kumanda-macos.zip"))
+        self.assertTrue(mac["url"].endswith("/LeagueRemote-macos.zip"))
         self.assertEqual(mac["sha256"], "ab" * 32)
+        self.assertEqual(mac["size"], 30)
         win = ku.pick_update(release(), "1.4.0", "win32")
-        self.assertTrue(win["url"].endswith("Kumanda-windows.zip"))
+        self.assertTrue(win["url"].endswith("/LeagueRemote-windows.zip"))
+
+    def test_legacy_install_picks_the_old_layout_zip(self):
+        # A Windows install still running as Kumanda.exe updates from Kumanda-windows.zip (it carries both exes).
+        win = ku.pick_update(release(), "1.4.0", "win32", legacy=True)
+        self.assertTrue(win["url"].endswith("/Kumanda-windows.zip"))
+        self.assertTrue(ku.pick_update(release(), "1.4.0", "darwin", legacy=True)["url"].endswith("/Kumanda-macos.zip"))
+
+    def test_release_without_the_new_names_is_not_installed(self):
+        # Releases before 1.7.3 have only Kumanda-*.zip; they are never newer than this code anyway.
+        r = release()
+        r["assets"] = r["assets"][:2]
+        self.assertIsNone(ku.pick_update(r, "1.4.0", "win32"))
+        self.assertIsNotNone(ku.pick_update(r, "1.4.0", "win32", legacy=True))
+
+    def test_names_and_layouts(self):
+        self.assertEqual(ku.asset_name("win32"), "LeagueRemote-windows.zip")
+        self.assertEqual(ku.asset_name("darwin"), "LeagueRemote-macos.zip")
+        self.assertEqual(ku.asset_name("win32", legacy=True), "Kumanda-windows.zip")
+        self.assertEqual(ku.layout("win32"), ("League Remote", "League Remote.exe", "League Remote.exe"))
+        self.assertEqual(ku.layout("win32", True), ("Kumanda", "Kumanda.exe", "Kumanda.exe"))
+        self.assertEqual(ku.layout("darwin"), ("League Remote.app", "Contents/MacOS/League Remote", None))
+        self.assertTrue(ku.is_legacy_exe(r"C:\Users\a\Kumanda\Kumanda.exe"))
+        self.assertTrue(ku.is_legacy_exe(r"C:\x\KUMANDA.EXE"))
+        self.assertFalse(ku.is_legacy_exe(r"C:\x\League Remote.exe"))
+        self.assertFalse(ku.is_legacy_exe("/Applications/Kumanda.app/Contents/MacOS/Kumanda"))
+        self.assertEqual(ku.REPO, "duhanayan/league-remote-desktop")
+        self.assertNotIn("Kumanda", ku.USER_AGENT)
 
     def test_same_or_older_is_ignored(self):
         self.assertIsNone(ku.pick_update(release("v1.4.0"), "1.4.0", "darwin"))
@@ -57,12 +90,12 @@ class PickUpdateTest(unittest.TestCase):
             a.pop("digest")
         self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
         r = release()
-        r["assets"][0]["digest"] = "md5:abc"
+        r["assets"][2]["digest"] = "md5:abc"
         self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
 
     def test_non_https_url_is_refused(self):
         r = release()
-        r["assets"][0]["browser_download_url"] = "http://example.com/Kumanda-macos.zip"
+        r["assets"][2]["browser_download_url"] = "http://example.com/LeagueRemote-macos.zip"
         self.assertIsNone(ku.pick_update(r, "1.4.0", "darwin"))
 
 
@@ -100,13 +133,15 @@ class ScriptTest(unittest.TestCase):
         self.assertIn("WaitForExit(60000)", s)
         self.assertNotIn("tasklist", s)
         self.assertIn('robocopy "%KUMANDA_UPDATE_STAGED%" "%KUMANDA_UPDATE_TARGET%" /E', s)
-        self.assertIn('start "" "%KUMANDA_UPDATE_TARGET%\\Kumanda.exe" %KUMANDA_UPDATE_ARGS%', s)
+        self.assertIn('start "" "%KUMANDA_UPDATE_TARGET%\\%KUMANDA_UPDATE_EXE%" %KUMANDA_UPDATE_ARGS%', s)
         self.assertNotIn("/MIR", s)  # never delete files in the install folder
         self.assertIn("\r\n", s)
         env = ku.win_env(r"C:\Kumanda", r"C:\Data\update\1.4.1\Kumanda", ["--background", "--port", "9 9"])
         self.assertEqual(env["KUMANDA_UPDATE_TARGET"], r"C:\Kumanda")
         self.assertEqual(env["KUMANDA_UPDATE_STAGED"], r"C:\Data\update\1.4.1\Kumanda")
         self.assertEqual(env["KUMANDA_UPDATE_ARGS"], '--background --port "9 9"')
+        self.assertEqual(env["KUMANDA_UPDATE_EXE"], "League Remote.exe")
+        self.assertEqual(ku.win_env("t", "s", exe="Kumanda.exe")["KUMANDA_UPDATE_EXE"], "Kumanda.exe")
 
     def test_windows_script_is_ascii_for_a_non_ascii_user_folder(self):
         # cmd.exe reads the .cmd file in the OEM code page: a Turkish user name written into it would be garbled.
@@ -305,3 +340,173 @@ class DownloadTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def bridge_windows_zip():
+    """Kumanda-windows.zip from 1.7.3 on: the old top folder with both exes (see league-remote.spec)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name in ("Kumanda.exe", "Kumanda.exe.config", "League Remote.exe", "League Remote.exe.config",
+                     "_internal/x.pyd"):
+            z.writestr(f"Kumanda/{name}", b"x")
+    return buf.getvalue()
+
+
+def new_windows_zip():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name in ("League Remote.exe", "League Remote.exe.config", "_internal/x.pyd"):
+            z.writestr(f"League Remote/{name}", b"x")
+    return buf.getvalue()
+
+
+def load_v172():
+    """The updater of desktop 1.7.2, exactly as shipped (tests/fixtures/kumanda_update_1_7_2.py)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "kumanda_update_1_7_2.py")
+    spec = importlib.util.spec_from_file_location("kumanda_update_1_7_2", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class NewNameWindowsTest(unittest.TestCase):
+    """An install that runs as League Remote.exe updates from LeagueRemote-windows.zip and restarts that exe."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.install = os.path.join(self.tmp.name, "League Remote")
+        os.makedirs(os.path.join(self.install, "_internal"))
+        open(os.path.join(self.install, "League Remote.exe"), "wb").close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def updater(self, payload, executable=None, index=3, **kw):
+        rel = release()
+        rel["assets"][index]["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+        self.urls = []
+
+        def opener(url):
+            self.urls.append(url)
+            return FakeResponse(json.dumps(rel).encode() if url == ku.LATEST_URL else payload)
+
+        return ku.Updater("1.4.0", os.path.join(self.tmp.name, "data"), platform="win32",
+                          executable=executable or os.path.join(self.install, "League Remote.exe"),
+                          opener=opener, log=lambda *_: None, **kw)
+
+    def test_downloads_the_new_zip_and_restarts_the_new_exe(self):
+        u = self.updater(new_windows_zip(), quit_app=lambda: None)
+        self.assertFalse(u.legacy)
+        self.assertEqual(u.target(), self.install)
+        self.assertEqual(u.check(), "ready")
+        self.assertTrue(self.urls[-1].endswith("/LeagueRemote-windows.zip"), self.urls)
+        self.assertTrue(os.path.isfile(os.path.join(u.staged, "League Remote.exe")))
+        with mock.patch.object(ku.subprocess, "Popen") as popen, \
+                mock.patch.object(ku.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, create=True), \
+                mock.patch.object(ku.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            self.assertTrue(u.try_install())
+        self.assertEqual(popen.call_args.kwargs["env"]["KUMANDA_UPDATE_EXE"], "League Remote.exe")
+
+    def test_old_layout_zip_is_refused_for_a_new_name_install(self):
+        # Served the old-layout zip under the new name (a broken release): refused, nothing staged.
+        self.assertEqual(self.updater(bridge_windows_zip()).check(), "error")
+
+    def test_install_still_named_kumanda_updates_from_the_old_layout_zip(self):
+        legacy = os.path.join(self.tmp.name, "Kumanda")
+        os.makedirs(os.path.join(legacy, "_internal"))
+        open(os.path.join(legacy, "Kumanda.exe"), "wb").close()
+        u = self.updater(bridge_windows_zip(), executable=os.path.join(legacy, "Kumanda.exe"), index=1,
+                         quit_app=lambda: None)
+        self.assertTrue(u.legacy)
+        self.assertEqual(u.target(), legacy)
+        self.assertEqual(u.check(), "ready")
+        self.assertTrue(self.urls[-1].endswith("/Kumanda-windows.zip"), self.urls)
+        for name in ("Kumanda.exe", "League Remote.exe"):  # both exes come along, so the move can happen later
+            self.assertTrue(os.path.isfile(os.path.join(u.staged, name)), name)
+        with mock.patch.object(ku.subprocess, "Popen") as popen, \
+                mock.patch.object(ku.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, create=True), \
+                mock.patch.object(ku.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            self.assertTrue(u.try_install())
+        self.assertEqual(popen.call_args.kwargs["env"]["KUMANDA_UPDATE_EXE"], "Kumanda.exe")
+
+    def test_folder_without_the_running_exe_is_not_a_target(self):
+        u = self.updater(new_windows_zip(), executable=os.path.join(self.install, "Other.exe"))
+        self.assertIsNone(u.target())
+
+
+class Desktop172CompatibilityTest(unittest.TestCase):
+    """Installs before 1.7.3 update with the 1.7.2 code. It must find and accept the old-layout zip of a new release,
+    and its script must start an exe that exists in that zip."""
+
+    def setUp(self):
+        self.old = load_v172()
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_it_picks_the_old_name_zip_from_a_new_release(self):
+        for platform, name in (("win32", "Kumanda-windows.zip"), ("darwin", "Kumanda-macos.zip")):
+            info = self.old.pick_update(release("v1.7.3"), "1.7.2", platform)
+            self.assertIsNotNone(info, platform)
+            self.assertTrue(info["url"].endswith("/" + name), info)
+
+    def test_it_accepts_the_windows_bridge_zip_and_restarts_an_exe_that_is_in_it(self):
+        install = os.path.join(self.tmp.name, "League Remote")  # installer folder of 1.7.x
+        os.makedirs(os.path.join(install, "_internal"))
+        open(os.path.join(install, "Kumanda.exe"), "wb").close()
+        payload = bridge_windows_zip()
+        rel = release("v1.7.3")
+        rel["assets"][1]["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+        u = self.old.Updater("1.7.2", os.path.join(self.tmp.name, "data"), platform="win32",
+                             executable=os.path.join(install, "Kumanda.exe"), log=lambda *_: None,
+                             opener=lambda url: FakeResponse(json.dumps(rel).encode() if url == self.old.LATEST_URL
+                                                             else payload))
+        self.assertEqual(u.check(), "ready", u.error)
+        self.assertEqual(u.version, "1.7.3")
+        staged = set(os.listdir(u.staged))
+        self.assertTrue({"Kumanda.exe", "League Remote.exe", "_internal"} <= staged, staged)
+        # Its swap script copies the folder over the install and starts Kumanda.exe, which the zip carries.
+        self.assertIn('\\Kumanda.exe" %KUMANDA_UPDATE_ARGS%', self.old.win_script(1))
+
+    def test_it_refuses_the_new_layout_under_the_old_name(self):
+        # Guard against a release that put the new layout into Kumanda-windows.zip: 1.7.2 would refuse it.
+        payload = new_windows_zip()
+        install = os.path.join(self.tmp.name, "League Remote")
+        os.makedirs(os.path.join(install, "_internal"))
+        open(os.path.join(install, "Kumanda.exe"), "wb").close()
+        rel = release("v1.7.3")
+        rel["assets"][1]["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+        u = self.old.Updater("1.7.2", os.path.join(self.tmp.name, "data"), platform="win32",
+                             executable=os.path.join(install, "Kumanda.exe"), log=lambda *_: None,
+                             opener=lambda url: FakeResponse(json.dumps(rel).encode() if url == self.old.LATEST_URL
+                                                             else payload))
+        self.assertEqual(u.check(), "error")
+
+    @unittest.skipUnless(sys.platform == "darwin", "ditto is macOS only")
+    def test_it_accepts_the_mac_bridge_zip(self):
+        import subprocess
+        src = os.path.join(self.tmp.name, "src")
+        macos = os.path.join(src, "Kumanda.app", "Contents", "MacOS")
+        os.makedirs(macos)
+        with open(os.path.join(macos, "Kumanda"), "w") as f:
+            f.write("#!/bin/sh\n")
+        zpath = os.path.join(self.tmp.name, "Kumanda-macos.zip")
+        subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", os.path.join(src, "Kumanda.app"),
+                        zpath], check=True)
+        with open(zpath, "rb") as f:
+            payload = f.read()
+        apps = os.path.join(self.tmp.name, "Applications")
+        old_bundle = os.path.join(apps, "Kumanda.app", "Contents", "MacOS")
+        os.makedirs(old_bundle)
+        exe = os.path.join(old_bundle, "Kumanda")
+        open(exe, "w").close()
+        rel = release("v1.7.3")
+        rel["assets"][0]["digest"] = "sha256:" + hashlib.sha256(payload).hexdigest()
+        u = self.old.Updater("1.7.2", os.path.join(self.tmp.name, "data"), platform="darwin", executable=exe,
+                             log=lambda *_: None,
+                             opener=lambda url: FakeResponse(json.dumps(rel).encode() if url == self.old.LATEST_URL
+                                                             else payload))
+        self.assertEqual(u.check(), "ready", u.error)
+        self.assertTrue(u.staged.endswith("Kumanda.app"))

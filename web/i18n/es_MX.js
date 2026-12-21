@@ -26,6 +26,7 @@ I18N.register("es_MX", {
   "desktop.fw.blocked": "El Firewall de Windows está bloqueando League Remote, así que tu celular no puede conectarse.",
   "desktop.fw.missing": "League Remote todavía no está permitido en el Firewall de Windows, es posible que tu celular no pueda conectarse.",
   "desktop.fw.allow": "Permitir",
+  "desktop.fw.rename": "Kumanda ahora se llama League Remote. Permite la nueva versión una vez en el Firewall de Windows para que tu celular pueda seguir conectándose.",
   "desktop.fw.waiting": "Elige Sí en la ventana de Windows…",
   "desktop.fw.cancelled": "No se permitió. Haz clic en Permitir otra vez y elige Sí en la ventana de Windows.",
   "desktop.fw.failed": "No se pudo cambiar el firewall.",

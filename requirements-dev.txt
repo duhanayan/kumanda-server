@@ -1,5 +1,5 @@
 -r requirements.txt
-# Paketleme (Kumanda.app / Kumanda.exe)
+# Packaging (League Remote.app / League Remote.exe)
 pyinstaller>=6.10
 # Icon conversion (scripts/make_icons.py)
 pillow>=10.0

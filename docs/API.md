@@ -1,4 +1,4 @@
-# Kumanda Server API
+# League Remote desktop API
 
 By default the server listens on `http://<computer-ip>:8765`.
 
@@ -19,15 +19,15 @@ Client closed → `503 {"message": "League client not found", "code": "CLIENT_NO
 The desktop app (and `python3 server.py` in the terminal) shows this address as a QR code:
 
 ```
-https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
+https://leagueremote.com/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=DUHAN-PC
 ```
 
-The host is still `kumanda.site`: phone app 1.6.0 only recognises that host, in its in-app scanner as well as for
-Universal Links. `kumanda.site` redirects to `leagueremote.com` (the fragment survives the redirect) and still serves the
-Universal Link file. Apps after 1.6.0 also accept `https://leagueremote.com/pair#...`; the QR switches to that host once
-1.6.0 is no longer in use. The parameters are in the fragment (after `#`), so a browser never sends them to the website.
+Desktops before 1.7.3 wrote `https://kumanda.site/pair#...` (phone app 1.6.0 knew only that host). Phone apps 1.7.0 and
+later accept both hosts; `kumanda.site` redirects to `leagueremote.com` (the fragment survives the redirect) until that
+domain is retired. The parameters are in the fragment (after `#`), so a browser never sends them to the website.
 With the phone app installed, the link opens it directly (iOS Universal Link / Android App Link). Without it, the
-`/pair` page sends the visitor to the store. Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
+`/pair` page opens the App Store on an iPhone and shows the download page elsewhere (Android: until the Play Store
+listing is public). Phone apps also accept the older form `kumanda://pair?<same parameters>`; app versions
 before 1.5.1 only understand that older form.
 
 | Parameter | Meaning |
@@ -158,7 +158,7 @@ Registrations are stored in `push_devices.json` (0600) in the data folder. If AP
 
 ### Push relay (default)
 
-Without a local APNs key, notifications go through the Kumanda push relay (`relay/main.ts`, a Cloudflare Worker), so the
+Without a local APNs key, notifications go through the League Remote push relay (`relay/main.ts`, a Cloudflare Worker), so the
 developer's APNs key never ships to users' computers. The relay is stateless: it stores and logs nothing and
 builds every payload itself from a fixed vocabulary (the localization keys and Live Activity phases below), so it
 can't be used to push arbitrary text. Address: `KUMANDA_PUSH_RELAY` (default `https://push.leagueremote.com`;
@@ -326,7 +326,7 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
   "connected": true,                 // if false, only serverName, serverVersion and launch (see Launching) are present;
                                      // also when the client closes while the state is being read (never a 503)
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
-  "serverVersion": "1.4.0",          // Kumanda version ("" when unknown); always present
+  "serverVersion": "1.4.0",          // League Remote desktop version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
   "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
   "rev": "3f9a1c0b7d2e",             // fingerprint of this state (see Held state requests); always present
@@ -364,7 +364,7 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
     "switchTeam": true,              // this server knows custom_switch_team (absent on older servers)
     "chatId": "…",                   // lobby chat room (the chat id starts with this)
     "restrictions": [{"code": "QPPartyPositionCoverageRestriction", "puuids": [...], "args": {}}],
-                                     // + Kumanda's own "PlayersNotReady" code: in the Lobby phase, players who haven't
+                                     // + League Remote's own "PlayersNotReady" code: in the Lobby phase, players who haven't
                                      //   returned to the lobby yet (ready: false); queueing would give INVALID_PLAYER
     "members": [{
       "name", "icon", "puuid", "summonerId", "isMe", "isLeader", "pos1", "pos2",
@@ -703,7 +703,7 @@ The server announces itself via Bonjour/mDNS as `_kumanda._tcp.local.` (TXT: `v=
 The endpoints below **don't require a key**:
 
 - `GET /api/hello` → `{"app": "kumanda", "name", "version", "pairRequest": true, "minAppVersion", "summoner": {"name", "tag", "icon"} | null}`:
-  tells whether the address is Kumanda and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
+  tells whether the address is League Remote and who is signed in to the client (to show before pairing); `summoner: null` if the client is closed.
 - `GET /api/hello/icon` → the signed-in player's profile icon (JPEG); 404 if none. No other images are accessible without a key.
 - `POST /api/pair-request` `{"device": "Duhan's iPhone"}` → `201 {"id", "code": "", "name", "ttl", "approved"?}`. There is no comparison code
   (`code` stays as an empty string for older apps). If no other phone is connected, the request is approved at once (`"approved": true`) and the

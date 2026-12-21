@@ -1,4 +1,4 @@
-"""Kumanda - automatic updates for the packaged desktop app.
+"""League Remote - automatic updates for the packaged desktop app.
 
 Checks the latest GitHub release, downloads this platform's zip in the background, verifies it
 against the SHA-256 digest GitHub publishes for the asset, unpacks it next to the data folder and,
@@ -8,6 +8,14 @@ Trust model: the zip comes over HTTPS from GitHub and must match the asset's `di
 GitHub API. There is no separate signature, so a compromised GitHub release would still be trusted.
 
 Only packaged (frozen) builds update; `KUMANDA_NO_UPDATE=1` turns it off.
+
+Names: from 1.7.3 the app is "League Remote" (League Remote.exe, League Remote.app) and releases carry
+LeagueRemote-*.zip. Every release also carries the old Kumanda-*.zip in the old layout (a "Kumanda" folder with
+Kumanda.exe, a Kumanda.app bundle), because desktops before 1.7.3 look only for those names and check that layout.
+Such an update starts the new code under the old name, and kumanda_rename moves the install to the new name. A Windows
+install that still runs as Kumanda.exe (waiting for the user's firewall approval, see kumanda_rename) keeps updating
+from the old-layout zip, so its Kumanda.exe stays current. The GitHub repo was renamed too; GitHub redirects the old
+API address, so older desktops still find the releases.
 """
 
 import hashlib
@@ -23,16 +31,18 @@ import time
 import urllib.request
 import zipfile
 
-REPO = "duhanayan/kumanda-server"
+import kumanda_paths as names
+
+REPO = "duhanayan/league-remote-desktop"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
-USER_AGENT = "Kumanda-Updater"  # generic; never personal data
+USER_AGENT = "LeagueRemote-Updater"  # generic; never personal data
 
 FIRST_CHECK_DELAY = 30          # s after start
 CHECK_INTERVAL = 2 * 3600       # s between checks
 GATE_INTERVAL = 30              # s between "can we install now?" checks once ready
 REQUEST_COOLDOWN = 5 * 60       # s: a phone may ask for an immediate check at most this often
 MAX_DOWNLOAD = 300 * 1024 * 1024
-# s: still "installing" this long after the swap script started means Kumanda did not quit (or the script could
+# s: still "installing" this long after the swap script started means the app did not quit (or the script could
 # not run): report an error instead of showing "installing" forever.
 INSTALL_TIMEOUT = 3 * 60
 
@@ -40,7 +50,9 @@ INSTALL_TIMEOUT = 3 * 60
 # "Unknown": the phase couldn't be read (client busy/unreachable) - wait rather than guess.
 BLOCKING_PHASES = frozenset({"Lobby", "Matchmaking", "ReadyCheck", "ChampSelect", "Unknown"})
 
-ASSETS = {"darwin": "Kumanda-macos.zip", "win32": "Kumanda-windows.zip"}
+ASSETS = {"darwin": "LeagueRemote-macos.zip", "win32": "LeagueRemote-windows.zip"}
+# Old names and layout, for desktops before 1.7.3 and for a Windows install still running as Kumanda.exe.
+LEGACY_ASSETS = {"darwin": "Kumanda-macos.zip", "win32": "Kumanda-windows.zip"}
 
 
 # ---------------------------------------------------------------------------
@@ -58,14 +70,31 @@ def parse_version(text):
     return tuple(nums + [0] * (3 - len(nums)))
 
 
-def asset_name(platform=None):
+def asset_name(platform=None, legacy=False):
     platform = platform or sys.platform
+    table = LEGACY_ASSETS if legacy else ASSETS
     if platform.startswith("win"):
-        return ASSETS["win32"]
-    return ASSETS.get(platform)
+        return table["win32"]
+    return table.get(platform)
 
 
-def pick_update(release, current, platform=None):
+def is_legacy_exe(executable):
+    """Windows: is this the pre-1.7.3 Kumanda.exe (an install that has not moved to League Remote.exe yet)?"""
+    return ntpath.basename(str(executable or "")).lower() == names.LEGACY_WIN_EXE.lower()
+
+
+def layout(platform, legacy=False):
+    """(folder or bundle at the top of the zip, file inside it that must exist, Windows exe to start)."""
+    if platform == "darwin":
+        if legacy:
+            return names.LEGACY_MAC_BUNDLE, posixpath.join("Contents", "MacOS", names.LEGACY_APP_NAME), None
+        return names.MAC_BUNDLE, posixpath.join("Contents", "MacOS", names.APP_NAME), None
+    if legacy:
+        return names.LEGACY_APP_NAME, names.LEGACY_WIN_EXE, names.LEGACY_WIN_EXE
+    return names.APP_NAME, names.WIN_EXE, names.WIN_EXE
+
+
+def pick_update(release, current, platform=None, legacy=False):
     """The update to install from a GitHub `release` JSON, or None.
 
     Returns {"version", "url", "sha256", "size"}. Skips drafts, prereleases, versions that are not
@@ -76,7 +105,7 @@ def pick_update(release, current, platform=None):
     new, cur = parse_version(release.get("tag_name")), parse_version(current)
     if new is None or cur is None or new <= cur:
         return None
-    want = asset_name(platform)
+    want = asset_name(platform, legacy)
     asset = next((a for a in release.get("assets") or [] if isinstance(a, dict) and a.get("name") == want), None)
     if asset is None:
         return None
@@ -92,12 +121,13 @@ def pick_update(release, current, platform=None):
 
 def can_install(phase, phone_connected):
     """Install now? Not while a phone is connected and the client is in lobby/queue/champ select.
-    In game, at the end screen or with the client closed it's fine (the game doesn't depend on Kumanda)."""
+    In game, at the end screen or with the client closed it's fine (the game doesn't depend on League Remote)."""
     return not (phone_connected and phase in BLOCKING_PHASES)
 
 
 def mac_bundle_path(executable):
-    """…/Kumanda.app/Contents/MacOS/Kumanda -> real path of …/Kumanda.app (symlinks resolved), or None."""
+    """…/League Remote.app/Contents/MacOS/League Remote -> real path of …/League Remote.app (symlinks resolved), or
+    None. Any bundle name: an install from before 1.7.3 is still called Kumanda.app until kumanda_rename moves it."""
     # realpath only where paths are POSIX (macOS); elsewhere (tests on Windows) keep the text as is
     path = os.path.realpath(executable) if os.sep == "/" else posixpath.normpath(executable)
     while path and path != posixpath.dirname(path):
@@ -108,7 +138,7 @@ def mac_bundle_path(executable):
 
 
 def windows_install_dir(executable):
-    """Folder of Kumanda.exe if it looks like our onedir build (Kumanda.exe + _internal)."""
+    """Folder of the running exe (League Remote.exe, or Kumanda.exe before the move); see Updater.target."""
     folder = ntpath.dirname(executable)
     return folder or None
 
@@ -125,11 +155,11 @@ def relaunch_args(argv, background):
 
 
 # Kept for the restarted app (macOS `open` doesn't pass the environment on by itself).
-RELAUNCH_ENV = ("KUMANDA_DATA_DIR", "PORT", "KUMANDA_DEV")
+RELAUNCH_ENV = ("KUMANDA_DATA_DIR", "PORT", "KUMANDA_DEV", "KUMANDA_NO_AUTOSTART", "KUMANDA_TELEMETRY")
 
 
 def mac_script(pid, target, staged, args=(), env=None):
-    """Shell script: wait for Kumanda to quit, swap the bundle, start it again."""
+    """Shell script: wait for the app to quit, swap the bundle, start it again."""
     tmp = target + ".new-update"
     old = target + ".old-update"
     env_part = "".join(f" --env {sh_quote(f'{k}={v}')}" for k, v in sorted((env or {}).items()))
@@ -145,7 +175,7 @@ def mac_script(pid, target, staged, args=(), env=None):
         "fi",
         f"rm -rf {sh_quote(tmp)}",
         f"xattr -dr com.apple.quarantine {sh_quote(target)} 2>/dev/null",
-        # -n: always this bundle, never activate another running Kumanda with the same bundle id
+        # -n: always this bundle, never activate another running copy with the same bundle id
         f"open -n {sh_quote(target)}{env_part}{args_part}",
         'rm -f "$0"',
         "",
@@ -167,23 +197,24 @@ def win_quote(arg):
 WIN_ENV_STAGED = "KUMANDA_UPDATE_STAGED"
 WIN_ENV_TARGET = "KUMANDA_UPDATE_TARGET"
 WIN_ENV_ARGS = "KUMANDA_UPDATE_ARGS"
+WIN_ENV_EXE = "KUMANDA_UPDATE_EXE"
 
 
-def win_env(target, staged, args=()):
-    """Environment variables the update script reads (see win_script)."""
+def win_env(target, staged, args=(), exe=names.WIN_EXE):
+    """Environment variables the update script reads (see win_script). [exe]: the file to start in [target]."""
     return {WIN_ENV_STAGED: str(staged), WIN_ENV_TARGET: str(target),
-            WIN_ENV_ARGS: " ".join(win_quote(a) for a in args)}
+            WIN_ENV_ARGS: " ".join(win_quote(a) for a in args), WIN_ENV_EXE: str(exe)}
 
 
 def win_script(pid, target=None, staged=None, args=()):
-    """Batch script: wait for Kumanda to quit, copy the new files over, start it again.
+    """Batch script: wait for the app to quit, copy the new files over, start it again.
 
-    The script holds only ASCII text: the install folder, the unpacked update and the arguments come from the
-    environment (win_env). Any failure (Kumanda did not quit in time, robocopy failed) still starts the
-    Kumanda.exe in the install folder, so the app never stays closed after an update attempt. The other
-    environment (e.g. KUMANDA_DATA_DIR) is inherited from Kumanda. [target], [staged] and [args] are accepted for
-    backward compatibility and not written into the script."""
-    # A missing PID means Kumanda exited before the helper could open it.
+    The script holds only ASCII text: the install folder, the unpacked update, the exe name and the arguments come
+    from the environment (win_env). Any failure (the app did not quit in time, robocopy failed) still starts the exe
+    in the install folder, so the app never stays closed after an update attempt. The other environment (e.g.
+    KUMANDA_DATA_DIR) is inherited from the app. [target], [staged] and [args] are accepted for backward
+    compatibility and not written into the script."""
+    # A missing PID means the app exited before the helper could open it.
     wait = (
         f"try {{ $process = [System.Diagnostics.Process]::GetProcessById({int(pid)}) }} "
         "catch [System.ArgumentException] { exit 0 } catch { exit 1 }; "
@@ -196,7 +227,7 @@ def win_script(pid, target=None, staged=None, args=()):
         f'robocopy "%{WIN_ENV_STAGED}%" "%{WIN_ENV_TARGET}%" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >NUL',
         ":restart",
         # Updated or not: start the app in the install folder again (the old one if the copy failed).
-        f'start "" "%{WIN_ENV_TARGET}%\\Kumanda.exe" %{WIN_ENV_ARGS}%',
+        f'start "" "%{WIN_ENV_TARGET}%\\%{WIN_ENV_EXE}%" %{WIN_ENV_ARGS}%',
         'del "%~f0"',
         "",
     ])
@@ -232,7 +263,7 @@ def _http_get(url, timeout=20):
 class Updater:
     """State machine: idle -> checking -> downloading -> ready -> installing (or error).
 
-    [phase_and_phone]() -> (phase, phone_connected); [quit_app](): closes Kumanda so the script can
+    [phase_and_phone]() -> (phase, phone_connected); [quit_app](): closes the app so the script can
     swap the files; [window_hidden]() -> True to restart in the background (tray) like before.
     """
 
@@ -251,7 +282,10 @@ class Updater:
         self.state = "idle"
         self.version = None    # version being downloaded / ready / installing
         self.error = None
-        self.staged = None     # unpacked app (Kumanda.app or the Kumanda folder)
+        self.staged = None     # unpacked app (League Remote.app or the League Remote folder)
+        # Windows install still running as Kumanda.exe: update from the old-layout zip, which carries both exes, and
+        # start Kumanda.exe again (kumanda_rename moves it to League Remote.exe once the user approves the firewall).
+        self.legacy = self.platform.startswith("win") and is_legacy_exe(self.executable)
         # The phone asked for this update (its app needs a newer desktop): install even while it is
         # connected, since the phone can't be used with this desktop until the update is in.
         self.requested = False
@@ -281,7 +315,10 @@ class Updater:
             return None
         if self.platform.startswith("win"):
             folder = windows_install_dir(self.executable)
-            if (folder and os.path.isfile(os.path.join(folder, "Kumanda.exe"))
+            exe = layout("win32", self.legacy)[2]
+            # Only our own exe name: a renamed copy ("League Remote (1).exe") would restart a different file.
+            if (folder and ntpath.basename(self.executable).lower() == exe.lower()
+                    and os.path.isfile(os.path.join(folder, exe))
                     and os.path.isdir(os.path.join(folder, "_internal")) and _writable(folder)):
                 return folder
         return None
@@ -307,7 +344,7 @@ class Updater:
         try:
             with self.opener(LATEST_URL) as r:
                 release = json.loads(r.read(2 * 1024 * 1024))
-            info = pick_update(release, self.current, self.platform)
+            info = pick_update(release, self.current, self.platform, self.legacy)
             if info is None:
                 self.state = "idle"
                 return self.state
@@ -329,7 +366,7 @@ class Updater:
 
     def _download_and_unpack(self, info):
         os.makedirs(self.dir, exist_ok=True)
-        zpath = os.path.join(self.dir, f"Kumanda-{info['version']}.zip")
+        zpath = os.path.join(self.dir, f"LeagueRemote-{info['version']}.zip")
         part = zpath + ".part"
         digest = hashlib.sha256()
         total = 0
@@ -361,8 +398,9 @@ class Updater:
             # ditto keeps the bundle's symlinks and permissions (zipfile doesn't)
             subprocess.run(["ditto", "-x", "-k", zpath, out], check=True, timeout=300,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            staged = os.path.join(out, "Kumanda.app")
-            if not os.path.isfile(os.path.join(staged, "Contents", "MacOS", "Kumanda")):
+            top, inner, _ = layout("darwin")
+            staged = os.path.join(out, top)
+            if not os.path.isfile(os.path.join(staged, inner)):
                 raise ValueError("unexpected archive layout")
         else:
             with zipfile.ZipFile(zpath) as z:
@@ -370,8 +408,9 @@ class Updater:
                     if name.startswith(("/", "\\")) or ".." in name.replace("\\", "/").split("/"):
                         raise ValueError("unsafe path in archive")
                 z.extractall(out)
-            staged = os.path.join(out, "Kumanda")
-            if not os.path.isfile(os.path.join(staged, "Kumanda.exe")):
+            top, inner, _ = layout("win32", self.legacy)
+            staged = os.path.join(out, top)
+            if not os.path.isfile(os.path.join(staged, inner)):
                 raise ValueError("unexpected archive layout")
         os.remove(zpath)
         self._cleanup(keep=info["version"])
@@ -379,7 +418,7 @@ class Updater:
 
     def _cleanup(self, keep):
         for name in os.listdir(self.dir):
-            if name != keep and not name.startswith(f"Kumanda-{keep}"):
+            if name != keep and not name.startswith(f"LeagueRemote-{keep}"):
                 path = os.path.join(self.dir, name)
                 shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else _remove(path)
 
@@ -432,7 +471,7 @@ class Updater:
                 self.log("  update: install did not finish, giving up for now")
 
     def try_install(self):
-        """Ready and allowed now -> start the swap script and quit Kumanda. Returns True if started."""
+        """Ready and allowed now -> start the swap script and quit the app. Returns True if started."""
         if self.state != "ready" or self.staged is None:
             return False
         phase, phone = self.phase_and_phone()
@@ -453,7 +492,7 @@ class Updater:
             with self._lock:
                 self.state, self._installing_at = "error", None  # the script did not start: not "installing"
             raise
-        self.log(f"  update: installing {self.version}, Kumanda will restart")
+        self.log(f"  update: installing {self.version}, the app will restart")
         if self.quit_app is not None:
             self.quit_app()
         return True
@@ -475,7 +514,7 @@ class Updater:
             # DETACHED_PROCESS overrides CREATE_NO_WINDOW when both are set.
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
             subprocess.Popen(["cmd.exe", "/d", "/c", script], creationflags=flags, close_fds=True,
-                             env={**os.environ, **win_env(target, self.staged, args)},
+                             env={**os.environ, **win_env(target, self.staged, args, layout("win32", self.legacy)[2])},
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # --- background loop ---
@@ -499,7 +538,7 @@ class Updater:
                 next_check = now + CHECK_INTERVAL
             if self.state == "ready":
                 try:
-                    self.try_install()  # on success Kumanda quits; if it does not, _expire_install reports it
+                    self.try_install()  # on success the app quits; if it does not, _expire_install reports it
                 except Exception as e:  # noqa: BLE001
                     self.state, self.error = "error", f"{type(e).__name__}: {e}"
                     _report(e, "install")
@@ -521,7 +560,7 @@ def enabled(frozen, env=None):
 
 
 def _writable(folder):
-    probe = os.path.join(folder, ".kumanda-write-test")
+    probe = os.path.join(folder, ".league-remote-write-test")
     try:
         with open(probe, "w") as f:
             f.write("")

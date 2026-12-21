@@ -26,6 +26,7 @@ I18N.register("fr_FR", {
   "desktop.fw.blocked": "Le pare-feu Windows bloque League Remote, ton téléphone ne peut pas se connecter.",
   "desktop.fw.missing": "League Remote n'est pas encore autorisé dans le pare-feu Windows, ton téléphone risque de ne pas pouvoir se connecter.",
   "desktop.fw.allow": "Autoriser",
+  "desktop.fw.rename": "Kumanda s'appelle maintenant League Remote. Autorise une fois la nouvelle version dans le pare-feu Windows pour que ton téléphone puisse continuer à se connecter.",
   "desktop.fw.waiting": "Choisis Oui dans la fenêtre Windows…",
   "desktop.fw.cancelled": "Non autorisé. Clique à nouveau sur Autoriser et choisis Oui dans la fenêtre Windows.",
   "desktop.fw.failed": "Impossible de modifier le pare-feu.",

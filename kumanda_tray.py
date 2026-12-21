@@ -1,12 +1,14 @@
-"""Kumanda - tray / menu bar, single instance and launch at login (platform-independent part).
+"""League Remote - tray / menu bar, single instance and launch at login (platform-independent part).
 
 - Closing the window (also minimizing on Windows) does not quit the app; it keeps running in the tray
   (menu bar on macOS). A notification says so on the first hide of the session.
-- Single instance: the running Kumanda writes `desktop-instance.json` (port + random token) to the data
+- Single instance: the running app writes `desktop-instance.json` (port + random token) to the data
   folder and listens on a small socket on 127.0.0.1. A second launch sends "show" to it and exits
   quietly; the running window comes forward. A stale file (crash) fails to connect and is ignored.
 - Launch at login: on by default at first run; the user's choice is stored in `desktop.json`.
-  Windows: HKCU\\...\\Run "Kumanda"; macOS: ~/Library/LaunchAgents/com.kumanda.server.plist.
+  Windows: HKCU\\...\\Run "League Remote"; macOS: ~/Library/LaunchAgents/com.leagueremote.desktop.plist.
+  The entries of versions before 1.7.3 (Run "Kumanda", com.kumanda.server.plist) are removed at every start, so
+  Windows / macOS never try to start the old, moved or deleted exe at login.
   Only in the packaged app (sys.frozen); from source it reports "unavailable".
 
 Platform-specific UI: kumanda_tray_win.py (pystray), kumanda_tray_mac.py (PyObjC).
@@ -27,8 +29,10 @@ SETTINGS_NAME = "desktop.json"
 INSTANCE_NAME = "desktop-instance.json"
 BACKGROUND_FLAG = "--background"
 WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-WIN_RUN_VALUE = "Kumanda"
-MAC_AGENT_LABEL = "com.kumanda.server"
+WIN_RUN_VALUE = "League Remote"
+MAC_AGENT_LABEL = "com.leagueremote.desktop"
+LEGACY_WIN_RUN_VALUE = "Kumanda"
+LEGACY_MAC_AGENT_LABEL = "com.kumanda.server"
 
 
 # ---------------------------------------------------------------------------
@@ -128,9 +132,9 @@ def windows_run_command(exe):
     return f'"{exe}" {BACKGROUND_FLAG}'
 
 
-def mac_agent_path(home):
+def mac_agent_path(home, label=MAC_AGENT_LABEL):
     # macOS-only path: always POSIX separators, even when computed (or tested) on Windows.
-    return posixpath.join(home, "Library", "LaunchAgents", MAC_AGENT_LABEL + ".plist")
+    return posixpath.join(home, "Library", "LaunchAgents", label + ".plist")
 
 
 def mac_agent_plist(exe):
@@ -145,31 +149,31 @@ def mac_agent_plist(exe):
 
 
 def app_executable(exe=None):
-    """The file to run at login. On macOS sys.executable is already Kumanda.app/Contents/MacOS/Kumanda."""
+    """The file to run at login. On macOS sys.executable is already League Remote.app/Contents/MacOS/League Remote."""
     return exe or sys.executable
 
 
 class _WinRegistry:
     """HKCU Run key (imported on Windows only). Tests pass a fake."""
 
-    def get(self):
+    def get(self, name=WIN_RUN_VALUE):
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY) as k:
-                return winreg.QueryValueEx(k, WIN_RUN_VALUE)[0]
+                return winreg.QueryValueEx(k, name)[0]
         except OSError:
             return None
 
-    def set(self, value):
+    def set(self, value, name=WIN_RUN_VALUE):
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY) as k:
-            winreg.SetValueEx(k, WIN_RUN_VALUE, 0, winreg.REG_SZ, value)
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
 
-    def delete(self):
+    def delete(self, name=WIN_RUN_VALUE):
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WIN_RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-                winreg.DeleteValue(k, WIN_RUN_VALUE)
+                winreg.DeleteValue(k, name)
         except OSError:
             pass
 
@@ -211,6 +215,22 @@ class Autostart:
     def is_enabled(self):
         return self.available and self.current() is not None
 
+    def remove_legacy(self):
+        """Removes the start-at-login entry of versions before 1.7.3 (it starts Kumanda.exe / the old agent label).
+        True if one was there."""
+        if not self.available:
+            return False
+        try:
+            if self.platform.startswith("win"):
+                if self.registry().get(LEGACY_WIN_RUN_VALUE) is None:
+                    return False
+                self.registry().delete(LEGACY_WIN_RUN_VALUE)
+                return True
+            os.remove(mac_agent_path(self.home, LEGACY_MAC_AGENT_LABEL))
+            return True
+        except OSError:
+            return False
+
     def set(self, enabled):
         """Adds/removes the entry. Updates the path if the app moved. True on success."""
         if not self.available:
@@ -242,11 +262,13 @@ class Autostart:
 
 
 def apply_autostart(settings, autostart):
-    """At startup: make the entry match the user's choice. On first run the choice (on) is saved."""
+    """At startup: make the entry match the user's choice. On first run the choice (on) is saved.
+    The pre-1.7.3 entry goes in any case; the user's choice (desktop.json) carries over to the new entry."""
     if settings.first_run:
         settings.data.setdefault("autostart", True)
         settings.save()
     if autostart.available:
+        autostart.remove_legacy()
         autostart.set(settings.autostart)
 
 
@@ -254,7 +276,7 @@ def apply_autostart(settings, autostart):
 # Single instance
 # ---------------------------------------------------------------------------
 class InstanceServer:
-    """The running Kumanda: listens for "show" requests on a random port on 127.0.0.1."""
+    """The running app: listens for "show" requests on a random port on 127.0.0.1."""
 
     def __init__(self, data_dir, on_show):
         self.path = os.path.join(data_dir, INSTANCE_NAME)
@@ -325,7 +347,7 @@ class InstanceServer:
 
 
 def signal_running(data_dir, timeout=2.0):
-    """If another Kumanda is running, asks it to bring its window forward. True if it did."""
+    """If another copy of the app is running, asks it to bring its window forward. True if it did."""
     try:
         with open(os.path.join(data_dir, INSTANCE_NAME), encoding="utf-8") as f:
             info = json.load(f)

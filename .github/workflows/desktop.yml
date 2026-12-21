@@ -1,4 +1,7 @@
-# Builds the desktop app: macOS (Kumanda.app) and Windows (Kumanda.exe, one folder, plus an installer).
+# Builds the desktop app: macOS (League Remote.app) and Windows (League Remote.exe, one folder, plus an installer).
+# Every release also carries the old-layout zips (Kumanda-<os>.zip, Kumanda.app / a folder with Kumanda.exe and
+# League Remote.exe): the updater of versions before 1.7.3 only looks for those names, and the app then moves itself
+# to the new name (kumanda_rename). Kumanda-windows-setup.exe is a copy of the setup for old download links.
 # Runs only on version tags and manually, not on every push, to save Actions minutes.
 name: Desktop build
 
@@ -17,9 +20,9 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            artifact: Kumanda-macos
+            os_name: macos
           - os: windows-latest
-            artifact: Kumanda-windows
+            os_name: windows
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -44,19 +47,23 @@ jobs:
         run: python scripts/test_shuffled.py
 
       - name: PyInstaller
-        run: pyinstaller --noconfirm kumanda.spec
+        run: pyinstaller --noconfirm league-remote.spec
 
       # Does the bundle really start? Loads every module without a window, starts the server and sends a request.
       - name: Self-test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist/Kumanda/Kumanda.exe -ArgumentList '--self-test', "$PWD/selftest.json" -Wait -PassThru
-          Get-Content selftest.json -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { Write-Error "Self-test failed (exit code $($p.ExitCode))"; exit 1 }
+          foreach ($exe in @("dist/League Remote/League Remote.exe", "dist/Kumanda/Kumanda.exe", "dist/Kumanda/League Remote.exe")) {
+            $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "$PWD/selftest.json" -Wait -PassThru
+            Get-Content selftest.json -ErrorAction SilentlyContinue
+            if ($p.ExitCode -ne 0) { Write-Error "Self-test of $exe failed (exit code $($p.ExitCode))"; exit 1 }
+          }
+          $info = (Get-Item "dist/League Remote/League Remote.exe").VersionInfo
+          if ($info.FileDescription -ne "League Remote") { Write-Error "Version resource missing: '$($info.FileDescription)'"; exit 1 }
 
       # Explorer marks files extracted from a downloaded zip as "from the internet" and .NET then refuses to load
-      # them. Mark a copy of the bundle the same way and check that the window stack still loads (Kumanda.exe.config).
+      # them. Mark a copy of the bundle the same way and check that the window stack still loads (League Remote.exe.config).
       # Self-test does not remove the marks, so this checks the config alone. The run without the config only shows,
       # in the log, what the config prevents.
       - name: Self-test with download marks (Windows)
@@ -69,10 +76,10 @@ jobs:
               Set-Content -Path $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
             }
           }
-          Copy-Item dist/Kumanda "$env:RUNNER_TEMP/marked" -Recurse
+          Copy-Item "dist/League Remote" "$env:RUNNER_TEMP/marked" -Recurse
           Mark "$env:RUNNER_TEMP/marked"
-          Copy-Item dist/Kumanda "$env:RUNNER_TEMP/marked-noconfig" -Recurse
-          Remove-Item "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe.config"
+          Copy-Item "dist/League Remote" "$env:RUNNER_TEMP/marked-noconfig" -Recurse
+          Remove-Item "$env:RUNNER_TEMP/marked-noconfig/League Remote.exe.config"
           Mark "$env:RUNNER_TEMP/marked-noconfig"
           # Started without the shell: a marked exe opened through the shell waits for the "Open file?" security
           # prompt, which nobody answers on a runner. Capped at 2 minutes either way.
@@ -84,28 +91,40 @@ jobs:
             if (-not $proc.WaitForExit(120000)) { $proc.Kill(); return 124 }
             return $proc.ExitCode
           }
-          $n = SelfTest "$env:RUNNER_TEMP/marked-noconfig/Kumanda.exe" "$PWD/selftest-noconfig.json"
+          $n = SelfTest "$env:RUNNER_TEMP/marked-noconfig/League Remote.exe" "$PWD/selftest-noconfig.json"
           Write-Host "Without the config: exit code $n (1 expected)"
           Get-Content selftest-noconfig.json -ErrorAction SilentlyContinue | Select-String -Pattern '"ok"|Exception' | Select-Object -First 8
-          $p = SelfTest "$env:RUNNER_TEMP/marked/Kumanda.exe" "$PWD/selftest-marked.json"
+          $p = SelfTest "$env:RUNNER_TEMP/marked/League Remote.exe" "$PWD/selftest-marked.json"
           Get-Content selftest-marked.json -ErrorAction SilentlyContinue
           if ($p -ne 0) { Write-Error "Self-test with download marks failed (exit code $p)"; exit 1 }
 
       - name: Self-test (macOS)
         if: runner.os == 'macOS'
         run: |
-          dist/Kumanda.app/Contents/MacOS/Kumanda --self-test "$PWD/selftest.json"; code=$?
-          cat selftest.json || true
-          exit $code
+          for exe in "dist/League Remote.app/Contents/MacOS/League Remote" dist/Kumanda.app/Contents/MacOS/Kumanda; do
+            "$exe" --self-test "$PWD/selftest.json"; code=$?
+            cat selftest.json || true
+            [ $code -eq 0 ] || { echo "Self-test of $exe failed ($code)"; exit $code; }
+          done
+          codesign -v --deep "dist/League Remote.app" && codesign -v --deep dist/Kumanda.app
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc --keepParent dist/Kumanda.app dist/${{ matrix.artifact }}.zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "dist/League Remote.app" dist/LeagueRemote-macos.zip
+          ditto -c -k --sequesterRsrc --keepParent dist/Kumanda.app dist/Kumanda-macos.zip
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/Kumanda -DestinationPath dist/${{ matrix.artifact }}.zip
+        run: |
+          Compress-Archive -Path "dist/League Remote" -DestinationPath dist/LeagueRemote-windows.zip
+          Compress-Archive -Path dist/Kumanda -DestinationPath dist/Kumanda-windows.zip
+
+      # Both zips through the updaters that will install them: the frozen copy of the 1.7.2 updater (every install
+      # from before 1.7.3) and the current one.
+      - name: Release layout check
+        run: python scripts/check_release_layout.py ${{ runner.os == 'Windows' && 'win32' || 'darwin' }} dist
 
       # The installer users download (packaging/windows/installer.iss). The zip stays: the built-in updater uses it.
       - name: Installer (Windows)
@@ -117,6 +136,7 @@ jobs:
           $version = (Select-String -Path kumanda_desktop.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
           & $iscc /Qp "/DAppVersion=$version" packaging\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item dist\LeagueRemote-windows-setup.exe dist\Kumanda-windows-setup.exe  # old download links
 
       # Install as a normal user would get it (the setup exe marked as downloaded), check the installed app, uninstall.
       - name: Installer test (Windows)
@@ -132,34 +152,173 @@ jobs:
             if (-not $proc.WaitForExit(180000)) { $proc.Kill(); return 124 }
             return $proc.ExitCode
           }
-          $setup = "$env:RUNNER_TEMP\Kumanda-windows-setup.exe"
-          Copy-Item dist\Kumanda-windows-setup.exe $setup
+          $setup = "$env:RUNNER_TEMP\LeagueRemote-windows-setup.exe"
+          Copy-Item dist\LeagueRemote-windows-setup.exe $setup
           Set-Content -Path $setup -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
           $code = Run $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\setup.log`""
           if ($code -ne 0) { Get-Content setup.log -Tail 30; Write-Error "Setup failed ($code)"; exit 1 }
           $app = "$env:LOCALAPPDATA\Programs\League Remote"
           $dll = "$app\_internal\pythonnet\runtime\Python.Runtime.dll"
-          if (-not (Test-Path "$app\Kumanda.exe")) { Write-Error "Kumanda.exe not installed"; exit 1 }
+          if (-not (Test-Path "$app\League Remote.exe")) { Write-Error "League Remote.exe not installed"; exit 1 }
+          if (Test-Path "$app\Kumanda.exe") { Write-Error "Setup installed the old exe"; exit 1 }
           if (Get-Item $dll -Stream Zone.Identifier -ErrorAction SilentlyContinue) { Write-Error "Installed files carry the download mark"; exit 1 }
           New-Item "$app\.write-test" -ItemType File | Out-Null; Remove-Item "$app\.write-test"  # the updater needs this
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\League Remote.lnk")) { Write-Error "No Start menu shortcut"; exit 1 }
           if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\League Remote.lnk") { Write-Error "Setup made a desktop icon"; exit 1 }
-          $code = Run "$app\Kumanda.exe" "--self-test `"$PWD\selftest-installed.json`""
+          $code = Run "$app\League Remote.exe" "--self-test `"$PWD\selftest-installed.json`""
           Get-Content selftest-installed.json -ErrorAction SilentlyContinue
           if ($code -ne 0) { Write-Error "Installed app self-test failed ($code)"; exit 1 }
           New-Item -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Force -ErrorAction SilentlyContinue | Out-Null  # missing on a fresh runner
+          New-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name "League Remote" -Value "`"$app\League Remote.exe`" --background" -Force | Out-Null
           New-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name Kumanda -Value "`"$app\Kumanda.exe`" --background" -Force | Out-Null
           $code = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
           Start-Sleep -Seconds 5  # the uninstaller finishes in a copy of itself
-          if (Test-Path "$app\Kumanda.exe") { Write-Error "Uninstall left the app ($code)"; exit 1 }
-          if (Get-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name Kumanda -ErrorAction SilentlyContinue) { Write-Error "Uninstall left the login item"; exit 1 }
+          if (Test-Path "$app\League Remote.exe") { Write-Error "Uninstall left the app ($code)"; exit 1 }
+          foreach ($name in @("League Remote", "Kumanda")) {
+            if (Get-ItemProperty -Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Name $name -ErrorAction SilentlyContinue) { Write-Error "Uninstall left the login item $name"; exit 1 }
+          }
           Write-Host "Installer OK: per-user install without marks, writable, self-test passed, clean uninstall"
+
+      # An install from 1.7.2 (setup of the v1.7.2 release, with its start-at-login value) upgraded by this setup:
+      # Kumanda.exe goes, League Remote.exe and its login value and Start menu shortcut take over.
+      - name: Installer upgrade from 1.7.2 (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          function Run($exe, $arguments) {
+            $si = New-Object System.Diagnostics.ProcessStartInfo $exe
+            $si.Arguments = $arguments
+            $si.UseShellExecute = $false
+            $proc = [System.Diagnostics.Process]::Start($si)
+            if (-not $proc.WaitForExit(180000)) { $proc.Kill(); return 124 }
+            return $proc.ExitCode
+          }
+          $old = "$env:RUNNER_TEMP\old-setup"
+          gh release download v1.7.2 --repo "$env:GITHUB_REPOSITORY" --pattern Kumanda-windows-setup.exe --dir $old
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $code = Run "$old\Kumanda-windows-setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+          if ($code -ne 0) { Write-Error "1.7.2 setup failed ($code)"; exit 1 }
+          $app = "$env:LOCALAPPDATA\Programs\League Remote"
+          if (-not (Test-Path "$app\Kumanda.exe")) { Write-Error "1.7.2 setup did not install Kumanda.exe"; exit 1 }
+          $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          New-Item -Path $run -Force -ErrorAction SilentlyContinue | Out-Null
+          New-ItemProperty -Path $run -Name Kumanda -Value "`"$app\Kumanda.exe`" --background" -Force | Out-Null
+          $code = Run "$PWD\dist\LeagueRemote-windows-setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\upgrade.log`""
+          if ($code -ne 0) { Get-Content upgrade.log -Tail 30; Write-Error "Upgrade failed ($code)"; exit 1 }
+          if (-not (Test-Path "$app\League Remote.exe")) { Write-Error "No League Remote.exe after the upgrade"; exit 1 }
+          foreach ($f in @("Kumanda.exe", "Kumanda.exe.config")) { if (Test-Path "$app\$f") { Write-Error "Upgrade left $f"; exit 1 } }
+          if (Get-ItemProperty -Path $run -Name Kumanda -ErrorAction SilentlyContinue) { Write-Error "Old login value left"; exit 1 }
+          $value = (Get-ItemProperty -Path $run -Name "League Remote").'League Remote'
+          if ($value -ne "`"$app\League Remote.exe`" --background") { Write-Error "Login value: $value"; exit 1 }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\League Remote.lnk")
+          if ($lnk.TargetPath -ne "$app\League Remote.exe") { Write-Error "Shortcut points to $($lnk.TargetPath)"; exit 1 }
+          $code = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+          Start-Sleep -Seconds 5
+          if (Test-Path "$app\League Remote.exe") { Write-Error "Uninstall left the app ($code)"; exit 1 }
+          Write-Host "Upgrade from 1.7.2 OK"
+
+      # What a 1.7.2 zip user gets: the old updater unpacks Kumanda-windows.zip over the "Kumanda" folder and starts
+      # Kumanda.exe. That exe moves the install to "League Remote" and restarts as League Remote.exe:
+      #   a) no firewall rule for Kumanda.exe: at once;
+      #   b) an allow rule for Kumanda.exe: only after the window's "Allow" (POST /api/desktop/firewall/fix, the same
+      #      call the page makes), which moves the rule to the new exe.
+      - name: Move from Kumanda.exe (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          function Hello($port) {
+            try { return (Invoke-RestMethod "http://127.0.0.1:$port/api/hello" -TimeoutSec 3).app } catch { return $null }
+          }
+          function Desktop($port, $method, $path) {
+            Invoke-RestMethod "http://127.0.0.1:$port$path" -Method $method -Headers @{ "X-Kumanda-Desktop" = "1" } -TimeoutSec 120
+          }
+          function WaitFor($what, $test, $seconds) {
+            for ($i = 0; $i -lt $seconds; $i++) { if (& $test) { return } ; Start-Sleep -Seconds 1 }
+            Write-Error "Timed out: $what"; exit 1
+          }
+          function Rules($exe) {
+            $fw = New-Object -ComObject HNetCfg.FwPolicy2
+            @($fw.Rules | Where-Object { $_.ApplicationName -and ($_.ApplicationName -ieq $exe) })
+          }
+          function Start-Old($root, $port) {
+            Copy-Item dist/Kumanda "$root\Kumanda" -Recurse
+            $env:KUMANDA_DATA_DIR = "$root\data"; $env:PORT = "$port"
+            Start-Process -FilePath "$root\Kumanda\Kumanda.exe" -ArgumentList "--background" | Out-Null
+          }
+          function Check-Moved($root, $port) {
+            WaitFor "League Remote.exe answering on $port" { (Test-Path "$root\League Remote\League Remote.exe") -and (Hello $port) } 90
+            if (Test-Path "$root\Kumanda") { Write-Error "The old folder is still there"; exit 1 }
+            foreach ($f in @("Kumanda.exe", "Kumanda.exe.config")) { if (Test-Path "$root\League Remote\$f") { Write-Error "$f left"; exit 1 } }
+            $running = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root) }
+            if (-not ($running | Where-Object { $_.Path -like "*League Remote.exe" })) { Write-Error "League Remote.exe is not running"; exit 1 }
+            if ($running | Where-Object { $_.Path -like "*Kumanda.exe" }) { Write-Error "Kumanda.exe still runs"; exit 1 }
+            WaitFor "rename marker removed" { -not (Test-Path "$root\data\rename.json") } 30
+            $running | Stop-Process -Force
+          }
+
+          # a) no rule
+          $a = "$env:RUNNER_TEMP\move-a"
+          Start-Old $a 18765
+          Check-Moved $a 18765
+          Write-Host "Move without a firewall rule OK"
+
+          # b) allow rule for Kumanda.exe
+          $b = "$env:RUNNER_TEMP\move-b"
+          $oldExe = "$b\Kumanda\Kumanda.exe"
+          New-Item -ItemType Directory "$b\Kumanda" -Force | Out-Null
+          netsh advfirewall firewall add rule name="Kumanda" dir=in action=allow program="$oldExe" enable=yes profile=any | Out-Null
+          Remove-Item "$b\Kumanda" -Recurse -Force
+          Start-Old $b 18766
+          WaitFor "Kumanda.exe answering" { Hello 18766 } 90
+          Start-Sleep -Seconds 5
+          if (-not (Test-Path $oldExe)) { Write-Error "Moved before the approval"; exit 1 }
+          $info = Desktop 18766 GET /api/desktop/info
+          if ($info.firewall.status -ne "rename") { Write-Error "Firewall status: $($info.firewall.status)"; exit 1 }
+          $fix = Desktop 18766 POST /api/desktop/firewall/fix
+          if ($fix.result -ne "ok") { Write-Error "Fix: $($fix.result)"; exit 1 }
+          Check-Moved $b 18766
+          if ((Rules $oldExe).Count -ne 0) { Write-Error "Rules for Kumanda.exe left"; exit 1 }
+          $newRules = Rules "$b\League Remote\League Remote.exe"
+          if (-not ($newRules | Where-Object { $_.Action -eq 1 -and $_.Enabled })) { Write-Error "No allow rule for the new exe"; exit 1 }
+          Write-Host "Move after the firewall approval OK"
+          netsh advfirewall firewall delete rule name=all program="$b\League Remote\League Remote.exe" | Out-Null
+          netsh advfirewall firewall delete rule name=all program="$b\Kumanda\League Remote.exe" | Out-Null
+
+      # macOS: what the 1.7.2 updater leaves (Kumanda.app from Kumanda-macos.zip) moves itself to League Remote.app.
+      - name: Move from Kumanda.app (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 6
+        run: |
+          apps="$RUNNER_TEMP/Apps"; mkdir -p "$apps"
+          ditto -x -k dist/Kumanda-macos.zip "$apps"
+          export KUMANDA_DATA_DIR="$RUNNER_TEMP/mac-data" PORT=18767
+          "$apps/Kumanda.app/Contents/MacOS/Kumanda" --background &
+          for i in $(seq 90); do
+            [ -d "$apps/League Remote.app" ] && curl -fsS "http://127.0.0.1:$PORT/api/hello" >/dev/null 2>&1 && break
+            sleep 1
+          done
+          ok=1
+          [ -d "$apps/League Remote.app" ] || { echo "League Remote.app missing"; ok=0; }
+          [ ! -e "$apps/Kumanda.app" ] || { echo "Kumanda.app still there"; ok=0; }
+          curl -fsS "http://127.0.0.1:$PORT/api/hello" || { echo "no answer"; ok=0; }
+          pgrep -f "$apps/League Remote.app/Contents/MacOS/" >/dev/null || { echo "not running from the new bundle"; ok=0; }
+          for i in $(seq 30); do [ ! -e "$KUMANDA_DATA_DIR/rename.json" ] && break; sleep 1; done
+          [ ! -e "$KUMANDA_DATA_DIR/rename.json" ] || { echo "marker left"; ok=0; }
+          pkill -f "$apps/" || true
+          [ $ok -eq 1 ] && echo "Move from Kumanda.app OK"
+          exit $((1 - ok))
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: desktop-${{ matrix.os_name }}
           path: |
-            dist/${{ matrix.artifact }}.zip
+            dist/LeagueRemote-${{ matrix.os_name }}.zip
+            dist/Kumanda-${{ matrix.os_name }}.zip
+            dist/LeagueRemote-windows-setup.exe
             dist/Kumanda-windows-setup.exe
           if-no-files-found: ignore
           retention-days: 14

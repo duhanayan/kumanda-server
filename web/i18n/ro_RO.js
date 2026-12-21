@@ -26,6 +26,7 @@ I18N.register("ro_RO", {
   "desktop.fw.blocked": "Paravanul de protecție Windows blochează League Remote, telefonul nu se poate conecta.",
   "desktop.fw.missing": "League Remote nu este încă permis în paravanul de protecție Windows, telefonul s-ar putea să nu se conecteze.",
   "desktop.fw.allow": "Permite",
+  "desktop.fw.rename": "Kumanda se numește acum League Remote. Permite o dată noua versiune în Paravanul de protecție Windows, ca telefonul să se poată conecta în continuare.",
   "desktop.fw.waiting": "Alege Da în fereastra Windows…",
   "desktop.fw.cancelled": "Nepermis. Apasă din nou Permite și alege Da în fereastra Windows.",
   "desktop.fw.failed": "Setarea paravanului de protecție nu a putut fi schimbată.",

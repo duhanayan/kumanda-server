@@ -61,7 +61,7 @@ STAGE_RIOT_CLIENT = "riot_client"  # Riot Client opening
 STAGE_SIGN_IN = "sign_in"  # Riot Client open, waiting for sign-in
 STAGE_LEAGUE = "league"  # League opening (including updates)
 
-# Windows: no console, the process lives independently of Kumanda
+# Windows: no console, the process lives independently of League Remote
 _DETACHED_PROCESS = 0x00000008
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_NO_WINDOW = 0x08000000
@@ -148,7 +148,7 @@ def find_riot_client(plat=None, exists=os.path.isfile, registry=_registry_exe):
 
 
 def _spawn(exe, plat=None):
-    """Starts the Riot Client with the League product, independent of Kumanda."""
+    """Starts the Riot Client with the League product, independent of League Remote."""
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
               "close_fds": True, "cwd": os.path.dirname(exe) or None}
     if _platform(plat) == "win":

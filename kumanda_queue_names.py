@@ -61,7 +61,7 @@ def parse(data):
 
 
 def fetch(locale):
-    req = urllib.request.Request(CDRAGON.format(locale), headers={"User-Agent": "Kumanda"})
+    req = urllib.request.Request(CDRAGON.format(locale), headers={"User-Agent": "LeagueRemote"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         return parse(json.loads(r.read(MAX_BYTES + 1)[:MAX_BYTES]))
 

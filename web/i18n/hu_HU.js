@@ -26,6 +26,7 @@ I18N.register("hu_HU", {
   "desktop.fw.blocked": "A Windows tűzfal blokkolja a League Remote-ot, ezért a telefonod nem tud csatlakozni.",
   "desktop.fw.missing": "A League Remote még nincs engedélyezve a Windows tűzfalban, a telefonod lehet, hogy nem tud csatlakozni.",
   "desktop.fw.allow": "Engedélyezés",
+  "desktop.fw.rename": "A Kumanda mostantól League Remote. Engedélyezd egyszer az új verziót a Windows tűzfalban, hogy a telefonod továbbra is csatlakozni tudjon.",
   "desktop.fw.waiting": "Válaszd az Igent a Windows ablakában…",
   "desktop.fw.cancelled": "Nincs engedélyezve. Kattints újra az Engedélyezésre, és válaszd az Igent a Windows ablakában.",
   "desktop.fw.failed": "Nem sikerült módosítani a tűzfalat.",

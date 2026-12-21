@@ -1,4 +1,4 @@
-"""Kumanda - automatic discovery on the local network and approved pairing.
+"""League Remote - automatic discovery on the local network and approved pairing.
 
 1. Announcement (Bonjour / mDNS): the server announces itself as a `_kumanda._tcp.local.` service. The phone
    app lists computers on the same network without scanning a QR. The TXT record holds nothing secret
@@ -102,7 +102,7 @@ class PairRequests:
 
 def service_label(name):
     """Bonjour service name: unprintable characters and dots removed, capped at 50 characters."""
-    return "".join(ch for ch in name if ch.isprintable() and ch != ".")[:50] or "Kumanda"
+    return "".join(ch for ch in name if ch.isprintable() and ch != ".")[:50] or "League Remote"
 
 
 def txt_record(properties):

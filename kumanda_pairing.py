@@ -1,10 +1,10 @@
-"""Kumanda - QR pairing (contract v1).
+"""League Remote - QR pairing (contract v1).
 
 QR content:
-    https://kumanda.site/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=ALEX-PC
+    https://leagueremote.com/pair#v=1&hosts=192.168.1.4,10.0.0.12&port=8765&key=C5l36E25&name=ALEX-PC
 
 If the app is installed, the link opens it directly (Universal Link / App Link); if not, the
-kumanda.site/pair page redirects to the store. The data sits after `#`: the browser never sends it
+leagueremote.com/pair page opens the App Store on an iPhone, and shows the download page elsewhere. The data sits after `#`: the browser never sends it
 to the site. The phone app also accepts the old `kumanda://pair?...` format.
 
 `hosts`: the computer's local network IPv4 addresses, most likely first (default route
@@ -23,9 +23,9 @@ import sys
 from urllib.parse import quote
 
 PAIR_VERSION = 1
-# The old domain stays on purpose: the 1.6.0 app (QR scanner and Universal Link) only knows kumanda.site.
-# kumanda.site redirects to leagueremote.com. Switch to "https://leagueremote.com/pair#" once 1.6.0 is gone.
-PAIR_BASE = "https://kumanda.site/pair#"
+# Phone app 1.7.0 and later accept leagueremote.com links (in-app scanner and Universal Link). App 1.6.0 knew only the
+# old kumanda.site domain; it is no longer supported (the desktop asks for app 1.7.0 or later).
+PAIR_BASE = "https://leagueremote.com/pair#"
 
 # Virtual / tunnel adapters: skipped if the name starts with one of these prefixes…
 VIRTUAL_PREFIXES = (
@@ -83,7 +83,7 @@ def select_hosts(default_ip, interfaces):
 
 
 def pair_url(hosts, port, key, name=None):
-    """The pairing link written into the QR (https://kumanda.site/pair#...)."""
+    """The pairing link written into the QR (https://leagueremote.com/pair#...)."""
     parts = [f"v={PAIR_VERSION}", "hosts=" + ",".join(hosts), f"port={int(port)}", "key=" + quote(key, safe="")]
     if name:
         parts.append("name=" + quote(name, safe=""))
@@ -189,7 +189,7 @@ def computer_name():
             return name
     if sys.platform.startswith("win") and os.environ.get("COMPUTERNAME"):
         return os.environ["COMPUTERNAME"]
-    name = socket.gethostname() or "Kumanda"
+    name = socket.gethostname() or "League Remote"
     return name[:-6] if name.endswith(".local") else name
 
 
