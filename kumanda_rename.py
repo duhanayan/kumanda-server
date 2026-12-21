@@ -322,7 +322,17 @@ $n
 """
 
 
+def _long_path(path):
+    """Windows: the long form of [path] (an 8.3 name like RUNNER~1 differs from what a shortcut stores). The missing
+    tail of a deleted file is kept as given."""
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return path
+
+
 def _retarget_shortcuts(old_exe, new_exe):
+    old_exe, new_exe = _long_path(old_exe), _long_path(new_exe)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUTS_PS],
                          capture_output=True, text=True, timeout=60, creationflags=flags,

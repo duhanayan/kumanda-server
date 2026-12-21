@@ -139,13 +139,14 @@ class WindowsScriptTest(unittest.TestCase):
             open(os.path.join(old, name), "w").close()
         # League Remote.exe: a copy of cmd.exe, so "starting" it just writes a marker file.
         shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"), os.path.join(old, "League Remote.exe"))
-        marker = os.path.join(tmp, "started.txt")
+        marker = os.path.join(tmp, "started")  # made by "League Remote.exe" (cmd) with mkdir: no quotes or > needed
         script = os.path.join(tmp, "rename.cmd")
         with open(script, "w", encoding="ascii", newline="") as f:
             f.write(kr.win_script(999999))  # no such process: the wait ends at once
         plan = {"oldDir": old, "newDir": os.path.join(tmp, "League Remote")}
         env = {**os.environ, **kr.win_env(plan, [])}
-        env["KUMANDA_RENAME_ARGS"] = f'/c "echo started> "{marker}""'
+        self.assertNotIn(" ", marker, "the runner's temp folder has no spaces")
+        env["KUMANDA_RENAME_ARGS"] = f"/d /c mkdir {marker}"
         subprocess.run(["cmd.exe", "/d", "/c", script], env=env, cwd=tmp, timeout=60, check=False)
         for _ in range(50):
             if os.path.exists(marker):
@@ -394,6 +395,7 @@ class ShortcutScriptTest(unittest.TestCase):
     def test_retargets_a_real_shortcut(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
+        # The runner's temp folder is an 8.3 path (C:\\Users\\RUNNER~1\\...); shortcuts store the long one.
         old, new = os.path.join(tmp, "Kumanda.exe"), os.path.join(tmp, "League Remote.exe")
         for p in (old, new):
             open(p, "w").close()
@@ -408,7 +410,7 @@ class ShortcutScriptTest(unittest.TestCase):
         target = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                                  f"(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}').TargetPath"],
                                 capture_output=True, text=True).stdout.strip()
-        self.assertEqual(target.lower(), new.lower())
+        self.assertEqual(target.lower(), os.path.realpath(new).lower())
 
 
 if __name__ == "__main__":
