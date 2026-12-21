@@ -136,7 +136,7 @@ jobs:
           $version = (Select-String -Path kumanda_desktop.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
           & $iscc /Qp "/DAppVersion=$version" packaging\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Copy-Item dist\LeagueRemote-windows-setup.exe dist\Kumanda-windows-setup.exe  # old download links
+          Copy-Item dist\LeagueRemote-Setup.exe dist\Kumanda-windows-setup.exe  # old download links
 
       # Install as a normal user would get it (the setup exe marked as downloaded), check the installed app, uninstall.
       - name: Installer test (Windows)
@@ -152,8 +152,8 @@ jobs:
             if (-not $proc.WaitForExit(180000)) { $proc.Kill(); return 124 }
             return $proc.ExitCode
           }
-          $setup = "$env:RUNNER_TEMP\LeagueRemote-windows-setup.exe"
-          Copy-Item dist\LeagueRemote-windows-setup.exe $setup
+          $setup = "$env:RUNNER_TEMP\LeagueRemote-Setup.exe"
+          Copy-Item dist\LeagueRemote-Setup.exe $setup
           Set-Content -Path $setup -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
           $code = Run $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\setup.log`""
           if ($code -ne 0) { Get-Content setup.log -Tail 30; Write-Error "Setup failed ($code)"; exit 1 }
@@ -206,7 +206,7 @@ jobs:
           $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
           New-Item -Path $run -Force -ErrorAction SilentlyContinue | Out-Null
           New-ItemProperty -Path $run -Name Kumanda -Value "`"$app\Kumanda.exe`" --background" -Force | Out-Null
-          $code = Run "$PWD\dist\LeagueRemote-windows-setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\upgrade.log`""
+          $code = Run "$PWD\dist\LeagueRemote-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\upgrade.log`""
           if ($code -ne 0) { Get-Content upgrade.log -Tail 30; Write-Error "Upgrade failed ($code)"; exit 1 }
           if (-not (Test-Path "$app\League Remote.exe")) { Write-Error "No League Remote.exe after the upgrade"; exit 1 }
           foreach ($f in @("Kumanda.exe", "Kumanda.exe.config")) { if (Test-Path "$app\$f") { Write-Error "Upgrade left $f"; exit 1 } }
@@ -318,7 +318,7 @@ jobs:
           path: |
             dist/LeagueRemote-${{ matrix.os_name }}.zip
             dist/Kumanda-${{ matrix.os_name }}.zip
-            dist/LeagueRemote-windows-setup.exe
+            dist/LeagueRemote-Setup.exe
             dist/Kumanda-windows-setup.exe
           if-no-files-found: ignore
           retention-days: 14

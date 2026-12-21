@@ -25,7 +25,7 @@ def release(tag="v1.4.1", **extra):
     names, 2/3 the new ones."""
     assets = [asset("Kumanda-macos.zip"), asset("Kumanda-windows.zip", 20),
               asset("LeagueRemote-macos.zip", 30), asset("LeagueRemote-windows.zip", 40),
-              asset("LeagueRemote-windows-setup.exe", 50)]
+              asset("LeagueRemote-Setup.exe", 50)]
     return {"tag_name": tag, "draft": False, "prerelease": False, "assets": assets, **extra}
 
 

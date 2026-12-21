@@ -40,7 +40,7 @@ DisableFinishedPage=yes
 ; The setup language follows Windows (Turkish or English) without asking.
 ShowLanguageDialog=no
 OutputDir={#Root}\dist
-OutputBaseFilename=LeagueRemote-windows-setup
+OutputBaseFilename=LeagueRemote-Setup
 ; The app icon with a download badge, so the installer is told apart from the app (scripts/make_setup_icon.py).
 SetupIconFile={#Root}\assets\icon\kumanda-setup.ico
 UninstallDisplayIcon={app}\{#AppExe}

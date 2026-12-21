@@ -12,8 +12,8 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
 ## Download and install
 
 1. **[Download the latest release](https://github.com/duhanayan/league-remote-desktop/releases/latest)**:
-   `LeagueRemote-windows-setup.exe` for Windows, `LeagueRemote-macos.zip` for Mac.
-2. **Windows:** run `LeagueRemote-windows-setup.exe`. It installs League Remote for your user (no administrator rights),
+   `LeagueRemote-Setup.exe` for Windows, `LeagueRemote-macos.zip` for Mac.
+2. **Windows:** run `LeagueRemote-Setup.exe`. It installs League Remote for your user (no administrator rights),
    adds it to the Start menu (no desktop icon) and opens it. Uninstall from **Settings → Apps**; your pairing stays for a reinstall.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
    - `LeagueRemote-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
@@ -62,7 +62,7 @@ installs move to the new name on their own through the normal automatic update, 
   The start-at-login entry moves to the new name (the user's choice carries over).
 - Windows Firewall rules name the program, so if `Kumanda.exe` was allowed, the move waits until the user clicks
   **Allow** in the window's banner (one Windows prompt); until then the app keeps working, and updating, as
-  `Kumanda.exe`. Setup (`LeagueRemote-windows-setup.exe`) over an old install does all of this at once.
+  `Kumanda.exe`. Setup (`LeagueRemote-Setup.exe`) over an old install does all of this at once.
 - Code: [`kumanda_rename.py`](kumanda_rename.py), [`kumanda_paths.py`](kumanda_paths.py) (data folder),
   [`kumanda_update.py`](kumanda_update.py) (which zip). Internal names stay (`kumanda_*.py`, `KUMANDA_*` variables,
   the `.kumanda_key` file, Bonjour `_kumanda._tcp`, `X-Kumanda-*` headers, bundle id `com.duhanayan.kumanda.desktop`):
@@ -158,7 +158,7 @@ pyinstaller --noconfirm league-remote.spec
   Because it is unsigned, the first launch needs right-click → **Open** in Finder.
 - Windows → `dist/League Remote/League Remote.exe` (one folder; distribute the folder as is). The window
   uses WebView2 (built into Windows 10/11). The installer is built from that folder with Inno Setup 6:
-  `iscc /DAppVersion=<version> packaging\windows\installer.iss` → `dist/LeagueRemote-windows-setup.exe`.
+  `iscc /DAppVersion=<version> packaging\windows\installer.iss` → `dist/LeagueRemote-Setup.exe`.
 - The same run also builds the old-name copies (`dist/Kumanda.app`; `dist/Kumanda` with `Kumanda.exe` and
   `League Remote.exe`) for the `Kumanda-*.zip` release files; see [Moving from Kumanda](#moving-from-kumanda).
 
