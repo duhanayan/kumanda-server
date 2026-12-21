@@ -135,8 +135,11 @@ class WindowsScriptTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         old = os.path.join(tmp, "Kumanda")
         os.makedirs(os.path.join(old, "_internal"))
-        for name in ("Kumanda.exe", "Kumanda.exe.config", "League Remote.exe.config"):
+        for name in ("Kumanda.exe", "Kumanda.exe.config"):
             open(os.path.join(old, name), "w").close()
+        # Valid XML: Windows reads <exe>.config when starting an exe and refuses to start it if the file is broken.
+        with open(os.path.join(old, "League Remote.exe.config"), "w") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n<configuration />\n')
         # League Remote.exe: a copy of cmd.exe, so "starting" it just writes a marker file.
         shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"), os.path.join(old, "League Remote.exe"))
         marker = os.path.join(tmp, "started")  # made by "League Remote.exe" (cmd) with mkdir: no quotes or > needed
