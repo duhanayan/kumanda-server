@@ -16,6 +16,10 @@ APP_ID = "LeagueRemote.Desktop"
 KEY = r"Software\Classes\AppUserModelId" + "\\" + APP_ID
 DISPLAY_NAME = "League Remote"
 ICON_BACKGROUND = "FF0B1220"  # the app's dark navy, ARGB
+# 256 px PNG with an alpha channel. Windows draws an image without one (like the 1024 px RGB kumanda.png) with
+# inverted colors in the notification header. A new file name also makes Windows read the icon again instead of a
+# cached copy for the ID.
+NOTIFICATION_ICON = "notification-256.png"
 
 
 def values(icon_path):
@@ -51,6 +55,6 @@ def setup():
     try:
         import kumanda_paths
         here = kumanda_paths.resource_dir(os.path.dirname(os.path.abspath(__file__)))
-        return register(os.path.join(here, "assets", "icon", "kumanda.png"))  # IconUri expects an image file
+        return register(os.path.join(here, "assets", "icon", NOTIFICATION_ICON))
     except Exception:  # noqa: BLE001
         return False

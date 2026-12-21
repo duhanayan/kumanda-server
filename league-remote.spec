@@ -30,6 +30,7 @@ a = Analysis(
     datas=[(os.path.join(ROOT, "web"), "web"),
            # tray / menu bar icon
            (os.path.join(ICON_DIR, "kumanda.png"), os.path.join("assets", "icon")),
+           (os.path.join(ICON_DIR, "notification-256.png"), os.path.join("assets", "icon")),
            (os.path.join(ICON_DIR, "kumanda.ico"), os.path.join("assets", "icon"))],
     # server imports are not dynamic, but kumanda_desktop imports server inside a function.
     # httpx/h2/cryptography: notifications (kumanda_apns imports them on the first send).

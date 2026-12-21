@@ -63,9 +63,16 @@ class WinIdTest(unittest.TestCase):
         self.assertIn(f'AppUserModelID: "{w.APP_ID}"', iss)
         self.assertIn("AppUserModelId\\" + w.APP_ID, iss)
 
-    def test_icon_file_ships(self):
+    def test_notification_icon_ships_with_alpha(self):
+        from PIL import Image
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.assertTrue(os.path.exists(os.path.join(root, "assets", "icon", "kumanda.png")))
+        path = os.path.join(root, "assets", "icon", w.NOTIFICATION_ICON)
+        with Image.open(path) as im:
+            self.assertEqual(im.mode, "RGBA", "without alpha Windows draws it with inverted colors")
+            self.assertEqual(im.size, (256, 256))
+            self.assertEqual(im.getpixel((128, 128))[3], 255)
+        with open(os.path.join(root, "league-remote.spec"), encoding="utf-8") as f:
+            self.assertIn(w.NOTIFICATION_ICON, f.read(), "packaged with the app")
 
     def test_setup_is_a_no_op_off_windows_or_from_source(self):
         if sys.platform != "win32" or not getattr(sys, "frozen", False):
