@@ -39,9 +39,9 @@ class IconLayoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "x.ico")
             ico.save_ico(im, path, sizes=(16, 256))
-            back = Image.open(path)
-            back.size = (16, 16)
-            px = back.convert("RGBA")
+            with Image.open(path) as back:  # closed before the folder goes (Windows)
+                back.size = (16, 16)
+                px = back.convert("RGBA")
             self.assertEqual(px.getpixel((8, 8)), (11, 18, 31, 255))
             self.assertEqual(layout(path)[16], ("BMP", 32))
 
