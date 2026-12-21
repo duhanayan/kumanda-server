@@ -12,8 +12,12 @@ The installer also sets the ID on its Start menu shortcut and removes the regist
 import os
 import sys
 
-APP_ID = "LeagueRemote.Desktop"
-KEY = r"Software\Classes\AppUserModelId" + "\\" + APP_ID
+APP_ID = "LeagueRemote.App"
+KEYS = r"Software\Classes\AppUserModelId"
+KEY = KEYS + "\\" + APP_ID
+# Earlier test builds registered this ID with an icon without alpha, and Windows keeps the icon it first read for an
+# ID (shown with inverted colors). A new ID makes it read the icon again; the old entry is removed.
+OLD_APP_IDS = ("LeagueRemote.Desktop",)
 DISPLAY_NAME = "League Remote"
 ICON_BACKGROUND = "FF0B1220"  # the app's dark navy, ARGB
 # 256 px PNG with an alpha channel. Windows draws an image without one (like the 1024 px RGB kumanda.png) with
@@ -41,6 +45,11 @@ def register(icon_path, winreg=None, shell32=None):
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
     except OSError:
         ok = False
+    for old in OLD_APP_IDS:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEYS + "\\" + old)
+        except OSError:
+            pass
     try:
         ok = shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID) == 0 and ok  # S_OK
     except Exception:  # noqa: BLE001

@@ -74,7 +74,7 @@ Type: files; Name: "{app}\{#LegacyExe}.config"
 Source: "{#Root}\dist\League Remote\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "LeagueRemote.Desktop"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "LeagueRemote.App"
 
 [Run]
 ; Always opened after setup (not a checkbox on a last page). Not in silent installs (CI).
@@ -159,6 +159,7 @@ begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Kumanda');
     // Notification identity the app registers at start (kumanda_winid).
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\LeagueRemote.App');
     RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\LeagueRemote.Desktop');
     if not UninstallSilent and FirewallRuleExists then
       ShellExec('runas', ExpandConstant('{sys}\netsh.exe'),

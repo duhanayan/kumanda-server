@@ -22,7 +22,11 @@ class FakeWinreg:
     REG_SZ = 1
 
     def __init__(self, fail=False):
-        self.fail, self.keys, self.values = fail, [], {}
+        self.fail, self.keys, self.values, self.deleted = fail, [], {}, []
+
+    def DeleteKey(self, root, key):
+        self.deleted.append(key)
+        raise OSError("missing")
 
     def CreateKey(self, root, key):
         if self.fail:
@@ -47,10 +51,11 @@ class WinIdTest(unittest.TestCase):
     def test_registers_name_icon_and_process_id(self):
         reg, shell = FakeWinreg(), FakeShell()
         self.assertTrue(w.register(r"C:\x\kumanda.png", winreg=reg, shell32=shell))
-        self.assertEqual(reg.keys, [("HKCU", r"Software\Classes\AppUserModelId\LeagueRemote.Desktop")])
+        self.assertEqual(reg.keys, [("HKCU", r"Software\Classes\AppUserModelId\LeagueRemote.App")])
+        self.assertEqual(reg.deleted, [r"Software\Classes\AppUserModelId\LeagueRemote.Desktop"], "old ID removed")
         self.assertEqual(reg.values["DisplayName"], "League Remote")
         self.assertEqual(reg.values["IconUri"], r"C:\x\kumanda.png")
-        self.assertEqual(shell.ids, ["LeagueRemote.Desktop"])
+        self.assertEqual(shell.ids, ["LeagueRemote.App"])
 
     def test_failures_are_reported_not_raised(self):
         self.assertFalse(w.register("x", winreg=FakeWinreg(fail=True), shell32=FakeShell()))
