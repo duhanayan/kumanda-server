@@ -26,8 +26,9 @@ GAME = {"gameType": "MATCHED_GAME", "gameMode": "CLASSIC", "gameDuration": 1800,
 
 
 class FakeLCU:
-    """Fake client that answers by puuid; match history of `slow` players waits until `gate` opens, that of
-    `fail` players comes back empty like a timeout (for the first `fail_times` attempts)."""
+    """Fake client that answers by puuid; the rank of `slow` players waits until `gate` opens (not their match
+    history: that is asked one player at a time, so it would hold up the others), match history of `fail` players
+    comes back empty like a timeout (for the first `fail_times` attempts)."""
 
     def __init__(self, slow=(), fail=(), fail_times=2):
         self.calls = []
@@ -48,8 +49,6 @@ class FakeLCU:
             return self.session
         if "/matches" in path:
             puuid = path.split("/")[5]
-            if puuid in self.slow:
-                self.gate.wait(5)
             with self.lock:
                 if self.fail_left.get(puuid, 0) > 0:
                     self.fail_left[puuid] -= 1
@@ -58,6 +57,8 @@ class FakeLCU:
         if "/champion-mastery" in path:
             return [{"championId": 1, "championLevel": 7, "championPoints": 50000}]
         if "/ranked-stats/" in path:
+            if path.rsplit("/", 1)[1] in self.slow:
+                self.gate.wait(5)
             return {"queues": [{"queueType": "RANKED_SOLO_5x5", "tier": "GOLD", "division": "II", "leaguePoints": 10}]}
         if "/summoners/puuid/" in path:
             pu = path.rsplit("/", 1)[1]
