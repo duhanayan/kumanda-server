@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LoL Kumanda - desktop app.
+League Remote - desktop app.
 
 Starts the HTTP server (server.py) in the background and shows the pairing QR code, the connection
 status and the "New key" button in a local window. Closing the window keeps the app running in the
@@ -25,7 +25,7 @@ APP_NAME = "League Remote"
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="LoL Kumanda desktop app")
+    ap = argparse.ArgumentParser(description="League Remote desktop app")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")),
                     help="port to listen on (default: PORT env variable or 8765)")
     ap.add_argument("--debug", action="store_true", help="open developer tools in the window")
@@ -163,7 +163,19 @@ def self_test(report_path, port):
     step("webview", import_webview)
     step("server", lambda: __import__("server").__name__)
     step("push", lambda: __import__("kumanda_apns").deps_missing())
-    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("https://kumanda.site/pair#v=1")))
+    step("qr", lambda: bool(__import__("kumanda_pairing").qr_svg("https://leagueremote.com/pair#v=1")))
+
+    def names():
+        import kumanda_paths
+        import kumanda_rename
+        import kumanda_update
+        exe = sys.executable
+        return {"exe": os.path.basename(exe), "legacy": kumanda_update.is_legacy_exe(exe),
+                "dataDir": kumanda_paths.user_data_dir(),
+                "asset": kumanda_update.asset_name(legacy=kumanda_update.is_legacy_exe(exe)),
+                "renameModule": kumanda_rename.MARKER}
+
+    step("names", names)
 
     def http():
         import server
@@ -217,7 +229,7 @@ def write_crash_log(detail=None):
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "crash.log")
         with open(path, "a", encoding="utf-8") as f:
-            f.write(f"--- Kumanda {__version__} ({sys.platform})\n{detail or traceback.format_exc()}\n")
+            f.write(f"--- League Remote {__version__} ({sys.platform})\n{detail or traceback.format_exc()}\n")
         return path
     except Exception:  # noqa: BLE001
         return None
@@ -245,7 +257,7 @@ def show_message(text, error=False):
 
 def run_in_browser(port, reason):
     """The window failed to open (e.g. no WebView2): the server keeps running, the UI opens in the default browser.
-    Closing the message box quits Kumanda."""
+    Closing the message box quits League Remote."""
     import webbrowser
     log = write_crash_log(reason)
     lines = (reason or "").strip().splitlines()
@@ -285,6 +297,10 @@ def main(argv=None):
     args = parse_args(argv)
     if args.self_test:
         os.environ["KUMANDA_TELEMETRY"] = "off"  # the package check must not send reports
+        if not os.environ.get("KUMANDA_DATA_DIR"):
+            # A throwaway data folder: the check must never touch (or move, see kumanda_paths) the user's real one.
+            import tempfile
+            os.environ["KUMANDA_DATA_DIR"] = tempfile.mkdtemp(prefix="league-remote-self-test-")
         return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # read when server.py is imported
 
@@ -306,14 +322,21 @@ def main(argv=None):
 
     import kumanda_tray
 
-    # Single instance: if Kumanda is already running, bring its window forward and exit quietly.
+    # Single instance: if League Remote is already running, bring its window forward and exit quietly.
     if kumanda_tray.signal_running(server.DATA_DIR):
         return 0
+
+    # An install from before 1.7.3 (Kumanda.exe / Kumanda.app) moves to the new name: quit now if the move started.
+    rename = start_rename(server, argv)
+    if rename == "restart":
+        return 0
+    # Windows: notifications show "League Remote" and its icon instead of the exe file name (before the tray icon).
+    __import__("kumanda_winid").setup()
 
     try:
         httpd = server.make_server(args.port)
     except OSError:
-        # The other Kumanda may still be starting: keep trying to signal it for a short while.
+        # The other copy may still be starting: keep trying to signal it for a short while.
         for _ in range(6):
             time.sleep(0.5)
             if kumanda_tray.signal_running(server.DATA_DIR):
@@ -357,6 +380,12 @@ def main(argv=None):
     window.events.shown += lambda: lock_window(window)
     instance = setup_tray(window, server.DATA_DIR, args.background)
     updater = start_updater(server, window)
+    if rename == "pending":
+        # Windows: the window's firewall banner asks for the approval; once given, move and restart.
+        def allowed():
+            if _rename is not None and _rename.approved():
+                threading.Timer(0.8, lambda: (_quit_app or window.destroy)()).start()  # let the reply reach the page
+        server.FIREWALL.on_rename_allowed = allowed
     # private_mode=False: keep the language choice (localStorage) across launches
     try:
         webview.start(private_mode=False, storage_path=os.path.join(server.DATA_DIR, "webview"), debug=args.debug)
@@ -371,6 +400,31 @@ def main(argv=None):
 
 # Set by setup_tray: how to quit for real (the tray turns the window's X into "hide").
 _quit_app = None
+_rename = None  # kumanda_rename.Rename while a Windows move waits for the firewall approval
+
+
+def start_rename(server, argv=None):
+    """Packaged app only: move an install from the old name (see kumanda_rename). Returns "restart" (quit now),
+    "pending" (Windows, waiting for the firewall approval) or None; finishes an earlier move in the background."""
+    import kumanda_paths
+    import kumanda_rename
+    if not kumanda_paths.is_frozen():
+        return None
+    global _rename
+    try:
+        firewall = server.FIREWALL if server.FIREWALL.supported else None
+        rename = kumanda_rename.Rename(server.DATA_DIR, list(sys.argv[1:] if argv is None else argv), __version__,
+                                       firewall=firewall)
+        result = rename.at_start()
+        if result == "pending":
+            _rename = rename
+        if result is None:
+            threading.Thread(target=kumanda_rename.finish, args=(server.DATA_DIR,), name="kumanda-rename",
+                             daemon=True).start()
+        return result
+    except Exception:  # noqa: BLE001 - the move is optional; never block startup
+        write_crash_log()
+        return None
 _window_hidden = None
 _show_window = None
 
@@ -406,7 +460,8 @@ def setup_tray(window, data_dir, background):
     try:
         settings = kumanda_tray.DesktopSettings(data_dir)
         autostart = kumanda_tray.Autostart()
-        kumanda_tray.apply_autostart(settings, autostart)
+        if not os.environ.get("KUMANDA_NO_AUTOSTART"):  # test runs: leave this computer's login items alone
+            kumanda_tray.apply_autostart(settings, autostart)
         if sys.platform.startswith("win"):
             import kumanda_tray_win
             backend = kumanda_tray_win.WinTray(window)

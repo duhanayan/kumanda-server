@@ -133,7 +133,7 @@ date.
 ## Contact
 
 Questions or requests: open an issue at
-<https://github.com/duhanayan/kumanda-server/issues>. The current version of this policy is at
+<https://github.com/duhanayan/league-remote-desktop/issues>. The current version of this policy is at
 <https://leagueremote.com/privacy.html>.
 
 *League Remote isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
@@ -271,7 +271,7 @@ Bu politika değişirse güncel sürüm yeni yürürlük tarihiyle bu adreste ya
 
 ### İletişim
 
-Soru ve talepler için: <https://github.com/duhanayan/kumanda-server/issues> adresinde bir issue aç. Bu politikanın güncel
+Soru ve talepler için: <https://github.com/duhanayan/league-remote-desktop/issues> adresinde bir issue aç. Bu politikanın güncel
 sürümü: <https://leagueremote.com/tr/privacy.html>.
 
 *League Remote, Riot Games tarafından onaylanmamıştır ve Riot Games'in ya da Riot Games mülklerinin

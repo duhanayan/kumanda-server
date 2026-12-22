@@ -877,7 +877,7 @@ class ActionCombosTest(HttpBase):
         self.assertEqual(lcu.written(), [("POST", "/lol-perks/v1/pages"), ("PUT", "/lol-perks/v1/pages/5"),
                                          ("PUT", "/lol-perks/v1/currentpage")])
         self.assertNotIn("isTemporary", lcu.calls[1][2])
-        self.assertEqual(lcu.calls[1][2]["name"], "Kumanda: Annie")
+        self.assertEqual(lcu.calls[1][2]["name"], "League Remote: Annie")  # the old "Kumanda: Annie" page is reused
 
     def test_rune_page_not_made_current_is_an_error(self):
         writes = {("POST", "/lol-perks/v1/pages"): (200, {"id": 42}),

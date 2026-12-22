@@ -26,6 +26,7 @@ I18N.register("th_TH", {
   "desktop.fw.blocked": "ไฟร์วอลล์ Windows กำลังบล็อก League Remote โทรศัพท์ของคุณจึงเชื่อมต่อไม่ได้",
   "desktop.fw.missing": "League Remote ยังไม่ได้รับอนุญาตในไฟร์วอลล์ Windows โทรศัพท์ของคุณอาจเชื่อมต่อไม่ได้",
   "desktop.fw.allow": "อนุญาต",
+  "desktop.fw.rename": "Kumanda เปลี่ยนชื่อเป็น League Remote แล้ว อนุญาตเวอร์ชันใหม่ใน Windows Firewall หนึ่งครั้งเพื่อให้โทรศัพท์เชื่อมต่อได้ต่อไป",
   "desktop.fw.waiting": "เลือก ใช่ ในหน้าต่าง Windows…",
   "desktop.fw.cancelled": "ไม่ได้รับอนุญาต คลิก อนุญาต อีกครั้งแล้วเลือก ใช่ ในหน้าต่าง Windows",
   "desktop.fw.failed": "ไม่สามารถเปลี่ยนการตั้งค่าไฟร์วอลล์ได้",

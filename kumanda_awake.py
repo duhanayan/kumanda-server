@@ -4,7 +4,7 @@ While picking a champion from the phone the player does not touch the computer; 
 disconnects. System sleep is blocked while the client is in queue, ready check, champ select or in game, then released.
 The display may still turn off (system sleep only).
 
-- macOS: `caffeinate -i -w <kumanda pid>` (ends by itself if Kumanda quits).
+- macOS: `caffeinate -i -w <kumanda pid>` (ends by itself if the app quits).
 - Windows: `SetThreadExecutionState(ES_SYSTEM_REQUIRED)` resets the idle timer on every check.
 """
 
@@ -125,7 +125,7 @@ class KeepAwake:
 
 
 # --- macOS App Nap ---------------------------------------------------------------------------------------------
-# Kumanda mostly runs from the menu bar with its window hidden. After a while macOS puts such an app into App Nap:
+# League Remote mostly runs from the menu bar with its window hidden. After a while macOS puts such an app into App Nap:
 # timers are deferred, the network listener thread is not woken. Result: the phone's requests wait in a queue,
 # the computer looks "gone" on the network, the window opened from the menu bar (loaded from 127.0.0.1) stays blank.
 # Declaring an "activity" prevents this. System sleep is still allowed (caffeinate handles it during the match flow).
@@ -151,7 +151,7 @@ def prevent_app_nap(process_info=None, platform=None):
         else:
             options = NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP
         _app_nap_activity = process_info.beginActivityWithOptions_reason_(
-            options, "Kumanda serves the phone app on the local network")
+            options, "League Remote serves the phone app on the local network")
     except Exception:  # noqa: BLE001 - the app still works if App Nap cannot be disabled
         return False
     return _app_nap_activity is not None

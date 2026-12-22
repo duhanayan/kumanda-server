@@ -26,6 +26,7 @@ I18N.register("en_US", {
   "desktop.fw.blocked": "Windows Firewall is blocking League Remote, so your phone can't connect.",
   "desktop.fw.missing": "League Remote isn't allowed through Windows Firewall yet, so your phone may not be able to connect.",
   "desktop.fw.allow": "Allow",
+  "desktop.fw.rename": "Kumanda is now League Remote. Allow the new version through Windows Firewall once so your phone can keep connecting.",
   "desktop.fw.waiting": "Choose Yes in the Windows window…",
   "desktop.fw.cancelled": "Not allowed. Click Allow again and choose Yes in the Windows window.",
   "desktop.fw.failed": "Couldn't change the firewall settings.",

@@ -1,4 +1,4 @@
-"""Kumanda - iPhone Live Activity (lock screen / Dynamic Island) state (pure logic, does not touch the LCU).
+"""League Remote - iPhone Live Activity (lock screen / Dynamic Island) state (pure logic, does not touch the LCU).
 
 The autopilot loop reads the gameflow once a second; this module turns those snapshots into the activity's
 content state and only returns a new state when something visible changes. The state fields match

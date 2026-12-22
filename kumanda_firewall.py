@@ -1,4 +1,4 @@
-"""Kumanda - Windows Firewall: may the phone connect to League Remote, and fix it with one UAC prompt.
+"""League Remote - Windows Firewall: may the phone connect to League Remote, and fix it with one UAC prompt.
 
 The phone lists the computer from its network announcement, which goes out, so a firewall that blocks the incoming
 connection shows up only as "Couldn't reach the computer". Windows asks about a new program once; a dismissed or
@@ -12,6 +12,10 @@ cancelled prompt leaves block rules that win over any allow rule, and the questi
 - `fix()` removes every rule for this exe (including the prompt's block rules) and adds one allow rule for all
   network profiles, in one elevated `cmd /c netsh ...` (UAC). The network's own setting (Private / Public) is left
   as the user has it. Returns "ok", "cancelled" (UAC declined) or "failed".
+- Moving from Kumanda.exe to League Remote.exe (kumanda_rename): rules name the program path, so the new exe needs its
+  own rule. `has_allow_rule()` tells whether Kumanda.exe had one; then `rename_pending()` makes the status "rename"
+  (the window explains it) and the next `fix()` adds the allow rule for the new exe paths and removes every rule for
+  the old one. `on_rename_allowed` is called after that fix succeeds (the app then moves and restarts).
 """
 
 import json
@@ -67,11 +71,15 @@ def evaluate(rules, categories, enabled_profiles):
     return "ok"
 
 
-def fix_command(exe):
-    """Parameters for `cmd.exe`: remove every rule for the exe, then add one allow rule for all profiles."""
-    return (f'/c netsh advfirewall firewall delete rule name=all program="{exe}"'
-            f' & netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow'
-            f' program="{exe}" enable=yes profile=any')
+def fix_command(exe, remove=()):
+    """Parameters for `cmd.exe`: remove every rule for the exe(s) and for [remove], then add one allow rule for all
+    profiles per exe. [exe]: one path or a list. cmd returns the last command's code, so the adds go last."""
+    exes = [exe] if isinstance(exe, str) else list(exe)
+    deletes = [f'netsh advfirewall firewall delete rule name=all program="{p}"' for p in [*exes, *remove]]
+    adds = [f'netsh advfirewall firewall add rule name="{RULE_NAME}" dir=in action=allow program="{p}" enable=yes'
+            f' profile=any' for p in exes]
+    # "&&" between the adds: the result is "ok" only when every add worked.
+    return "/c " + " & ".join(deletes) + " & " + " && ".join(adds)
 
 
 def _as_list(v):
@@ -93,10 +101,12 @@ class Firewall:
         self._checked = None
         self._fixing = False
         self.last_fix = None  # "ok" | "cancelled" | "failed"
+        self._rename = None   # (new exe paths, old exe paths) while the move to League Remote.exe waits for approval
+        self.on_rename_allowed = None  # called after the rename fix succeeded
 
     # --- reading ---
-    def _powershell(self):
-        env = dict(os.environ, KUMANDA_FW_EXE=self.exe)
+    def _powershell(self, exe=None):
+        env = dict(os.environ, KUMANDA_FW_EXE=exe or self.exe)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _PS],
                              capture_output=True, text=True, timeout=45, env=env, creationflags=flags)
@@ -121,8 +131,27 @@ class Firewall:
             self._log(f"  firewall: {status}")
         return status
 
+    def has_allow_rule(self, exe=None):
+        """Does an enabled inbound allow rule exist for [exe] (default: this exe)? False when it can't be read."""
+        if not self.supported:
+            return False
+        try:
+            raw = self._run(exe) if exe else self._run()
+            data = json.loads(raw or "{}")
+            return any(isinstance(r, dict) and r.get("a") == "Allow" for r in _as_list(data.get("rules")))
+        except Exception as e:  # noqa: BLE001
+            self._log(f"  firewall: rule read failed ({type(e).__name__})")
+            return False
+
+    def rename_pending(self, programs, remove=()):
+        """The move to League Remote.exe waits for a firewall fix that covers [programs] and drops [remove]."""
+        with self._lock:
+            self._rename = (list(programs), list(remove))
+
     def status(self):
         """Cached status (refreshed in the background when older than CHECK_EVERY)."""
+        if self._rename is not None:
+            return "rename"
         with self._lock:
             stale = self._checked is None or self._clock() - self._checked > CHECK_EVERY
             status = self._status
@@ -145,14 +174,24 @@ class Firewall:
             if self._fixing:
                 return "failed"
             self._fixing = True
+        rename = self._rename
         try:
-            result = self._elevate(fix_command(self.exe))
-            if result == "ok" and self.check() != "ok":
-                result = "failed"
+            if rename is not None:
+                # The rules are for the new exe, which is not running yet: no re-check of this exe's rules.
+                result = self._elevate(fix_command(rename[0], remove=rename[1]))
+            else:
+                result = self._elevate(fix_command(self.exe))
+                if result == "ok" and self.check() != "ok":
+                    result = "failed"
         finally:
             self._fixing = False
         self.last_fix = result
-        self._log(f"  firewall: fix {result}")
+        self._log(f"  firewall: fix {result}" + (" (rename)" if rename is not None else ""))
+        if rename is not None and result == "ok":
+            with self._lock:
+                self._rename = None
+            if self.on_rename_allowed is not None:
+                self.on_rename_allowed()
         return result
 
 

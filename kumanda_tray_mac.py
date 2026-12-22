@@ -1,4 +1,4 @@
-"""Kumanda - macOS menu bar icon (PyObjC, on the main thread).
+"""League Remote - macOS menu bar icon (PyObjC, on the main thread).
 
 pywebview and pystray both want the main thread on macOS, so NSStatusItem is used directly
 instead of pystray and every AppKit call is sent to the main thread with AppHelper.callAfter.
@@ -47,7 +47,7 @@ class AppDelegate(objc.Category(cocoa.BrowserView.AppDelegate)):
         return True
 
 
-class KumandaStatusTarget(AppKit.NSObject):
+class LeagueRemoteStatusTarget(AppKit.NSObject):
     def clicked_(self, sender):
         ev = AppKit.NSApp.currentEvent()
         right = ev is not None and (
@@ -135,7 +135,7 @@ class MacTray:
 
     def _build(self, hidden):
         t = self.controller.text
-        self.target = KumandaStatusTarget.alloc().init()
+        self.target = LeagueRemoteStatusTarget.alloc().init()
         menu = AppKit.NSMenu.alloc().init()
         menu.setAutoenablesItems_(False)
 

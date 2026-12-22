@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.3 - unreleased
+
+- **The desktop app is League Remote everywhere:** `League Remote.exe` / `League Remote.app`, data in a `League Remote` folder, start-at-login entry `League Remote` (Windows) / `com.leagueremote.desktop` (macOS), release files `LeagueRemote-Setup.exe`, `LeagueRemote-windows.zip`, `LeagueRemote-macos.zip`. The repository is now `duhanayan/league-remote-desktop` (GitHub redirects the old name).
+- **Old installs move by themselves:** every release still carries `Kumanda-windows.zip` / `Kumanda-macos.zip` in the old layout, so desktops up to 1.7.2 update as before. After that update the app moves itself to the new name: the `Kumanda` folder or `Kumanda.app` is renamed (only when it is named so and nothing is in the way), `Kumanda.exe` is deleted, shortcuts and the uninstall icon point to `League Remote.exe`, the old login entry is replaced, and the data folder (with the pairing) is moved, so the phone stays paired. On Windows, when `Kumanda.exe` had a firewall allow rule, the window first asks to **Allow** once more: the rule moves to `League Remote.exe` before the move, so the phone keeps connecting. Installing the new setup over an old install does the same.
+- **Notifications say League Remote:** Windows showed "Kumanda.exe" and a blurry generic icon as the sender of the app's notifications. The app now registers its own notification identity with its name and icon, and the exe carries version information (`League Remote` in Task Manager and Explorer).
+- **Pairing QR goes to leagueremote.com:** the QR code opens `https://leagueremote.com/pair#...` instead of kumanda.site; without the app the page sends iPhones to the App Store.
+- **Rune pages:** a page the app created under the old name ("Kumanda: Annie") is reused and renamed instead of filling a slot.
+
 ## 1.7.2 - 2026-12-20
 
 - **Windows Firewall check works without administrator rights:** the app read its firewall rules with `Get-NetFirewallRule`, which answers "access denied" to a normal user, so it never saw any rule: the window always said League Remote was not allowed and every **Allow** ended with "Couldn't change the firewall settings", even right after setup had added the rule. The rules are now read through the firewall's COM interface (`HNetCfg.FwPolicy2`), which works without administrator rights, and paths are compared case-insensitive with `%VARIABLES%` expanded. Tested on a real PC: setup's rule, a declined prompt, a cancelled UAC prompt and **Allow** all end in the right state.

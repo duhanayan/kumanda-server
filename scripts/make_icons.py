@@ -21,6 +21,9 @@ import tempfile
 
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ico import save_ico  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "icon")
 
@@ -65,7 +68,7 @@ def main():
         print("  " + os.path.relpath(png, ROOT))
 
     ico = os.path.join(OUT, "kumanda.ico")
-    src.save(ico, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    save_ico(src, ico)  # BMP frames + PNG at 256 (see scripts/ico.py)
     print("  " + os.path.relpath(ico, ROOT))
 
     make_icns(src, os.path.join(OUT, "kumanda.icns"))

@@ -26,6 +26,7 @@ I18N.register("ar_AE", {
   "desktop.fw.blocked": "جدار حماية Windows يحظر League Remote، لذلك لا يمكن لهاتفك الاتصال.",
   "desktop.fw.missing": "لم يُسمح لـ League Remote بعد في جدار حماية Windows، وقد لا يتمكن هاتفك من الاتصال.",
   "desktop.fw.allow": "السماح",
+  "desktop.fw.rename": "تمت إعادة تسمية Kumanda إلى League Remote. اسمح للإصدار الجديد مرة واحدة في جدار حماية Windows ليتمكن هاتفك من الاتصال.",
   "desktop.fw.waiting": "اختر نعم في نافذة Windows…",
   "desktop.fw.cancelled": "لم يتم السماح. انقر السماح مرة أخرى واختر نعم في نافذة Windows.",
   "desktop.fw.failed": "تعذّر تغيير إعدادات جدار الحماية.",

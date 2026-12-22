@@ -32,6 +32,8 @@ img = Image.alpha_composite(base, over)
 img.save(out_png)
 sizes = [16, 24, 32, 48, 64, 128, 256]
 img.save(out_ico, sizes=[(s, s) for s in sizes])
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+__import__('ico').rewrite(out_ico)  # BMP frames + PNG at 256 (see scripts/ico.py)
 # preview: original vs setup at several sizes on a light and a dark strip
 pv = Image.new("RGBA", (900, 420), (243, 243, 243, 255))
 dk = ImageDraw.Draw(pv); dk.rectangle([0, 210, 900, 420], fill=(32, 32, 32, 255))

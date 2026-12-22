@@ -19,19 +19,25 @@ def tmpdir(test):
 
 
 class FakeRegistry:
-    def __init__(self, value=None):
-        self.value = value
+    """HKCU Run values by name; `value` is the app's own value ("League Remote")."""
+
+    def __init__(self, value=None, **others):
+        self.values = {kt.WIN_RUN_VALUE: value, **others}
         self.writes = 0
 
-    def get(self):
-        return self.value
+    @property
+    def value(self):
+        return self.values.get(kt.WIN_RUN_VALUE)
 
-    def set(self, value):
-        self.value = value
+    def get(self, name=kt.WIN_RUN_VALUE):
+        return self.values.get(name)
+
+    def set(self, value, name=kt.WIN_RUN_VALUE):
+        self.values[name] = value
         self.writes += 1
 
-    def delete(self):
-        self.value = None
+    def delete(self, name=kt.WIN_RUN_VALUE):
+        self.values[name] = None
 
 
 class AutostartTest(unittest.TestCase):
@@ -42,10 +48,10 @@ class AutostartTest(unittest.TestCase):
     def test_mac_plist(self):
         exe = "/Applications/Kumanda.app/Contents/MacOS/Kumanda"
         p = kt.mac_agent_plist(exe)
-        self.assertEqual(p["Label"], "com.kumanda.server")
+        self.assertEqual(p["Label"], "com.leagueremote.desktop")
         self.assertEqual(p["ProgramArguments"], [exe, "--background"])
         self.assertTrue(p["RunAtLoad"])
-        self.assertEqual(kt.mac_agent_path("/Users/x"), "/Users/x/Library/LaunchAgents/com.kumanda.server.plist")
+        self.assertEqual(kt.mac_agent_path("/Users/x"), "/Users/x/Library/LaunchAgents/com.leagueremote.desktop.plist")
 
     def test_unavailable_from_source(self):
         reg = FakeRegistry()
@@ -69,7 +75,7 @@ class AutostartTest(unittest.TestCase):
         self.assertEqual(reg.writes, 1, "not rewritten if unchanged")
         self.assertTrue(a.is_enabled())
         # the app moved: the path is updated
-        reg.value = '"D:\\old\\Kumanda.exe" --background'
+        reg.values[kt.WIN_RUN_VALUE] = '"D:\\old\\League Remote.exe" --background'
         a.set(True)
         self.assertEqual(reg.value, '"C:\\K\\Kumanda.exe" --background')
         self.assertTrue(a.set(False))
@@ -253,3 +259,44 @@ class LanguageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LegacyAutostartTest(unittest.TestCase):
+    """The start-at-login entry of versions before 1.7.3 goes; the user's choice carries over to the new entry."""
+
+    def test_windows_old_value_replaced(self):
+        reg = FakeRegistry(Kumanda='"C:\\K\\Kumanda.exe" --background')
+        exe = "C:\\K\\League Remote.exe"
+        kt.apply_autostart(kt.DesktopSettings(tmpdir(self)), kt.Autostart(platform="win32", frozen=True, exe=exe,
+                                                                           registry=reg))
+        self.assertIsNone(reg.get("Kumanda"))
+        self.assertEqual(reg.value, '"C:\\K\\League Remote.exe" --background')
+
+    def test_windows_choice_off_removes_both(self):
+        data = tmpdir(self)
+        with open(os.path.join(data, kt.SETTINGS_NAME), "w") as f:
+            json.dump({"autostart": False}, f)
+        reg = FakeRegistry(Kumanda='"C:\\K\\Kumanda.exe" --background')
+        kt.apply_autostart(kt.DesktopSettings(data), kt.Autostart(platform="win32", frozen=True, exe="C:\\x.exe",
+                                                                  registry=reg))
+        self.assertIsNone(reg.get("Kumanda"))
+        self.assertIsNone(reg.value)
+
+    def test_mac_old_agent_removed(self):
+        home = tmpdir(self)
+        old = kt.mac_agent_path(home, kt.LEGACY_MAC_AGENT_LABEL)
+        os.makedirs(os.path.dirname(old))
+        with open(old, "wb") as f:
+            plistlib.dump({"Label": "com.kumanda.server"}, f)
+        exe = "/Applications/League Remote.app/Contents/MacOS/League Remote"
+        a = kt.Autostart(platform="darwin", frozen=True, exe=exe, home=home)
+        kt.apply_autostart(kt.DesktopSettings(tmpdir(self)), a)
+        self.assertFalse(os.path.exists(old))
+        with open(kt.mac_agent_path(home), "rb") as f:
+            self.assertEqual(plistlib.load(f)["ProgramArguments"], [exe, "--background"])
+
+    def test_nothing_from_source(self):
+        reg = FakeRegistry(Kumanda="x")
+        self.assertFalse(kt.Autostart(platform="win32", frozen=False, registry=reg).remove_legacy())
+        self.assertEqual(reg.get("Kumanda"), "x")
+        self.assertFalse(kt.Autostart(platform="win32", frozen=True, registry=FakeRegistry()).remove_legacy())

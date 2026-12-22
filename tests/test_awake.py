@@ -199,7 +199,7 @@ class AppNapTest(unittest.TestCase):
         self.assertFalse(awake.prevent_app_nap(FakeProcessInfo(fail=True), platform="darwin"))
 
     def test_bundle_disables_app_nap(self):
-        spec = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kumanda.spec"),
+        spec = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "league-remote.spec"),
                     encoding="utf-8").read()
         self.assertIn('"LSAppNapIsDisabled": True', spec)
 

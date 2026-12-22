@@ -27,6 +27,7 @@ I18N.register("tr_TR", {
   "desktop.fw.blocked": "Windows Güvenlik Duvarı League Remote'u engelliyor, telefonun bağlanamıyor.",
   "desktop.fw.missing": "League Remote'a Windows Güvenlik Duvarı'nda henüz izin verilmedi, telefonun bağlanamayabilir.",
   "desktop.fw.allow": "İzin ver",
+  "desktop.fw.rename": "Kumanda'nın adı artık League Remote. Telefonun bağlanmaya devam edebilsin diye yeni sürüme Windows Güvenlik Duvarı'nda bir kez izin ver.",
   "desktop.fw.waiting": "Windows penceresinde Evet'i seç…",
   "desktop.fw.cancelled": "İzin verilmedi. Yeniden İzin ver'e bas ve Windows penceresinde Evet'i seç.",
   "desktop.fw.failed": "Güvenlik duvarı ayarı değiştirilemedi.",

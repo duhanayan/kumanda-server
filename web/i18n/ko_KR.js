@@ -26,6 +26,7 @@ I18N.register("ko_KR", {
   "desktop.fw.blocked": "Windows 방화벽이 League Remote를 차단하고 있어 휴대폰이 연결할 수 없습니다.",
   "desktop.fw.missing": "League Remote가 아직 Windows 방화벽에서 허용되지 않아 휴대폰이 연결하지 못할 수 있습니다.",
   "desktop.fw.allow": "허용",
+  "desktop.fw.rename": "Kumanda가 League Remote로 바뀌었습니다. 휴대폰이 계속 연결할 수 있도록 Windows 방화벽에서 새 버전을 한 번 허용하세요.",
   "desktop.fw.waiting": "Windows 창에서 예를 선택하세요…",
   "desktop.fw.cancelled": "허용되지 않았습니다. 허용을 다시 누르고 Windows 창에서 예를 선택하세요.",
   "desktop.fw.failed": "방화벽 설정을 변경할 수 없습니다.",
