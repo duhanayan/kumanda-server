@@ -87,6 +87,9 @@ WEB_DIR = os.path.join(paths.resource_dir(HERE), "web")
 # Writable data: the repo folder when run from source, the user folder when packaged
 DATA_DIR = paths.resolve_data_dir(HERE)
 KEY_FILE = os.path.join(DATA_DIR, paths.KEY_NAME)
+# A developer's own computer: an empty file with this name in the data folder. Phones that connect to it leave
+# themselves out of the usage statistics (state field `testComputer`).
+TEST_COMPUTER_FILE = os.path.join(DATA_DIR, "test-computer")
 PORT = int(os.environ.get("PORT", "8765"))
 
 # Default lockfile locations (fallback when the process scan finds nothing)
@@ -4260,6 +4263,8 @@ def phone_state():
     st["serverName"] = SERVER_NAME
     st["serverVersion"] = server_version()
     st["minAppVersion"] = MIN_APP_VERSION
+    if os.path.exists(TEST_COMPUTER_FILE):
+        st["testComputer"] = True
     st["desktopUpdate"] = desktop_update_status()
     return st
 
