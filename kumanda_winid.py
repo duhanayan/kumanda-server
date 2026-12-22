@@ -15,15 +15,15 @@ import sys
 APP_ID = "LeagueRemote.App"
 KEYS = r"Software\Classes\AppUserModelId"
 KEY = KEYS + "\\" + APP_ID
-# Earlier test builds registered this ID with an icon without alpha, and Windows keeps the icon it first read for an
-# ID (shown with inverted colors). A new ID makes it read the icon again; the old entry is removed.
+# ID of earlier test builds; its entry is removed.
 OLD_APP_IDS = ("LeagueRemote.Desktop",)
 DISPLAY_NAME = "League Remote"
 ICON_BACKGROUND = "FF0B1220"  # the app's dark navy, ARGB
-# 256 px PNG with an alpha channel. Windows draws an image without one (like the 1024 px RGB kumanda.png) with
-# inverted colors in the notification header. A new file name also makes Windows read the icon again instead of a
-# cached copy for the ID.
-NOTIFICATION_ICON = "notification-256.png"
+# The mark alone on a transparent ground, not the app icon: in dark mode Windows 10 finds the icon's navy square too
+# dark for the notification and inverts its colors (cream square, blue L). The bright mark is left alone in both modes.
+# This only shows with the installer's Start menu shortcut: without a shortcut carrying the ID Windows ignores IconUri
+# and draws the tray icon.
+NOTIFICATION_ICON = "notification-mark.png"
 
 
 def values(icon_path):

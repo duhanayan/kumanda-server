@@ -68,14 +68,17 @@ class WinIdTest(unittest.TestCase):
         self.assertIn(f'AppUserModelID: "{w.APP_ID}"', iss)
         self.assertIn("AppUserModelId\\" + w.APP_ID, iss)
 
-    def test_notification_icon_ships_with_alpha(self):
+    def test_notification_icon_is_the_bright_mark_on_a_transparent_ground(self):
         from PIL import Image
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(root, "assets", "icon", w.NOTIFICATION_ICON)
         with Image.open(path) as im:
-            self.assertEqual(im.mode, "RGBA", "without alpha Windows draws it with inverted colors")
-            self.assertEqual(im.size, (256, 256))
-            self.assertEqual(im.getpixel((128, 128))[3], 255)
+            self.assertEqual((im.mode, im.size), ("RGBA", (256, 256)))
+            self.assertEqual([im.getpixel(p)[3] for p in ((0, 0), (255, 0), (0, 255), (255, 255))], [0] * 4)
+            solid = [p for p in im.getdata() if p[3] > 200]
+            self.assertGreater(len(solid), 256 * 256 // 4)
+            dark = [p for p in solid if max(p[:3]) < 90]
+            self.assertLess(len(dark), len(solid) // 50, "Windows 10 inverts a dark icon in dark mode")
         with open(os.path.join(root, "league-remote.spec"), encoding="utf-8") as f:
             self.assertIn(w.NOTIFICATION_ICON, f.read(), "packaged with the app")
 
