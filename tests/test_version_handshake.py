@@ -43,6 +43,17 @@ class MinAppVersionTest(unittest.TestCase):
         self.assertEqual(body["version"], server.server_version())
 
 
+class TestComputerTest(unittest.TestCase):
+    def test_reported_only_while_the_file_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test-computer")
+            with mock.patch.object(server, "TEST_COMPUTER_FILE", path), \
+                    mock.patch.object(server, "build_state", side_effect=lambda: {"connected": False}):
+                self.assertNotIn("testComputer", server.phone_state())
+                open(path, "w").close()
+                self.assertIs(server.phone_state()["testComputer"], True)
+
+
 class EndpointTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

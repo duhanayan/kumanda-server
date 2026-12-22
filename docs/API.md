@@ -328,6 +328,8 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
   "serverName": "DUHAN-PC",          // the computer's name (in the app: "Connected: DUHAN-PC"); always present
   "serverVersion": "1.4.0",          // League Remote desktop version ("" when unknown); always present
   "minAppVersion": "1.6.0",          // oldest phone app this desktop works with (see Version handshake); always present
+  "testComputer": true,              // only on a developer's own computer (an empty file `test-computer` in the data
+                                     // folder): the phone leaves itself out of the usage statistics; otherwise absent
   "desktopUpdate": {"state": "idle", "version": null},   // self-update state (see Version handshake); always present
   "rev": "3f9a1c0b7d2e",             // fingerprint of this state (see Held state requests); always present
   "live": true,                      // the desktop listens to the client's event stream: the next request may be held
