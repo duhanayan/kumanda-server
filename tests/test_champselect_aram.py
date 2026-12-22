@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
+OWNED_PATH = "/lol-champions/v1/owned-champions-minimal"
 SUBSET_PATH = "/lol-lobby-team-builder/champ-select/v1/subset-champion-list"
 
 
@@ -25,11 +26,18 @@ def sessions():
         return json.load(f)
 
 
-def run_state(sess, subset=(22, 51, 103)):
-    calls = []
+def forget_owned():
+    server._qp_owned.update(at=0.0, ids=[])
 
-    def get(path):
+
+def run_state(sess, subset=(22, 51, 103), owned=None):
+    calls = []
+    forget_owned()
+
+    def get(path, timeout=5):
         calls.append(path)
+        if path == OWNED_PATH:
+            return owned
         if path.endswith("/session"):
             return sess
         if path == SUBSET_PATH:
@@ -57,8 +65,18 @@ class BenchTest(unittest.TestCase):
         s = copy.deepcopy(sessions()[2])
         s["benchChampions"] = [{"championId": 72, "isPriority": True}, {"championId": 0}, {"championId": 41}]
         st, _ = run_state(s)
-        self.assertEqual(st["bench"], [{"championId": 72, "isPriority": True},
-                                       {"championId": 41, "isPriority": False}])
+        self.assertEqual(st["bench"], [{"championId": 72, "isPriority": True, "owned": True},
+                                       {"championId": 41, "isPriority": False, "owned": True}])
+
+    def test_champions_the_player_cannot_play_are_marked(self):
+        self.addCleanup(forget_owned)
+        owned = [{"id": 72, "ownership": {"owned": True}},
+                 {"id": 254, "freeToPlay": True, "ownership": {"owned": False}},
+                 {"id": 14, "ownership": {"owned": False, "rental": {"rented": True}}},
+                 {"id": 1, "ownership": {"owned": True}}]
+        st, _ = run_state(sessions()[1], owned=owned)
+        self.assertEqual({b["championId"]: b["owned"] for b in st["bench"]},
+                         {72: True, 254: True, 14: True, 142: False})
 
     def test_no_bench_outside_aram(self):
         s = copy.deepcopy(sessions()[1])
@@ -110,8 +128,10 @@ class RerollStateTest(unittest.TestCase):
 
 
 class ActionTest(unittest.TestCase):
-    def act(self, action, sess):
-        with mock.patch.object(server.lcu, "get", return_value=sess), \
+    def act(self, action, sess, owned=None):
+        self.addCleanup(forget_owned)
+        forget_owned()
+        with mock.patch.object(server.lcu, "get", side_effect=lambda p, timeout=5: owned if p == OWNED_PATH else sess), \
                 mock.patch.object(server.lcu, "request", return_value=(204, None)) as req:
             return server.do_action(action), req
 
@@ -124,6 +144,12 @@ class ActionTest(unittest.TestCase):
         (status, body), req = self.act({"type": "bench_swap", "championId": 999}, sessions()[2])
         self.assertEqual(status, 409)
         self.assertEqual(body["code"], "BENCH_CHAMPION_UNAVAILABLE")
+        req.assert_not_called()
+
+    def test_bench_swap_rejects_champion_not_owned(self):
+        (status, body), req = self.act({"type": "bench_swap", "championId": 254}, sessions()[2],
+                                       owned=[{"id": 1, "ownership": {"owned": True}}])
+        self.assertEqual((status, body["code"], body["params"]), (409, "CHAMPION_NOT_OWNED", {"championId": 254}))
         req.assert_not_called()
 
     def test_bench_swap_rejects_without_bench(self):
