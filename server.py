@@ -2882,14 +2882,19 @@ def bench_state(session):
     """ARAM bench: champions nobody picked that can be swapped in.
 
     Recorded ARAM sessions (queue 450) have `benchEnabled: true` and
-    `benchChampions: [{"championId", "isPriority"}]`. None if the bench is off."""
+    `benchChampions: [{"championId", "isPriority"}]`. None if the bench is off.
+
+    `owned`: False for a champion the player cannot play (the client shows it gray with a lock and takes a swap
+    request for it with 204 without doing anything). True while the owned list is not known."""
     if not session.get("benchEnabled"):
         return None
     out = []
+    playable = set(playable_champions(timeout=1)) if session.get("benchChampions") else set()
     for b in session.get("benchChampions") or []:
         cid = (b or {}).get("championId") or 0
         if isinstance(cid, int) and cid > 0:
-            out.append({"championId": cid, "isPriority": bool(b.get("isPriority"))})
+            out.append({"championId": cid, "isPriority": bool(b.get("isPriority")),
+                        "owned": not playable or cid in playable})
     return out
 
 
@@ -2919,11 +2924,13 @@ def aram_subset(session, my_action):
 def bench_swap(champion_id):
     """Swaps your champion with one on the bench (ARAM).
 
-    Sent to the client only while the bench is on and the champion is on the bench now."""
+    Sent to the client only while the bench is on, the champion is on the bench now and the player owns it."""
     s = champ_select_session()
-    bench = bench_state(s) if s else None
-    if bench is None or champion_id not in {b["championId"] for b in bench}:
+    owned = {b["championId"]: b["owned"] for b in (bench_state(s) if s else None) or []}
+    if champion_id not in owned:
         return 409, err("BENCH_CHAMPION_UNAVAILABLE", "This champion is not on the bench", championId=champion_id)
+    if not owned[champion_id]:
+        return 409, err("CHAMPION_NOT_OWNED", "You don't own this champion", championId=champion_id)
     return lcu.request("POST", f"/lol-champ-select/v1/session/bench/swap/{champion_id}")
 
 
@@ -3450,7 +3457,7 @@ def _build_connected_state(phase):
             if st["lobby"]["quickPlay"]:
                 st["lobby"]["slots"] = [{**{k: v for k, v in sl.items() if k != "perks"}, **quickplay_rune(sl["perks"])}
                                         for sl in quickplay_slots(lm.get("playerSlots") or lcu.get(QP_SLOTS_PATH))]
-                st["lobby"]["slotChampions"] = quickplay_champions()
+                st["lobby"]["slotChampions"] = playable_champions()
                 # Scarce (priority) roles: in Swiftplay one of the picks must be one of these
                 # (QPPlayerScarcePositionCoverageRestriction).
                 st["lobby"]["scarcePositions"] = [p for p in lb.get("scarcePositions") or [] if p in QP_ROLES]
@@ -3538,16 +3545,18 @@ def quickplay_rune(perks):
 _qp_owned = {"at": 0.0, "ids": []}
 
 
-def quickplay_champions():
-    """Champions pickable in Swiftplay: owned, free rotation and rentals (30 s cache)."""
+def playable_champions(timeout=5):
+    """Champions the player can play: owned, free rotation and rentals (30 s cache; the last list stays if the client
+    does not answer)."""
     now = time.time()
     if now - _qp_owned["at"] > 30 or not _qp_owned["ids"]:
         ids = []
-        for c in lcu.get("/lol-champions/v1/owned-champions-minimal") or []:
+        for c in lcu.get("/lol-champions/v1/owned-champions-minimal", timeout=timeout) or []:
             own = c.get("ownership") or {}
             if (own.get("owned") or c.get("freeToPlay") or (own.get("rental") or {}).get("rented")) and _int(c.get("id")) > 0:
                 ids.append(_int(c.get("id")))
-        _qp_owned.update(at=now, ids=sorted(set(ids)))
+        if ids:
+            _qp_owned.update(at=now, ids=sorted(set(ids)))
     return list(_qp_owned["ids"])
 
 
@@ -3616,7 +3625,7 @@ def set_quickplay_slot(a):
     if cid is not None and cid != me["championId"]:
         if cid == other["championId"]:
             return 400, err("SLOT_CHAMPION_TAKEN", "This champion is in the other slot")
-        if cid not in quickplay_champions():
+        if cid not in playable_champions():
             return 400, err("CHAMPION_NOT_OWNED", "You do not own this champion")
         me["championId"], me["skinId"] = cid, cid * 1000
         changed.add(index)

@@ -403,9 +403,10 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
     "side": "blue"|"red", "queueName": "…", "queueNameCode": null, "queueNameParams": null,
     "hasBans": true, "hasRunes": true, "hasSpells": true, // whether the mode has ban / rune / spell selection
                                      // (blind pick, ARAM, custom game: no bans; Arena, Swarm: no runes or spells)
-    "bench": [{"championId", "isPriority": bool}] | null,
+    "bench": [{"championId", "isPriority": bool, "owned": bool}] | null,
                                      // ARAM "Available champions": champions nobody has picked
-                                     // (session benchEnabled → benchChampions); null if there is no bench
+                                     // (session benchEnabled → benchChampions); null if there is no bench.
+                                     // owned: false if the player can't play it (not owned, free or rented)
     "subset": [championId] | null,   // new ARAM: the 2–3 champions offered at the start of selection; only while
                                      // my pick action is in progress and allowSubsetChampionPicks is on
                                      // (GET /lol-lobby-team-builder/champ-select/v1/subset-champion-list)
@@ -457,7 +458,7 @@ if the client is closed: `503 {"ok": false, "message": "…", "code": "CLIENT_NO
 | `save_page` | `pageId` (can be `"new"`), `name`, `primaryStyleId`, `subStyleId`, `selectedPerkIds[9]` | Rune editor |
 | `skin` | `skinId` | Skin/chroma |
 | `swap` | `kind`: position/order/trade, `id`, `op`: request/accept/decline/cancel | Swap |
-| `bench_swap` | `championId` | ARAM: swap my champion with a champion on the bench (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). `409 BENCH_CHAMPION_UNAVAILABLE` if the champion isn't on the bench |
+| `bench_swap` | `championId` | ARAM: swap my champion with a champion on the bench (`POST /lol-champ-select/v1/session/bench/swap/{championId}`). `409 BENCH_CHAMPION_UNAVAILABLE` if the champion isn't on the bench, `409 CHAMPION_NOT_OWNED` if the player can't play it |
 | `reroll` | - | ARAM: reroll (`POST /lol-champ-select/v1/session/my-selection/reroll`). `409 REROLL_NOT_ALLOWED` if `rerollsRemaining` is 0 |
 | `send_message` | `conversationId`, `body`, `group` | |
 | `invite` | `summonerId` | Invite to lobby. `403 NO_INVITE_PERMISSION` when you are neither the leader nor allowed to invite (the client is not asked); `409 INVITE_FAILED` when the client answers with the invitation in the `Error` state |
@@ -579,6 +580,7 @@ In error bodies (`{"message", "code", "params"?}`) and command responses.
 | `INVALID_OP` | Invalid operation | |
 | `INVALID_SWAP` | Invalid swap request | |
 | `BENCH_CHAMPION_UNAVAILABLE` | This champion isn't on the bench | `championId` |
+| `CHAMPION_NOT_OWNED` | The player can't play this champion (not owned, free or rented) | `championId` |
 | `REROLL_NOT_ALLOWED` | You have no rerolls | |
 | `QUIT_NOT_ALLOWED` | You can't quit this champion select (`409`) | |
 | `RUNES_INVALID` | Rune selection is incomplete or breaks the rules | |

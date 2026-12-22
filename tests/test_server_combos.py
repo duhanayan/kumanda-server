@@ -511,6 +511,7 @@ def action_routes():
         {"championId": 1, "skinId": 1000, "positionPreference": "MIDDLE", "perks": "", "spell1": 14, "spell2": 4},
         {"championId": 0, "skinId": 0, "positionPreference": "TOP", "perks": "", "spell1": 0, "spell2": 0}]
     r["/lol-champions/v1/owned-champions-minimal"] = [{"id": 1, "ownership": {"owned": True}},
+                                                      {"id": 22, "ownership": {"owned": True}},
                                                       {"id": 103, "freeToPlay": True, "ownership": {}}]
     r["/lol-perks/v1/recommended-pages/champion/1/position/MIDDLE/map/11"] = [
         {"primaryPerkStyleId": 8000, "secondaryPerkStyleId": 8100, "perks": [{"id": i} for i in range(9)],
@@ -691,7 +692,7 @@ class ActionCombosTest(HttpBase):
             ({"type": "set_slot", "index": 0, "position": "FILL"}, "INVALID_POSITION", 400, None),
             ({"type": "set_slot", "index": 0, "championId": 0}, "INVALID_CHAMPION", 400, None),
             ({"type": "set_slot", "index": 1, "championId": 1}, "SLOT_CHAMPION_TAKEN", 400, None),
-            ({"type": "set_slot", "index": 1, "championId": 22}, "CHAMPION_NOT_OWNED", 400, None),
+            ({"type": "set_slot", "index": 1, "championId": 24}, "CHAMPION_NOT_OWNED", 400, None),
             ({"type": "set_slot", "index": 1}, "BAD_REQUEST", 400, None),
             ({"type": "positions", "first": "MID", "second": "TOP"}, "INVALID_POSITION", 400, None),
             ({"type": "positions", "first": "top", "second": "TOP"}, "INVALID_POSITION", 400, None),
@@ -1216,7 +1217,7 @@ class ChampSelectCombosTest(Base, StateShape):
             ({"benchEnabled": True, "benchChampions": None}, []),
             ({"benchEnabled": True, "benchChampions": [{"championId": 22, "isPriority": True}, {"championId": 0},
                                                        {"championId": -1}, None, {"championId": "x"}]},
-             [{"championId": 22, "isPriority": True}]),
+             [{"championId": 22, "isPriority": True, "owned": True}]),
             ({}, None),
         ]
         for over, bench in cases:
