@@ -10,7 +10,7 @@ The background service in the Android app applies the same rules
 | `ready_check` | phase became `ReadyCheck` and my response is `None`                 | phase entry time       |
 | `ban_turn`    | my `ban` action is `isInProgress`, not completed, not PLANNING      | action id              |
 | `pick_turn`   | same for `pick`                                                     | action id              |
-| `game_start`  | moved from queue / ready check / champ select into game (`GameStart`…) | transition time     |
+| `game_start`  | moved from queue / ready check / champ select / loading screen into a running match | transition time |
 
 Action ids restart in every champ select, so the seen ones are reset when the session (gameId)
 changes. If autopilot will handle the event itself it is still reported, but with `auto=True`
@@ -28,7 +28,10 @@ GAME_START = "game_start"
 EVENTS = (READY_CHECK, BAN_TURN, PICK_TURN, GAME_START)
 # Events that are off unless the registration names them: old apps that do not know them have no text (l10n).
 OPT_IN_EVENTS = (GAME_START,)
-PRE_GAME = ("Matchmaking", "ReadyCheck", "ChampSelect")
+# Not a client phase: the server passes it while the client says "in game" but the match has not started yet (loading
+# screen), so "game started" is sent when the match clock runs, not when the loading screen opens.
+LOADING = "GameLoading"
+PRE_GAME = ("Matchmaking", "ReadyCheck", "ChampSelect", LOADING)
 IN_GAME = ("GameStart", "InProgress", "Reconnect")
 GAME_START_TTL = 60
 

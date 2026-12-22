@@ -79,7 +79,7 @@ key) reads the client and derives events from the same snapshot before autopilot
 | `ready_check` | Phase became `ReadyCheck` and my `playerResponse` is `None` | Time the phase was entered (epoch s) |
 | `ban_turn` | In champion select my `ban` action is `isInProgress` and not completed; the timer is **not** `PLANNING` (the hover phase doesn't count) | Action `id` |
 | `pick_turn` | Same for `pick` | Action `id` |
-| `game_start` | Phase goes from `Matchmaking` / `ReadyCheck` / `ChampSelect` to `GameStart` / `InProgress` / `Reconnect` (not on reconnecting, nor when the desktop starts mid-game) | Transition time |
+| `game_start` | The match clock starts after `Matchmaking` / `ReadyCheck` / `ChampSelect` (the client enters `InProgress` on the loading screen; the desktop waits for the game's live data service to report the match running, at most 5 minutes) (not on reconnecting, nor when the desktop starts mid-game) | Transition time |
 
 No second notification is sent for the same dedupe key. Because action IDs restart (from 0) in every champion select,
 the seen set is reset when the select session changes or champion select is left.

@@ -16,7 +16,8 @@ content state and only returns a new state when something visible changes. The s
 | `finalizing` | final phase (skins, rune edits)                       | timer                     |
 | `started`    | game started (only at the end, with an alert)         | none                      |
 
-When the game starts (`GameStart`/`InProgress`/`Reconnect`) the activity ends with `started` content; back in
+When the match really starts (the server holds `GameLoading` over the loading screen, then passes the client phase
+`GameStart`/`InProgress`/`Reconnect`) the activity ends with `started` content; back in
 the lobby it ends with the last content (`end`). No hidden info:
 only the player's own turn, own champion and the timers the client already shows.
 """
@@ -107,8 +108,8 @@ class ActivityTracker:
             if deadline:
                 st["deadline"] = deadline
             return st
-        if phase in ("ChampSelect", "Matchmaking", "ReadyCheck"):
-            return self.state  # session not readable yet: keep the state
+        if phase in ("ChampSelect", "Matchmaking", "ReadyCheck", push_events.LOADING):
+            return self.state  # session not readable yet, or loading screen: keep the state
         self.queue_since = None
         return None
 

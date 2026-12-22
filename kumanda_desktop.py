@@ -304,7 +304,18 @@ def main(argv=None):
         return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # read when server.py is imported
 
+    # A freeze recorded by the previous run goes into crash.log before server.py starts telemetry, which reports it.
+    import kumanda_hang
+    import kumanda_paths
+    data_dir = os.environ.get("KUMANDA_DATA_DIR") or kumanda_paths.user_data_dir()
+    try:
+        kumanda_hang.collect(data_dir, __version__)
+    except Exception:  # noqa: BLE001 - diagnostics never stop the app
+        pass
+
     import server
+
+    kumanda_hang.start(server.DATA_DIR)
 
     if sys.platform == "win32" and getattr(sys, "frozen", False):
         try:

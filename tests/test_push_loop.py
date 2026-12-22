@@ -55,11 +55,16 @@ class FakePush:
 class LoopTest(unittest.TestCase):
     def setUp(self):
         self.saved = (server.lcu, server.PUSH, dict(server._auto), server._push_detector, server._activity)
+        self.saved_status = server.game_status
+        server.game_status = lambda game_id=None: {"loaded": True, "gameTime": 30}  # the match clock runs
+        server._start_gate["done"] = False
         server._push_detector = push_events.EventDetector()
         server._activity = server.live_activity.ActivityTracker()
         server._activity_queue["name"] = None
 
     def tearDown(self):
+        server.game_status = self.saved_status
+        server._start_gate["done"] = False
         server.lcu, server.PUSH, auto, server._push_detector, server._activity = self.saved
         server._auto.clear()
         server._auto.update(auto)
@@ -149,6 +154,37 @@ class ActivityLoopTest(LoopTest):
         server.lcu = FakeLCU({"/lol-gameflow/v1/gameflow-phase": "InProgress"})
         server.autopilot_tick()
         self.assertEqual(push.changes[-1][0], "end")
+
+    def test_loading_screen_is_not_game_start(self):
+        """The client says InProgress on the loading screen: the activity and "game started" wait for the clock."""
+        status = {"loaded": False, "loadingSeconds": 20}
+        server.game_status = lambda game_id=None: dict(status)
+        routes = dict(self.READY, **{"/lol-gameflow/v1/session": {"gameData": {"gameId": 7}}})
+        _, push = self.run_tick(routes, {"enabled": False, "autoAccept": False}, activity=True)
+        server.lcu = FakeLCU({"/lol-gameflow/v1/gameflow-phase": "InProgress",
+                              "/lol-gameflow/v1/session": {"gameData": {"gameId": 7}}})
+        server.autopilot_tick()
+        self.assertEqual([e["event"] for e in push.events], ["ready_check"])
+        self.assertEqual(push.changes[-1][0], "update", "activity stays open on the loading screen")
+        self.assertEqual(server._auto_phase["last"], push_events.LOADING)
+
+        status.update(loaded=True, gameTime=1)  # the match starts
+        server.autopilot_tick()
+        self.assertEqual([e["event"] for e in push.events], ["ready_check", "game_start"])
+        self.assertEqual(push.changes[-1][0], "end")
+        self.assertEqual(push.changes[-1][1]["phase"], "started")
+
+        # later ticks in the same match do not ask the live data service again
+        server.game_status = lambda game_id=None: self.fail("asked again")
+        server.autopilot_tick()
+
+    def test_game_start_sent_anyway_after_a_long_loading_screen(self):
+        server.game_status = lambda game_id=None: {"loaded": False, "loadingSeconds": server.GAME_START_GIVE_UP}
+        routes = dict(self.READY, **{"/lol-gameflow/v1/session": {}})
+        _, push = self.run_tick(routes, {"enabled": False, "autoAccept": False})
+        server.lcu = FakeLCU({"/lol-gameflow/v1/gameflow-phase": "InProgress", "/lol-gameflow/v1/session": {}})
+        server.autopilot_tick()
+        self.assertEqual([e["event"] for e in push.events], ["ready_check", "game_start"])
 
 
 class _PhonePush(FakePush):
