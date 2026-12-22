@@ -356,6 +356,11 @@ LCU_INVALIDATE = {
     "/lol-perks/v1/pages": ("/lol-perks/",),
     "/lol-champions/v1/owned-champions-minimal": ("/lol-champions/", "/lol-inventory/"),
 }
+# The signed-in player's own name, icon and ids: no command of ours changes them, but the client can take 5 s to
+# answer in champ select, and every state build waited for it (each command dropped the cached answer). A command now
+# leaves it alone, and once an answer is known LCU.get does not wait for a newer one: it returns the last answer and
+# reads the new one in the background.
+LCU_KEEP_LAST = ("/lol-summoner/v1/current-summoner",)
 LCU_POOL_MAX = 4        # number of idle connections kept
 LCU_POOL_IDLE = 20      # s: connections idle longer than this are not reused
 
@@ -377,12 +382,16 @@ class LCU:
         self._pool_lock = threading.Lock()
         self._get_cache = {}  # (path, raw) -> (time, status, body)
         self._get_lock = threading.Lock()
+        self._last = {}  # LCU_KEEP_LAST path -> last good answer (body) of this client
+        self._refreshing = set()  # LCU_KEEP_LAST paths being read in the background
         # Bumped whenever the cache is cleared: a read that started before a command does not store its (older) answer.
         self._cache_gen = 0
         self._client_id = None  # (port, password) of the last client connected to
         # Called (without arguments) when a different client process is found (new port or password): a client
         # restart, a patch or another account. Static data kept from the old client is dropped there.
         self.on_new_client = None
+        # Called (without arguments) when a background read of a LCU_KEEP_LAST path brought a different answer.
+        self.on_refreshed = None
         # Returns True while the client's event stream is up (events then invalidate cached reads: LCU_EVENT_TTL).
         self.live = lambda: False
 
@@ -441,6 +450,7 @@ class LCU:
                 pass
         with self._get_lock:
             self._get_cache.clear()
+            self._last.clear()  # the next client may be signed in to another account
             self._cache_gen += 1
 
     def _take(self, port):
@@ -561,18 +571,22 @@ class LCU:
                 continue
             _note_lcu(method, path, t0, status)
             if method != "GET":
-                self.clear_cache()  # the command changed state: the next read must be fresh
+                self.clear_cache(keep=LCU_KEEP_LAST)  # the command changed state: the next read must be fresh
             elif ttl and 200 <= status < 300:
                 with self._get_lock:
                     if gen == self._cache_gen:
                         self._get_cache[(path, raw)] = (time.monotonic(), status, content)
+                    if path in LCU_KEEP_LAST and port == self.port and _json(content):
+                        self._last[path] = content
             return status, (content if raw else _json(content))
         raise LCUOffline()
 
-    def clear_cache(self):
-        """Drops cached reads (and any read still in flight will not store its answer)."""
+    def clear_cache(self, keep=()):
+        """Drops cached reads, except those of the paths in `keep` (and any read still in flight will not store its
+        answer)."""
         with self._get_lock:
-            self._get_cache.clear()
+            self._get_cache = {k: v for k, v in self._get_cache.items() if k[0] in keep}
+            self._last = {k: v for k, v in self._last.items() if k in keep}
             self._cache_gen += 1
 
     def _ttl(self, path):
@@ -592,8 +606,40 @@ class LCU:
                 self._cache_gen += 1
 
     def get(self, path, timeout=5):
+        if path in LCU_KEEP_LAST:
+            with self._get_lock:
+                last = self._last.get(path)
+            if last is not None:
+                self._refresh_if_old(path)
+                return _json(last)
         status, data = self.request("GET", path, timeout=timeout)
         return data if 200 <= status < 300 else None
+
+
+    def _refresh_if_old(self, path):
+        """Reads a LCU_KEEP_LAST path again in the background if its cached answer is gone or too old (one read at a
+        time)."""
+        ttl = self._ttl(path) or 0
+        with self._get_lock:
+            hit = self._get_cache.get((path, False))
+            if path in self._refreshing or (hit and 0 <= time.monotonic() - hit[0] < ttl):
+                return
+            self._refreshing.add(path)
+            before = self._last.get(path)
+
+        def read():
+            try:
+                self.request("GET", path)
+            except LCUOffline:
+                pass  # the client closed: its answers were dropped
+            finally:
+                with self._get_lock:
+                    self._refreshing.discard(path)
+                    after = self._last.get(path)
+            if after != before and self.on_refreshed is not None:
+                self.on_refreshed()
+
+        threading.Thread(target=read, name="lcu-refresh", daemon=True).start()
 
 
 def _note_lcu(method, path, t0, status, timeout=False):
@@ -4190,6 +4236,7 @@ def _on_stream_state(connected):
 EVENTS = lcu_events.EventStream(lambda: (lcu.port, lcu.token) if lcu.port and lcu.token else None,
                                 _on_lcu_event, _on_stream_state, log=print, with_data=False, data_for=TICKING_URIS)
 lcu.live = lambda: EVENTS.connected
+lcu.on_refreshed = lambda: notify_change("state", "desktop")  # a new name or icon: show it now
 
 
 def loop_wait(fallback, timeout, topics=("state",), seqs=None):
