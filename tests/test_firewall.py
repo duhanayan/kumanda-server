@@ -89,3 +89,67 @@ class CheckScriptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RenameFirewallTest(unittest.TestCase):
+    """Kumanda.exe -> League Remote.exe: the rule must follow the exe before the move."""
+
+    NEW = [r"C:\K\League Remote.exe", r"C:\L\League Remote\League Remote.exe"]
+    OLD = r"C:\K\Kumanda.exe"
+
+    def make(self, out="{}", elevate=lambda params: "ok"):
+        self.params, self.checks = [], 0
+
+        def run(exe=None):
+            self.checks += 1
+            return out
+
+        def elev(params):
+            self.params.append(params)
+            return elevate(params)
+
+        return fw.Firewall(exe=self.OLD, supported=True, run=run, elevate=elev, log=lambda *_: None)
+
+    def test_command_adds_every_new_path_and_removes_the_old(self):
+        c = fw.fix_command(self.NEW, remove=[self.OLD])
+        for p in self.NEW + [self.OLD]:
+            self.assertIn(f'delete rule name=all program="{p}"', c)
+        for p in self.NEW:
+            self.assertIn(f'add rule name="League Remote" dir=in action=allow program="{p}" enable=yes profile=any', c)
+        self.assertNotIn(f'action=allow program="{self.OLD}"', c)
+        self.assertLess(c.rindex("delete rule"), c.index("add rule"), "deletes first, adds last")
+        self.assertIn(" && ", c, "every add must succeed for an ok exit code")
+
+    def test_single_exe_command_is_unchanged(self):
+        self.assertEqual(fw.fix_command(EXE), f'/c netsh advfirewall firewall delete rule name=all program="{EXE}"'
+                         f' & netsh advfirewall firewall add rule name="League Remote" dir=in action=allow'
+                         f' program="{EXE}" enable=yes profile=any')
+
+    def test_has_allow_rule(self):
+        allow = json.dumps({"rules": {"a": "Allow", "p": "Private"}, "cats": [], "on": []})
+        self.assertTrue(self.make(allow).has_allow_rule())
+        self.assertFalse(self.make(json.dumps({"rules": [{"a": "Block", "p": "Any"}]})).has_allow_rule())
+        self.assertFalse(self.make("garbage").has_allow_rule())
+        self.assertFalse(fw.Firewall(exe=EXE, supported=False).has_allow_rule())
+
+    def test_pending_rename_then_approved(self):
+        allowed = []
+        f = self.make()
+        f.on_rename_allowed = lambda: allowed.append(1)
+        f.rename_pending(self.NEW, remove=[self.OLD])
+        self.assertEqual(f.public()["status"], "rename")
+        checks = self.checks
+        self.assertEqual(f.fix(), "ok")
+        self.assertIn(f'program="{self.NEW[1]}"', self.params[0])
+        self.assertEqual(self.checks, checks, "no re-check of the old exe (its rules were just removed)")
+        self.assertEqual(allowed, [1])
+        self.assertNotEqual(f.status(), "rename")
+
+    def test_declined_rename_stays_pending(self):
+        allowed = []
+        f = self.make(elevate=lambda p: "cancelled")
+        f.on_rename_allowed = lambda: allowed.append(1)
+        f.rename_pending(self.NEW, remove=[self.OLD])
+        self.assertEqual(f.fix(), "cancelled")
+        self.assertEqual(allowed, [])
+        self.assertEqual(f.public()["status"], "rename")

@@ -1,4 +1,4 @@
-"""Kumanda - Windows tray icon (pystray + Pillow).
+"""League Remote - Windows tray icon (pystray + Pillow).
 
 The window's X and minimize buttons hide the window; left click on the icon brings it back,
 right-click menu: Open / Quit.
@@ -28,6 +28,27 @@ def load_icon():
     if os.path.exists(path):
         return Image.open(path)
     return Image.new("RGBA", (64, 64), (242, 217, 140, 255))  # plain color if there is no icon
+
+
+class _Icon(pystray.Icon):
+    """pystray saves the image again as an .ico with PNG frames, which some Windows paths draw with inverted colors
+    (notification header). Load our own .ico (BMP frames, scripts/ico.py) for the tray handle instead."""
+
+    def _assert_icon_handle(self):
+        if getattr(self, "_icon_handle", None):
+            return
+        try:
+            from pystray._util import win32
+            path = icon_path()
+            if os.path.exists(path):
+                handle = win32.LoadImage(None, path, win32.IMAGE_ICON, 0, 0,
+                                         win32.LR_DEFAULTSIZE | win32.LR_LOADFROMFILE)
+                if handle:
+                    self._icon_handle = handle
+                    return
+        except Exception:  # noqa: BLE001 - fall back to pystray's own handling
+            pass
+        super()._assert_icon_handle()
 
 
 def session_ending():
@@ -95,7 +116,7 @@ class WinTray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(t["quit"], lambda icon, item: c.quit()),
         )
-        self.icon = pystray.Icon("Kumanda", load_icon(), "League Remote", menu)
+        self.icon = _Icon("League Remote", load_icon(), "League Remote", menu)
         threading.Thread(target=self.icon.run, name="kumanda-tray", daemon=True).start()
 
 

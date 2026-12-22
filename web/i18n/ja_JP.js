@@ -26,6 +26,7 @@ I18N.register("ja_JP", {
   "desktop.fw.blocked": "Windows ファイアウォールが League Remote をブロックしているため、スマホから接続できません。",
   "desktop.fw.missing": "League Remote はまだ Windows ファイアウォールで許可されていないため、スマホから接続できない可能性があります。",
   "desktop.fw.allow": "許可する",
+  "desktop.fw.rename": "Kumanda は League Remote になりました。スマホが引き続き接続できるよう、Windows ファイアウォールで新しいバージョンを一度許可してください。",
   "desktop.fw.waiting": "Windows のウィンドウで「はい」を選んでください…",
   "desktop.fw.cancelled": "許可されませんでした。もう一度「許可する」を押し、Windows のウィンドウで「はい」を選んでください。",
   "desktop.fw.failed": "ファイアウォールの設定を変更できませんでした。",

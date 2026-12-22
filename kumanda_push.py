@@ -1,4 +1,4 @@
-"""Kumanda - push device registrations and the sending service.
+"""League Remote - push device registrations and the sending service.
 
 The iPhone app registers its APNs device token, the Android app its FCM registration token (`platform: android`;
 sent only through the push relay, relay/fcm.ts) with `POST /api/push/register`; registrations live in
@@ -264,7 +264,7 @@ class PushService:
         return not apns.deps_missing() and self.config.is_set()
 
     def configured(self):
-        """Sending is possible: a local key or the Kumanda push relay."""
+        """Sending is possible: a local key or the League Remote push relay."""
         return self.local_key() or self.sender.relay() is not None
 
     def configured_for(self, reg):

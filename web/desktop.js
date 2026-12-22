@@ -67,14 +67,17 @@
   }
 
   // Windows Firewall blocks the phone: the reason and "Allow" (one Windows approval prompt). Hidden when fine.
+  // "rename": an install from before 1.7.3 moves from Kumanda.exe to League Remote.exe and needs the rule for the new
+  // exe first; after Allow the app restarts under the new name (kumanda_rename).
+  const FW_TEXT = { blocked: "desktop.fw.blocked", missing: "desktop.fw.missing", rename: "desktop.fw.rename" };
   let fwNote = "";
   function renderFirewall(fw) {
-    const bad = fw && (fw.status === "blocked" || fw.status === "missing");
+    const bad = !!(fw && FW_TEXT[fw.status]);
     $("#fw-banner").hidden = !bad && !fwNote;
     if (!bad && !fwNote) return;
     const busy = fw && fw.fixing;
     $("#fw-text").textContent = busy ? t("desktop.fw.waiting")
-      : fwNote || t(fw.status === "blocked" ? "desktop.fw.blocked" : "desktop.fw.missing");
+      : fwNote || t(FW_TEXT[fw.status]);
     $("#fw-fix").hidden = !bad;
     $("#fw-fix").disabled = !!busy;
   }

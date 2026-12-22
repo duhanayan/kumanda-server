@@ -26,6 +26,7 @@ I18N.register("id_ID", {
   "desktop.fw.blocked": "Windows Firewall memblokir League Remote, jadi ponselmu tidak bisa terhubung.",
   "desktop.fw.missing": "League Remote belum diizinkan di Windows Firewall, ponselmu mungkin tidak bisa terhubung.",
   "desktop.fw.allow": "Izinkan",
+  "desktop.fw.rename": "Kumanda sekarang bernama League Remote. Izinkan versi baru sekali di Windows Firewall agar ponselmu tetap bisa terhubung.",
   "desktop.fw.waiting": "Pilih Ya di jendela Windows…",
   "desktop.fw.cancelled": "Tidak diizinkan. Klik Izinkan lagi dan pilih Ya di jendela Windows.",
   "desktop.fw.failed": "Pengaturan firewall tidak bisa diubah.",

@@ -26,6 +26,7 @@ I18N.register("cs_CZ", {
   "desktop.fw.blocked": "Brána Windows Firewall blokuje League Remote, telefon se nemůže připojit.",
   "desktop.fw.missing": "League Remote zatím nemá povolení v bráně Windows Firewall, telefon se možná nepřipojí.",
   "desktop.fw.allow": "Povolit",
+  "desktop.fw.rename": "Kumanda se přejmenovala na League Remote. Jednou povol novou verzi ve Windows Firewallu, aby se telefon mohl dál připojovat.",
   "desktop.fw.waiting": "V okně Windows zvol Ano…",
   "desktop.fw.cancelled": "Nepovoleno. Klikni znovu na Povolit a v okně Windows zvol Ano.",
   "desktop.fw.failed": "Nastavení brány firewall se nepodařilo změnit.",

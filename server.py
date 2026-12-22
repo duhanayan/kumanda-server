@@ -1288,7 +1288,10 @@ def save_page(a):
     return 200, {"message": None}
 
 
-KUMANDA_PAGE = "Kumanda"
+# Name of the rune page the app creates ("League Remote: Annie"). Pages named by versions before 1.7.3 ("Kumanda: Annie")
+# are still recognised as ours, so they are reused instead of taking another page slot.
+KUMANDA_PAGE = "League Remote"
+LEGACY_PAGE_PREFIXES = (KUMANDA_PAGE, "Kumanda")
 
 
 def _apply_temporary(r, idx, champion_id, champ, perks):
@@ -1328,7 +1331,7 @@ def _apply_to_custom_page(a, champ, r, perks):
     }
     pages = lcu.get("/lol-perks/v1/pages") or []
     target = next((p for p in pages if p.get("isEditable") and not p.get("isTemporary")
-                   and p.get("name", "").startswith(KUMANDA_PAGE)), None)
+                   and p.get("name", "").startswith(LEGACY_PAGE_PREFIXES)), None)
     if not target and a.get("overwritePageId") is not None:
         target = next((p for p in pages if p["id"] == _int_arg(a, "overwritePageId") and p.get("isEditable")), None)
         if not target:

@@ -26,6 +26,7 @@ I18N.register("pl_PL", {
   "desktop.fw.blocked": "Zapora systemu Windows blokuje League Remote, telefon nie może się połączyć.",
   "desktop.fw.missing": "League Remote nie ma jeszcze zgody w Zaporze systemu Windows, telefon może nie móc się połączyć.",
   "desktop.fw.allow": "Zezwól",
+  "desktop.fw.rename": "Kumanda to teraz League Remote. Zezwól raz na nową wersję w Zaporze systemu Windows, aby telefon mógł nadal się łączyć.",
   "desktop.fw.waiting": "Wybierz Tak w oknie Windows…",
   "desktop.fw.cancelled": "Nie zezwolono. Kliknij ponownie Zezwól i wybierz Tak w oknie Windows.",
   "desktop.fw.failed": "Nie udało się zmienić ustawień zapory.",

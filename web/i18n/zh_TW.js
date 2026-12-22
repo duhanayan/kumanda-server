@@ -26,6 +26,7 @@ I18N.register("zh_TW", {
   "desktop.fw.blocked": "Windows 防火牆正在封鎖 League Remote，手機無法連線。",
   "desktop.fw.missing": "League Remote 尚未獲得 Windows 防火牆允許，手機可能無法連線。",
   "desktop.fw.allow": "允許",
+  "desktop.fw.rename": "Kumanda 已更名為 League Remote。請在 Windows 防火牆中允許新版本一次，讓手機能繼續連線。",
   "desktop.fw.waiting": "請在 Windows 視窗中選擇「是」…",
   "desktop.fw.cancelled": "未獲允許。請再次點選「允許」，並在 Windows 視窗中選擇「是」。",
   "desktop.fw.failed": "無法變更防火牆設定。",

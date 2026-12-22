@@ -2,7 +2,7 @@
 
 A bridge server that runs on your computer so you can control the League of Legends client from your phone.
 It connects to the local API of the League client on the computer (LCU) and offers the phone a simple
-JSON API. Mobile app: [`kumanda-app`](https://github.com/duhanayan/kumanda-app).
+JSON API. Mobile app: [`league-remote-app`](https://github.com/duhanayan/league-remote-app).
 Website: **[leagueremote.com](https://leagueremote.com)**.
 
 ```
@@ -11,25 +11,25 @@ Website: **[leagueremote.com](https://leagueremote.com)**.
 
 ## Download and install
 
-1. **[Download the latest release](https://github.com/duhanayan/kumanda-server/releases/latest)**:
-   `Kumanda-windows-setup.exe` for Windows, `Kumanda-macos.zip` for Mac.
-2. **Windows:** run `Kumanda-windows-setup.exe`. It installs League Remote for your user (no administrator rights),
+1. **[Download the latest release](https://github.com/duhanayan/league-remote-desktop/releases/latest)**:
+   `LeagueRemote-Setup.exe` for Windows, `LeagueRemote-macos.zip` for Mac.
+2. **Windows:** run `LeagueRemote-Setup.exe`. It installs League Remote for your user (no administrator rights),
    adds it to the Start menu (no desktop icon) and opens it. Uninstall from **Settings → Apps**; your pairing stays for a reinstall.
    - If you see "Windows protected your PC": **More info → Run anyway** (the app is unsigned).
-   - `Kumanda-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
+   - `LeagueRemote-windows.zip` is the same app without an installer (the updater uses it). If you use it, extract it into a
      folder of your own, not `Program Files`: there League Remote cannot update itself.
    - Setup asks once for administrator rights to allow League Remote through Windows Firewall (needed so the phone can connect). If you skip it, the League Remote window shows an **Allow** button that opens the same Windows prompt.
    - If a browser opens instead of a window, Microsoft Edge WebView2 is missing on the computer; League Remote still works.
      To use the windowed app, [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
-   - If League Remote doesn't open, send the `%APPDATA%\Kumanda\crash.log` file.
-   **Mac:** unzip, move `Kumanda.app` to Applications; on first launch right-click → **Open**.
+   - If League Remote doesn't open, send the `%APPDATA%\League Remote\crash.log` file.
+   **Mac:** unzip, move `League Remote.app` to Applications; on first launch right-click → **Open**.
 3. Open the League of Legends client and sign in. The phone and the computer must be on the **same Wi-Fi**.
 4. Connect from your phone: tap **Scan QR code** in the League Remote app and scan the QR code in the window, or
    pick your computer under **Found on this network** and choose **Allow** on the computer.
 
 ## Desktop app
 
-When opened, **Kumanda.app** (macOS) / **Kumanda.exe** (Windows) shows a window with the pairing
+When opened, **League Remote.app** (macOS) / **League Remote.exe** (Windows) shows a window with the pairing
 QR code, the computer's name, and the status of the League client and connected phones.
 Prebuilt binaries: GitHub Releases (built by
 [`desktop.yml`](.github/workflows/desktop.yml) on version tags).
@@ -43,13 +43,34 @@ Prebuilt binaries: GitHub Releases (built by
   **Quit**. To close it completely, use **Quit** (⌘Q also works on macOS).
 - League Remote doesn't open twice; trying to open it again brings the running window to the front.
 - Automatic startup is enabled by default. League Remote starts without a window
-  (`--background`) when you log in. On Windows it uses a "Kumanda" value under
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS `~/Library/LaunchAgents/com.kumanda.server.plist`.
+  (`--background`) when you log in. On Windows it uses a "League Remote" value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, on macOS
+  `~/Library/LaunchAgents/com.leagueremote.desktop.plist`.
   The choice is saved in `desktop.json` in the data folder. This option is disabled when running from source.
+
+### Moving from Kumanda
+
+Before 1.7.3 the desktop app was called Kumanda (`Kumanda.exe`, `Kumanda.app`, data in a `Kumanda` folder). Older
+installs move to the new name on their own through the normal automatic update, and keep their pairing:
+
+- Every release also carries `Kumanda-windows.zip` / `Kumanda-macos.zip` in the old layout, with the new app inside:
+  desktops before 1.7.3 look only for those files. The GitHub repository was renamed from `kumanda-server`; GitHub
+  redirects the old address, so older desktops still find the releases.
+- At its first start the new app moves the data folder (`Kumanda` → `League Remote`), then itself:
+  macOS renames `Kumanda.app` to `League Remote.app`; Windows restarts as `League Remote.exe`, deletes `Kumanda.exe`,
+  renames a zip install folder called `Kumanda`, and points Start menu, desktop and taskbar shortcuts at the new exe.
+  The start-at-login entry moves to the new name (the user's choice carries over).
+- Windows Firewall rules name the program, so if `Kumanda.exe` was allowed, the move waits until the user clicks
+  **Allow** in the window's banner (one Windows prompt); until then the app keeps working, and updating, as
+  `Kumanda.exe`. Setup (`LeagueRemote-Setup.exe`) over an old install does all of this at once.
+- Code: [`kumanda_rename.py`](kumanda_rename.py), [`kumanda_paths.py`](kumanda_paths.py) (data folder),
+  [`kumanda_update.py`](kumanda_update.py) (which zip). Internal names stay (`kumanda_*.py`, `KUMANDA_*` variables,
+  the `.kumanda_key` file, Bonjour `_kumanda._tcp`, `X-Kumanda-*` headers, bundle id `com.duhanayan.kumanda.desktop`):
+  phones and older desktops depend on them, and users don't see them.
 
 ### Automatic updates
 
-- The packaged app checks the latest [GitHub release](https://github.com/duhanayan/kumanda-server/releases)
+- The packaged app checks the latest [GitHub release](https://github.com/duhanayan/league-remote-desktop/releases)
   30 seconds after it starts and then every 2 hours. A newer version is downloaded in the background and
   verified against the SHA-256 digest GitHub publishes for the release asset; anything without a digest
   or with a mismatch is discarded.
@@ -66,7 +87,7 @@ Prebuilt binaries: GitHub Releases (built by
 
 1. Open League Remote on the computer (the phone and computer must be on the same Wi-Fi).
 2. Scan the QR code with the League Remote app on the phone (or with the phone's camera:
-   the `https://kumanda.site/pair#...` link opens the app, or the store page if the app isn't installed).
+   the `https://leagueremote.com/pair#...` link opens the app, or the App Store if the app isn't installed on an iPhone).
 3. Done. If the address changes (Wi-Fi ↔ cable), the app tries the other addresses from the QR code on its own.
 
 **Generate new code** invalidates the old code immediately; phones need to scan the QR code again.
@@ -122,22 +143,24 @@ python kumanda_desktop.py    # or: python kumanda_desktop.py --port 8799
 - When running from source, in the repository folder as before. If the repository has a key, it is also
   copied to the user folder (if none is there yet), so an app installed later opens with the same key and the
   phone stays paired.
-- In the packaged app, in the user folder: macOS `~/Library/Application Support/Kumanda`,
-  Windows `%APPDATA%\Kumanda`, Linux `~/.local/share/kumanda`.
+- In the packaged app, in the user folder: macOS `~/Library/Application Support/League Remote`,
+  Windows `%APPDATA%\League Remote`, Linux `~/.local/share/league-remote`.
 - The `KUMANDA_DATA_DIR` environment variable overrides both (for tests).
 
 ## Building (PyInstaller)
 
 ```bash
 pip install -r requirements-dev.txt
-pyinstaller --noconfirm kumanda.spec
+pyinstaller --noconfirm league-remote.spec
 ```
 
-- macOS → `dist/Kumanda.app` (windowed, with icon, `com.duhanayan.kumanda.desktop`, macOS 11+).
+- macOS → `dist/League Remote.app` (windowed, with icon, `com.duhanayan.kumanda.desktop`, macOS 11+).
   Because it is unsigned, the first launch needs right-click → **Open** in Finder.
-- Windows → `dist/Kumanda/Kumanda.exe` (one folder; distribute the folder as is). The window
+- Windows → `dist/League Remote/League Remote.exe` (one folder; distribute the folder as is). The window
   uses WebView2 (built into Windows 10/11). The installer is built from that folder with Inno Setup 6:
-  `iscc /DAppVersion=<version> packaging\windows\installer.iss` → `dist/Kumanda-windows-setup.exe`.
+  `iscc /DAppVersion=<version> packaging\windows\installer.iss` → `dist/LeagueRemote-Setup.exe`.
+- The same run also builds the old-name copies (`dist/Kumanda.app`; `dist/Kumanda` with `Kumanda.exe` and
+  `League Remote.exe`) for the `Kumanda-*.zip` release files; see [Moving from Kumanda](#moving-from-kumanda).
 
 Icons are ready under `assets/icon/`; if the mobile app's icon changes, regenerate them with
 `python scripts/make_icons.py <1024px.png>` (on macOS an `.icns` is generated too).

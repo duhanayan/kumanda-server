@@ -1,4 +1,4 @@
-"""Kumanda - detection of notification events (pure logic, does not touch the LCU).
+"""League Remote - detection of notification events (pure logic, does not touch the LCU).
 
 The autopilot loop (server.autopilot_loop) reads the gameflow phase, the ready check state and the
 champ select session once a second; this module turns those snapshots into notification events.

@@ -1,17 +1,23 @@
 ; Windows installer for League Remote (Inno Setup 6). Built by CI after PyInstaller:
 ;
-;     iscc /DAppVersion=1.7.2 packaging\windows\installer.iss
+;     iscc /DAppVersion=1.7.3 packaging\windows\installer.iss
 ;
 ; Installs for the current user only, into %LOCALAPPDATA%\Programs\League Remote: no administrator rights, no
 ; "downloaded from the internet" marks on the files (only the setup exe carries one), and the folder stays writable,
 ; so the built-in updater can replace the app in place. The layout is the PyInstaller folder as is
-; (Kumanda.exe + _internal), which is what the updater expects.
+; (League Remote.exe + _internal), which is what the updater expects.
+;
+; Over an install from before 1.7.3 (Kumanda.exe, same AppId, so the same folder): Kumanda.exe and its .config are
+; deleted, the firewall rules for Kumanda.exe are replaced by one for League Remote.exe, and the old "Kumanda"
+; start-at-login value becomes a "League Remote" one. Shortcuts are rewritten by [Icons]. The data folder is moved by
+; the app itself at its first start (kumanda_paths).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #define AppName "League Remote"
-#define AppExe "Kumanda.exe"
+#define AppExe "League Remote.exe"
+#define LegacyExe "Kumanda.exe"
 #define Root "..\.."
 
 [Setup]
@@ -34,7 +40,7 @@ DisableFinishedPage=yes
 ; The setup language follows Windows (Turkish or English) without asking.
 ShowLanguageDialog=no
 OutputDir={#Root}\dist
-OutputBaseFilename=Kumanda-windows-setup
+OutputBaseFilename=LeagueRemote-Setup
 ; The app icon with a download badge, so the installer is told apart from the app (scripts/make_setup_icon.py).
 SetupIconFile={#Root}\assets\icon\kumanda-setup.ico
 UninstallDisplayIcon={app}\{#AppExe}
@@ -60,12 +66,15 @@ tr.FirewallStatus=League Remote için Windows Güvenlik Duvarı izni veriliyor..
 [InstallDelete]
 ; An older version's libraries must not stay next to the new ones.
 Type: filesandordirs; Name: "{app}\_internal"
+; The exe of versions before 1.7.3 (the app is League Remote.exe now).
+Type: files; Name: "{app}\{#LegacyExe}"
+Type: files; Name: "{app}\{#LegacyExe}.config"
 
 [Files]
-Source: "{#Root}\dist\Kumanda\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Root}\dist\League Remote\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "LeagueRemote.App"
 
 [Run]
 ; Always opened after setup (not a checkbox on a last page). Not in silent installs (CI).
@@ -73,7 +82,8 @@ Filename: "{app}\{#AppExe}"; Flags: nowait skipifsilent
 
 [UninstallRun]
 ; The app keeps running in the tray after its window closes: stop it so its files can be removed.
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM ""{#AppExe}"""; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#LegacyExe}"; Flags: runhidden; RunOnceId: "StopLegacyApp"
 
 [UninstallDelete]
 ; Anything else left in the app folder.
@@ -86,7 +96,8 @@ const
 // Windows Firewall: the phone connects to the app (TCP 8765). The network announcement goes out, so the phone lists
 // the computer even when the firewall blocks the connection ("Couldn't reach the computer"). Windows asks only once,
 // on first start, and a dismissed prompt or a Cancel leaves a block rule that wins over any allow rule. So setup
-// removes every rule for Kumanda.exe (including prompt-made blocks) and adds one allow rule for all network profiles
+// removes every rule for League Remote.exe and for Kumanda.exe (the name before 1.7.3; including prompt-made blocks)
+// and adds one allow rule for League Remote.exe for all network profiles
 // (the network's own Private / Public setting is left as the user has it; the phone still needs the access key). Needs administrator rights: one UAC prompt, for this step only; the install itself stays
 // per-user. Skipped in silent installs (CI) and if the user declines the prompt (then Windows asks on first start
 // as before). The built-in updater replaces files from the zip and does not run setup, so updates keep the rule.
@@ -96,7 +107,8 @@ var
   Code: Integer;
 begin
   Exe := ExpandConstant('{app}\{#AppExe}');
-  Params := '/c netsh advfirewall firewall delete rule name=all program="' + Exe + '"' +
+  Params := '/c netsh advfirewall firewall delete rule name=all program="' + ExpandConstant('{app}\{#LegacyExe}') + '"' +
+    ' & netsh advfirewall firewall delete rule name=all program="' + Exe + '"' +
     ' & netsh advfirewall firewall add rule name="' + FirewallRule + '" dir=in action=allow' +
     ' program="' + Exe + '" enable=yes profile=any';
   WizardForm.StatusLabel.Caption := CustomMessage('FirewallStatus');
@@ -104,10 +116,26 @@ begin
     Log('Firewall rule not added (code ' + IntToStr(Code) + ')');
 end;
 
+// Start at login of versions before 1.7.3: a "Kumanda" Run value that starts the deleted Kumanda.exe. If it was there
+// (the user wanted the app at login), it becomes the "League Remote" value the app itself writes (kumanda_tray).
+procedure MoveLoginItem;
+var
+  Old: String;
+begin
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Kumanda', Old) then begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Kumanda');
+    RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}',
+      '"' + ExpandConstant('{app}\{#AppExe}') + '" --background');
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and not WizardSilent then
-    AllowThroughFirewall;
+  if CurStep = ssPostInstall then begin
+    MoveLoginItem;
+    if not WizardSilent then
+      AllowThroughFirewall;
+  end;
 end;
 
 // Our allow rule, if setup added one (reading rules needs no administrator rights).
@@ -122,13 +150,17 @@ end;
 
 // "Start at login" is a Run value the app writes itself; remove it so Windows does not try to start a removed app.
 // The firewall rule goes too (one UAC prompt, only if it exists).
-// The data folder (%APPDATA%\Kumanda, with the pairing key) stays: reinstalling keeps the phone paired.
+// The data folder (%APPDATA%\League Remote, with the pairing key) stays: reinstalling keeps the phone paired.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
   if CurUninstallStep = usUninstall then begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Kumanda');
+    // Notification identity the app registers at start (kumanda_winid).
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\LeagueRemote.App');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\AppUserModelId\LeagueRemote.Desktop');
     if not UninstallSilent and FirewallRuleExists then
       ShellExec('runas', ExpandConstant('{sys}\netsh.exe'),
         'advfirewall firewall delete rule name="' + FirewallRule + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);

@@ -1,11 +1,11 @@
-"""Kumanda - Apple Push Notification service (APNs) sender.
+"""League Remote - Apple Push Notification service (APNs) sender.
 
 - Auth: ES256 JWT with the .p8 key (token based), cached for 45 min (Apple: 20–60 min).
 - Transport: HTTP/2 (httpx[http2]); api.sandbox.push.apple.com or api.push.apple.com by the device's `env`.
 - Sending runs on a single background thread, in order and with timeouts; it never blocks the LCU loop.
 
 Two paths:
-- Relay (default): without a local key, notifications go over plain HTTPS to the Kumanda push relay
+- Relay (default): without a local key, notifications go over plain HTTPS to the League Remote push relay
   (`KUMANDA_PUSH_RELAY`, default https://push.leagueremote.com; "off" disables it). The relay is stateless,
   stores nothing and builds the payload from its own fixed dictionary (relay/main.ts). No extra packages.
 - Local key: if a developer saves their own .p8 key, it goes straight to APNs. This needs
@@ -42,7 +42,7 @@ LOC = {
     "game_start": ("PUSH_GAME_START_TITLE", "PUSH_GAME_START_BODY", "PUSH_GAME_START_BODY"),
 }
 CATEGORIES = {"ready_check": "READY_CHECK", "ban_turn": "TURN", "pick_turn": "TURN"}
-# Sounds bundled in the app (kumanda-app ios/Runner/Sounds). Old apps without them play the iOS default sound.
+# Sounds bundled in the app (league-remote-app ios/Runner/Sounds). Old apps without them play the iOS default sound.
 SOUNDS = {"ready_check": "kumanda_match.caf", "ban_turn": "kumanda_ban.caf", "pick_turn": "kumanda_pick.caf",
           "push_test": "kumanda_match.caf"}
 TEST_EVENT = "push_test"

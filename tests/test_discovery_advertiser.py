@@ -70,7 +70,7 @@ class HelpersTest(unittest.TestCase):
     def test_service_label_drops_dots_and_limits_length(self):
         self.assertEqual(kd.service_label("Ev.PC"), "EvPC")
         self.assertEqual(len(kd.service_label("x" * 80)), 50)
-        self.assertEqual(kd.service_label("..."), "Kumanda")
+        self.assertEqual(kd.service_label("..."), "League Remote")
 
 
 class SystemAdvertiserTest(unittest.TestCase):

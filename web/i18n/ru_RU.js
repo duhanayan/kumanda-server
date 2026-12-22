@@ -26,6 +26,7 @@ I18N.register("ru_RU", {
   "desktop.fw.blocked": "Брандмауэр Windows блокирует League Remote, поэтому телефон не может подключиться.",
   "desktop.fw.missing": "League Remote ещё не разрешён в брандмауэре Windows, телефон может не подключиться.",
   "desktop.fw.allow": "Разрешить",
+  "desktop.fw.rename": "Kumanda теперь называется League Remote. Один раз разрешите новую версию в брандмауэре Windows, чтобы телефон и дальше мог подключаться.",
   "desktop.fw.waiting": "Выбери «Да» в окне Windows…",
   "desktop.fw.cancelled": "Не разрешено. Нажми «Разрешить» ещё раз и выбери «Да» в окне Windows.",
   "desktop.fw.failed": "Не удалось изменить настройки брандмауэра.",
