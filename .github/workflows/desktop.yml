@@ -98,6 +98,18 @@ jobs:
           Get-Content selftest-marked.json -ErrorAction SilentlyContinue
           if ($p -ne 0) { Write-Error "Self-test with download marks failed (exit code $p)"; exit 1 }
 
+      # An older version whose window failed leaves PYTHONNET_RUNTIME=coreclr in the environment, and its updater passes
+      # that on to the new version (see use_net_framework): the window stack must still load.
+      - name: Self-test after an update from a broken window (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PYTHONNET_RUNTIME: coreclr
+        run: |
+          $p = Start-Process -FilePath "dist/League Remote/League Remote.exe" -ArgumentList '--self-test', "$PWD/selftest-env.json" -Wait -PassThru
+          Get-Content selftest-env.json -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Error "Self-test with PYTHONNET_RUNTIME=coreclr failed (exit code $($p.ExitCode))"; exit 1 }
+
       - name: Self-test (macOS)
         if: runner.os == 'macOS'
         run: |

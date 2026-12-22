@@ -293,8 +293,20 @@ def clear_download_marks(root):
     return removed
 
 
+def use_net_framework(platform=None, env=None):
+    """Windows: load the window stack (pywebview, WinForms) on .NET Framework, whatever the environment says.
+
+    When the window fails to load, pywebview sets PYTHONNET_RUNTIME=coreclr in its own process. An update installed
+    from that process passes its environment on, so the new version started on .NET Core, which has no WinForms here:
+    the window failed again with "Could not load System.Windows.Forms", although the update had fixed the first cause."""
+    env = os.environ if env is None else env
+    if (platform or sys.platform) == "win32":
+        env["PYTHONNET_RUNTIME"] = "netfx"
+
+
 def main(argv=None):
     args = parse_args(argv)
+    use_net_framework()  # before anything imports pywebview
     if args.self_test:
         os.environ["KUMANDA_TELEMETRY"] = "off"  # the package check must not send reports
         if not os.environ.get("KUMANDA_DATA_DIR"):

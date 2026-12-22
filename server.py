@@ -1435,6 +1435,12 @@ _analysis_lock = threading.Lock()
 # Per-request limit: the client sometimes hangs waiting for Riot's servers; one slow request must not
 # block the whole analysis, that player's missing data just stays empty.
 ANALYSIS_TIMEOUT = 8
+# Match history is the slow part: the client works through these requests one after another, about 7 s for 20 matches
+# (measured 2026-12-22; 5 matches about 3 s). Five at once meant that one answered and the rest ran into the timeout,
+# and the client kept working on the abandoned ones, so the next requests timed out too. So: one at a time, with a
+# timeout that starts when it is this request's turn.
+HISTORY_TIMEOUT = 15
+_history_lock = threading.Lock()
 # A player's raw data (rank, recent matches, mastery) is kept this long: you, your premade friend and
 # teammates prefetched in champ select do not wait at game start.
 PLAYER_TTL = 10 * 60
@@ -1472,14 +1478,11 @@ def score_to_rank(score):
 
 def recent_games(puuid, count=20):
     """The player's recent real matches (no practice, custom or tutorial); None if unavailable."""
-    # The client sometimes does not answer under many requests: try once more
-    mh = None
-    for attempt in range(2):
+    # No second try here: it would hold up everyone else. Incomplete players are fetched again at the end of the match
+    # analysis (_run_analysis) and on the next round in champ select (analysis_tick).
+    with _history_lock:
         mh = lcu.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex={count}",
-                     timeout=ANALYSIS_TIMEOUT)
-        if mh:
-            break
-        time.sleep(1)
+                     timeout=HISTORY_TIMEOUT)
     if not mh:
         return None
     out = []
