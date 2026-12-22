@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
 PHASE = "/lol-gameflow/v1/gameflow-phase"
+ME = "/lol-summoner/v1/current-summoner"
 OTHER = "/lol-chat/v1/friends"  # a path not in the cache table
 
 
@@ -234,6 +235,57 @@ class LcuAccessTest(unittest.TestCase):
         self.assertEqual(self.lcu.get(pages), [4])
         self.lcu.invalidate("/lol-chat/v1/friends/x")
         self.assertEqual(self.lcu.get(pages), [4], "an unrelated event changes nothing")
+
+    def test_command_keeps_the_players_own_info(self):
+        FakeConn.script = [ok(b'{"gameName": "Me"}'), ok(b"null", 204)]
+        self.assertEqual(self.lcu.get(ME), {"gameName": "Me"})
+        self.lcu.request("POST", "/lol-champ-select/v1/session/bench/swap/86")
+        self.assertEqual(self.lcu.get(ME), {"gameName": "Me"})
+        self.assertEqual(FakeConn.script, [], "no new read after the command")
+
+    def test_slow_client_does_not_hold_up_the_players_own_info(self):
+        FakeConn.script = [ok(b'{"gameName": "Me"}')]
+        self.lcu.get(ME)
+        release, reads, changed = threading.Event(), [], threading.Event()
+        self.addCleanup(release.set)
+        self.lcu.on_refreshed = changed.set
+
+        def slow(port, method, path, data, timeout):
+            reads.append(path)
+            release.wait(10)
+            return 200, b'{"gameName": "New"}'
+
+        with mock.patch.object(self.lcu, "_exchange", slow):
+            self.lcu.invalidate(ME)
+            t0 = time.monotonic()
+            for _ in range(3):
+                self.assertEqual(self.lcu.get(ME), {"gameName": "Me"}, "the last answer, at once")
+            self.assertLess(time.monotonic() - t0, 1)
+            release.set()
+            self.assertTrue(changed.wait(5), "waiting requests hear about the new answer")
+            self.assertEqual(self.lcu.get(ME), {"gameName": "New"})
+        self.assertEqual(reads, [ME], "one background read at a time")
+
+    def test_failed_refresh_keeps_the_last_answer(self):
+        FakeConn.script = [ok(b'{"gameName": "Me"}')]
+        self.lcu.get(ME)
+        self.lcu.invalidate(ME)
+        with mock.patch.object(self.lcu, "_exchange", side_effect=TimeoutError()) as read:
+            self.assertEqual(self.lcu.get(ME), {"gameName": "Me"})
+            deadline = time.monotonic() + 5
+            while self.lcu._refreshing and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(read.call_count, 1)
+        with self.lcu._get_lock:
+            self.assertEqual(server._json(self.lcu._last[ME]), {"gameName": "Me"})
+
+    def test_players_own_info_is_forgotten_with_the_client(self):
+        FakeConn.script = [ok(b'{"gameName": "Me"}'), ok(b'{"gameName": "Other"}'), ok(b'{"gameName": "Third"}')]
+        self.lcu.get(ME)
+        self.lcu._forget()  # the client closed; the next one may be signed in to another account
+        self.assertEqual(self.lcu.get(ME), {"gameName": "Other"})
+        self.lcu.clear_cache()  # the event stream dropped: changes may have been missed
+        self.assertEqual(self.lcu.get(ME), {"gameName": "Third"})
 
     def test_errors_and_unlisted_paths_not_cached(self):
         FakeConn.script = [ok(b"{}", 404), ok(b'"Lobby"'), ok(b"[1]"), ok(b"[2]")]
