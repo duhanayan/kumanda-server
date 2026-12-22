@@ -2531,7 +2531,7 @@ def _activity_tick(phase, rc, session):
     """iPhone Live Activity: update/end it if the visible state changed. Queue name and queue time are read
     once per cycle."""
     search = None
-    if phase in ("Matchmaking", "ReadyCheck", "ChampSelect"):
+    if phase in ("Matchmaking", "ReadyCheck", "ChampSelect", push_events.LOADING):
         if _activity_queue["name"] is None:
             try:
                 q = ((lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("queue") or {}
@@ -2548,8 +2548,35 @@ def _activity_tick(phase, rc, session):
                               queue=(_activity_queue["name"] or "")[:48],
                               champ_name=lambda cid: champ_name_of(cid)[:32], auto=bool(_auto.get("enabled")))
     PUSH.activity(change)
-    if change is None and _activity.state is None and phase not in ("Matchmaking", "ReadyCheck", "ChampSelect"):
+    if change is None and _activity.state is None and phase not in ("Matchmaking", "ReadyCheck", "ChampSelect",
+                                                                     push_events.LOADING):
         PUSH.end_orphan_activities()  # phase without an activity: close leftovers from a previous run
+
+
+GAME_START_GIVE_UP = 300  # s on the loading screen: "game started" is sent anyway (the live data service never came up)
+_start_gate = {"done": False}
+
+
+def _push_phase(phase):
+    """The phase for notifications and the Live Activity: while the client says "in game" but the match clock is not
+    running yet (loading screen), push_events.LOADING; the client phase once the match has started. The client enters
+    InProgress when the loading screen opens, so without this "game started" came minutes early."""
+    if phase not in GAME_PHASES:
+        _start_gate["done"] = False
+        return phase
+    if _start_gate["done"]:
+        return phase
+    try:
+        game_id = ((lcu.get("/lol-gameflow/v1/session") or {}).get("gameData") or {}).get("gameId")
+    except LCUOffline:
+        raise
+    except Exception:  # noqa: BLE001
+        game_id = None
+    st = game_status(game_id)
+    if st.get("loaded") or st.get("loadingSeconds", 0) >= GAME_START_GIVE_UP:
+        _start_gate["done"] = True
+        return phase
+    return push_events.LOADING
 
 
 def autopilot_tick():
@@ -2570,6 +2597,8 @@ def autopilot_tick():
         return
     try:
         phase = lcu.get("/lol-gameflow/v1/gameflow-phase")
+        if push_on:
+            phase = _push_phase(phase)
         _auto_phase["last"] = phase
     except LCUOffline:
         _auto_phase["last"] = None
@@ -2607,7 +2636,7 @@ def autopilot_tick():
 
 # With the event stream up the loop runs when the client reports a change, and at least this often (timed work:
 # auto mode picks, the Live Activity). Without the stream it runs every second, as before.
-AUTO_TIMED_PHASES = ("ReadyCheck", "ChampSelect")
+AUTO_TIMED_PHASES = ("ReadyCheck", "ChampSelect", push_events.LOADING)
 AUTO_TIMED_TICK = 1.0  # s
 AUTO_IDLE_TICK = 5.0   # s
 _auto_phase = {"last": None}  # phase seen by the last tick
@@ -4248,18 +4277,38 @@ def hold_until_changed(build, since, wait, topic, live_only=True, clock=time.mon
     without an event (None: only at the end of the hold). Returns (result, rev, held)."""
     deadline = clock() + max(0.0, min(wait, STATE_HOLD_MAX))
     held = False
+    woke = None  # time a client event ended the wait (to measure event → answer)
     while True:
         seqs = _seqs((topic,))
+        t0 = time.monotonic()
         st = build()
+        _note_build(topic, st, (time.monotonic() - t0) * 1000, woke)
         rev = state_rev(st)
         remaining = deadline - clock()
         if not since or rev != since or remaining <= 0 or (live_only and not EVENTS.connected):
             return st, rev, held
         held = True
         every = recheck(st)
-        wait_topics((topic,), seqs, remaining if every is None else min(remaining, every))
+        woke = time.monotonic() if wait_topics((topic,), seqs, remaining if every is None else min(remaining, every)) \
+            else None
         if EVENTS.connected:
             time.sleep(STATE_SETTLE)
+
+
+SLOW_BUILD_MS = 400  # a state build at least this slow is written to the log (it delays what the phone sees)
+
+
+def _note_build(topic, st, ms, woke):
+    """Counts how long a held answer took to build (telemetry `<topic>.build`, ms) and logs slow ones with the phase,
+    and, after a client event, the time from the event to the answer."""
+    telemetry.count(f"{topic}.build", ms=int(ms))
+    since_event = None if woke is None else (time.monotonic() - woke) * 1000
+    if since_event is not None:
+        telemetry.count(f"{topic}.event_to_answer", ms=int(since_event))
+    if ms >= SLOW_BUILD_MS:
+        phase = st.get("phase") if isinstance(st, dict) else None
+        extra = "" if since_event is None else f", {since_event:.0f} ms after the client event"
+        difflog.write(f"slow {topic} build: {ms:.0f} ms (phase {phase}{extra})", "REQ")
 
 
 def wait_for_state(since, wait, clock=time.monotonic):

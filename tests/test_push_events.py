@@ -186,6 +186,14 @@ class GameStartTest(unittest.TestCase):
         self.assertEqual(d.update("InProgress", now=NOW + 5), [])
         self.assertEqual(d.update("InProgress", now=NOW + 6), [])
 
+    def test_loading_screen_then_match(self):
+        d = ev.EventDetector()
+        d.update("ChampSelect", session=None, now=NOW)
+        self.assertEqual(d.update(ev.LOADING, now=NOW + 1), [])  # loading screen: not yet
+        self.assertEqual(d.update(ev.LOADING, now=NOW + 60), [])
+        self.assertEqual([e.event for e in d.update("InProgress", now=NOW + 90)], ["game_start"])
+        self.assertEqual(d.update("InProgress", now=NOW + 91), [])
+
     def test_from_ready_check_or_queue(self):
         for before in ("ReadyCheck", "Matchmaking"):
             d = ev.EventDetector()

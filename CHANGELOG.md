@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **"Game started" when the match starts, not on the loading screen:** the League client enters `InProgress` as soon as the loading screen opens, so the "Game started" notification and the end of the Live Activity came minutes early. The desktop now waits until the game's live data service reports the match running (the same check the phone's in-game screen uses), at most 5 minutes; until then the Live Activity stays as it was.
+- **Freeze recorder:** if the whole app stops responding for 20 s (seen once on Windows when a match was found), a watchdog that runs without Python writes where every thread is stuck to `hang.log`. The next start moves it into `crash.log`, which is reported like a crash (paths scrubbed) and can be sent by the user.
+- **State build times:** how long the phone state takes to build, and the time from a client event to the phone's answer, go into the performance counters (`state.build`, `state.event_to_answer`); builds of 400 ms or more are logged with the phase, to find why changes reach the phone late.
+
 ## 1.7.2 - 2026-12-20
 
 - **Windows Firewall check works without administrator rights:** the app read its firewall rules with `Get-NetFirewallRule`, which answers "access denied" to a normal user, so it never saw any rule: the window always said League Remote was not allowed and every **Allow** ended with "Couldn't change the firewall settings", even right after setup had added the rule. The rules are now read through the firewall's COM interface (`HNetCfg.FwPolicy2`), which works without administrator rights, and paths are compared case-insensitive with `%VARIABLES%` expanded. Tested on a real PC: setup's rule, a declined prompt, a cancelled UAC prompt and **Allow** all end in the right state.
