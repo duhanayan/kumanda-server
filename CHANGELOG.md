@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.3 - unreleased
+## 1.7.3 - 2026-12-22
 
 - **The desktop app is League Remote everywhere:** `League Remote.exe` / `League Remote.app`, data in a `League Remote` folder, start-at-login entry `League Remote` (Windows) / `com.leagueremote.desktop` (macOS), release files `LeagueRemote-Setup.exe`, `LeagueRemote-windows.zip`, `LeagueRemote-macos.zip`. The repository is now `duhanayan/league-remote-desktop` (GitHub redirects the old name).
 - **Old installs move by themselves:** every release still carries `Kumanda-windows.zip` / `Kumanda-macos.zip` in the old layout, so desktops up to 1.7.2 update as before. After that update the app moves itself to the new name: the `Kumanda` folder or `Kumanda.app` is renamed (only when it is named so and nothing is in the way), `Kumanda.exe` is deleted, shortcuts and the uninstall icon point to `League Remote.exe`, the old login entry is replaced, and the data folder (with the pairing) is moved, so the phone stays paired. On Windows, when `Kumanda.exe` had a firewall allow rule, the window first asks to **Allow** once more: the rule moves to `League Remote.exe` before the move, so the phone keeps connecting. Installing the new setup over an old install does the same.
