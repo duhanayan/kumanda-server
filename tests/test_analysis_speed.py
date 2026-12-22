@@ -133,13 +133,39 @@ class AnalysisSpeedTest(unittest.TestCase):
         self.assertEqual(fake.count("/matches", "pa0"), 1, "second match within 10 min comes from the cache")
 
     def test_timed_out_player_retried_last(self):
-        fake = FakeLCU(fail={"pa1"}, fail_times=2)  # first round: both attempts empty
+        fake = FakeLCU(fail={"pa1"}, fail_times=1)  # first round: empty, like a timeout
         res = self.run_analysis(fake)
         self.assertEqual(res["status"], "ready")
         p = res["data"]["teams"][0]["players"][1]
         self.assertIsNotNone(p["form"], "retried at the end and completed")
-        self.assertEqual(fake.count("/matches", "pa1"), 3)
+        self.assertEqual(fake.count("/matches", "pa1"), 2)
         self.assertEqual(server._analysis["done"], 4, "a retry does not inflate the counter")
+
+    def test_match_history_is_asked_one_player_at_a_time(self):
+        fake = FakeLCU()
+        real, lock = fake.get, threading.Lock()
+        running, most, timeouts = [0], [0], set()
+
+        def get(path, timeout=5):
+            if "/matches" not in path:
+                return real(path, timeout)
+            with lock:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+                timeouts.add(timeout)
+            threading.Event().wait(0.02)
+            with lock:
+                running[0] -= 1
+            return real(path, timeout)
+
+        fake.get = get
+        self.t = teams(5)
+        self.start(fake, t=self.t)
+        self.wait(lambda: server._analysis["status"] == "ready")
+        self.assertEqual(most[0], 1, "the client answers them one after another anyway")
+        self.assertEqual(timeouts, {server.HISTORY_TIMEOUT})
+        players = [p for t in self.state()["data"]["teams"] for p in t["players"]]
+        self.assertEqual(len([p for p in players if p["form"]]), 10, "every player has a form")
 
     def test_prefetch_in_champ_select_only_my_team(self):
         fake = FakeLCU()

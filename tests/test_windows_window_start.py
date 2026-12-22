@@ -73,6 +73,26 @@ class DownloadMarkTest(unittest.TestCase):
         self.assertFalse(has_mark(self.dll))
 
 
+class NetRuntimeTest(unittest.TestCase):
+    def test_runtime_left_by_a_failed_window_is_replaced(self):
+        env = {"PYTHONNET_RUNTIME": "coreclr"}  # inherited through the updater from the version whose window failed
+        kd.use_net_framework("win32", env)
+        self.assertEqual(env, {"PYTHONNET_RUNTIME": "netfx"})
+
+    def test_other_platforms_are_left_alone(self):
+        env = {}
+        kd.use_net_framework("darwin", env)
+        self.assertEqual(env, {})
+
+    def test_set_before_the_self_test_loads_the_window_stack(self):
+        seen = []
+        with mock.patch.object(kd.sys, "platform", "win32"), \
+                mock.patch.dict(os.environ, {"PYTHONNET_RUNTIME": "coreclr", "KUMANDA_DATA_DIR": "x"}), \
+                mock.patch.object(kd, "self_test", side_effect=lambda *a: seen.append(os.environ["PYTHONNET_RUNTIME"])):
+            kd.main(["--self-test", "report.json"])
+        self.assertEqual(seen, ["netfx"])
+
+
 class TrayQuitWithoutWindowTest(unittest.TestCase):
     def load(self):
         fake = types.ModuleType("pystray")
