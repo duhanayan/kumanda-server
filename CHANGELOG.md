@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Rune pages keep their name:** the app no longer changes the name of a rune page by itself. Applying recommended runes or saving from the rune editor leaves the page's name as it is, whatever it is; only a name you type in the editor changes it. A new page is named the way the League client names its own (for example "Annie - Electrocute"), not after the app. The name "Kumanda" is no longer given to any page, also when an older phone app asks for it.
 - **Menu bar icon (macOS):** the menu bar showed the colored app icon on a dark square. It is now a plain shape that macOS paints white or black like the other menu bar icons.
 - **Freeze reports reach us:** at start the app looked for a recorded freeze (`hang.log`) in a different folder than the one the recorder writes to when it runs from source or still uses the old data folder, so the record was never reported. It now uses the same folder. Starting the app a second time no longer touches the record of the copy that is already running.
 - **A failed move to the new name no longer loses other error reports:** that failure was sent with a report type the report server does not know, so the server rejected the whole batch.
