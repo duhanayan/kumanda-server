@@ -23,11 +23,11 @@ app reads, so no real game may be running on the same computer.
 
 ## Stress run
 
-`scripts/stress_fake_client.py [--seconds 120] [--seed 1]` runs the desktop's real HTTP server and its background
+`scripts/stress_fake_client.py [--seconds 120] [--seed 1] [--auto]` runs the desktop's real HTTP server and its background
 loops in this process against a fake that misbehaves: several "phones" read every route and send commands (sensible
 and nonsense) at once, while the fake is moved through its phases out of order, answers errors, stalls, and is
-replaced by another client every few seconds. The rule it checks: the phone API never answers 500 and no request
-handler raises. It is not part of the unit tests (minutes, random); run it after changes to state building, caching,
+replaced by another client every few seconds. The rule it checks: the phone API never answers 500, no request
+handler raises and the background loops catch no exception (`--auto` turns auto mode on so its loop acts too). It is not part of the unit tests (minutes, random); run it after changes to state building, caching,
 locks or the request handler. It listens on a free port of its own (never the app's port) and leaves the computer's
 sleep settings alone.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stress run: the desktop's real HTTP server and background loops against a fake League client that misbehaves.
 
-    python scripts/stress_fake_client.py [--seconds 120] [--seed 1] [--phones 5] [--commanders 3]
+    python scripts/stress_fake_client.py [--seconds 120] [--seed 1] [--phones 5] [--commanders 3] [--auto]
 
 Several "phones" read every GET route and send commands (sensible ones and nonsense) at the same time, while a
 "director" moves the fake client through its phases out of order, makes it answer errors, stall and send odd
@@ -9,11 +9,13 @@ bodies, and the client closes and another one opens every few seconds. Nothing o
 `fakeclient.testing.Desktop` sets (where the client is) and the keep-awake loop, which is turned off so the run
 never touches this computer's sleep settings.
 
-The rule checked: whatever the client does, the phone API never answers 500 and no request handler raises. Any
-`INTERNAL` answer or traceback is printed with its count and the run exits with 1. Requests are random, so a run
-does not prove there is no such bug; it found one on 2026-12-25 (two state builds disagreeing about the phase at
-the end of a match, see `_game_lock` in server.py) in two of four runs of four minutes. The seed makes the choices
-repeatable, not the thread timing.
+The rule checked: whatever the client does, the phone API never answers 500, no request handler raises and the
+background loops (auto mode, analysis) catch no exception. Any of these is printed with its count and the run exits
+with 1. `--auto` turns auto mode on (auto accept, picks and bans for every role), so the loop acts by itself.
+
+Requests are random, so a run does not prove there is no such bug; it found one on 2026-12-25 (two state builds
+disagreeing about the phase at the end of a match, see `_game_lock` in server.py) in two of four runs of four
+minutes. The seed makes the choices repeatable, not the thread timing.
 
 Not part of the unit tests (it takes minutes and its value grows with time): run it after changes to state
 building, caching, locks or the request handler.
@@ -80,6 +82,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--phones", type=int, default=5)
     ap.add_argument("--commanders", type=int, default=3)
+    ap.add_argument("--auto", action="store_true", help="auto mode on: auto accept, picks and bans for every role")
     args = ap.parse_args(argv)
 
     os.environ["KUMANDA_DATA_DIR"] = tempfile.mkdtemp(prefix="league-remote-stress-")
@@ -107,11 +110,17 @@ def main(argv=None):
     loop_errors = collections.Counter()
     auto_log = server.auto_log
 
-    def auto_log_spy(kind, *a, **k):
-        if kind == "error":
-            loop_errors[str(a)[:200]] += 1
-        return auto_log(kind, *a, **k)
+    def auto_log_spy(text, code, **params):
+        if code == "error":  # the auto mode loop caught an exception
+            loop_errors["auto mode: " + str(text)[:200]] += 1
+        return auto_log(text, code, **params)
     server.auto_log = auto_log_spy
+
+    def print_spy(*a, **k):
+        if a and str(a[0]).startswith("analysis loop:"):  # the analysis loop caught an exception
+            loop_errors[str(a[0])[:200]] += 1
+        return print(*a, **k)
+    server.print = print_spy
     server.KEEP_AWAKE.run = lambda *a, **k: None  # never touch this computer's sleep settings
 
     # A port of its own, chosen here: `make_server(port=0)` means "the default port", and binding that on loopback
@@ -125,6 +134,14 @@ def main(argv=None):
     desk.wait_stream()
     headers = {"X-Key": server.ACCESS_KEY, "X-Kumanda-Device": "stress", "Content-Type": "application/json"}
     stop = threading.Event()
+    if args.auto:
+        role = {"picks": [{"id": 103, "spells": [4, 14], "runes": "recommended"},
+                          {"id": 1, "spells": [], "runes": "none"}], "bans": [238, 157]}
+        jungle = {"picks": [{"id": 64, "spells": [4, 11], "runes": "recommended"}], "bans": [238]}
+        roles = {r: (jungle if r == "JUNGLE" else role) for r in ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")}
+        status, body = server.do_action({"type": "autopilot_save", "settings": {
+            "version": 3, "enabled": True, "autoAccept": True, "roles": roles}})
+        assert status == 200, body
 
     def call(method, path, body=None):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=40)
@@ -222,16 +239,15 @@ def main(argv=None):
     say(f"\nseed {args.seed}: {sum(statuses.values())} requests in {args.seconds:.0f} s, the client was replaced "
         f"{restarts} times, {threading.active_count()} threads at the end")
     say(f"answers by status: {dict(sorted(statuses.items()))}")
-    if loop_errors:
-        say(f"auto mode loop errors: {dict(loop_errors)}")
-        problems["auto mode loop errors"] += sum(loop_errors.values())
+    for key, n in loop_errors.most_common():
+        problems["background loop error, " + key] += n
     if misuse:
         say(f"steps the fake refused (not findings): {dict(misuse.most_common(5))}")
     for key, n in problems.most_common():
         say(f"  {n:5} x {key}")
     for key, tb in list(samples.items())[:10]:
         say(f"----- {key}\n{tb}")
-    say("OK: no 500, no handler error" if not problems else f"FAILED: {len(problems)} kinds of problem")
+    say("OK: no 500, no handler error, no loop error" if not problems else f"FAILED: {len(problems)} kinds of problem")
     out.flush()
     os._exit(1 if problems else 0)  # the loops and held requests are daemon threads; do not wait for them
 
