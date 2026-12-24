@@ -4845,6 +4845,23 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, err("NOT_FOUND", "Not found"))
 
     MAX_BODY = 64 * 1024
+    DISCARD_LIMIT = 1024 * 1024  # how much of a refused body is read and dropped before the reply
+    DISCARD_SECONDS = 2.0
+
+    def _discard_body(self, length):
+        """Reads and drops (part of) a body that is refused. Replying and closing with the body still unread makes
+        Windows reset the connection, and the sender then sees a dropped connection instead of the reply. Bounded in
+        size and time: the connection is closed after the reply anyway."""
+        left = min(length, self.DISCARD_LIMIT)
+        try:
+            self.connection.settimeout(self.DISCARD_SECONDS)
+            while left > 0:
+                chunk = self.rfile.read(min(left, 64 * 1024))
+                if not chunk:
+                    break
+                left -= len(chunk)
+        except OSError:
+            pass
 
     def _note_lang(self):
         lang = self.headers.get("X-Kumanda-Lang") or parse_qs(urlparse(self.path).query).get("lang", [None])[0]
@@ -4869,6 +4886,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, err("BAD_REQUEST", "Bad request"))
         if length > self.MAX_BODY:
             self.close_connection = True
+            self._discard_body(length)
             return self._send(413, err("BODY_TOO_LARGE", "Request body too large"))
         self._raw_body = self.rfile.read(length) if length > 0 else b""
         self._wake = ()  # topics to wake after this request; set once the request is accepted
