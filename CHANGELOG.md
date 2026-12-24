@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fewer questions to the League client outside a game:** for a player without a ranked restriction or a ban, which is almost everyone, the client answers "nothing" (404) on those two questions, and that answer was never remembered: both were asked again every time the phone's state was built in the home screen, the lobby and the queue, two of the three questions of such a build. The answer is now kept for 10 s like the other penalty answers (a command or a change reported by the client still drops it at once).
+- **No more rare error at the start or end of a match:** the phone's state is built in several threads (the phone's waiting requests, auto mode, the analysis), and for a moment they can disagree about whether a match is running. One of them could then empty the loading timer while another was about to use it, and that request answered `500 INTERNAL` instead of the state. The match timer values are now changed by one thread at a time. Found with a new stress run against the fake League client (`scripts/stress_fake_client.py`).
 - **`/api/hello/icon` no longer answers 500** when the League client closes between reading the player's name and the image.
 
 ## 1.7.4 - 2026-12-24

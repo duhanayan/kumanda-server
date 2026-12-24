@@ -3182,6 +3182,11 @@ _game_loaded = False   # game start seen once in this match: no more event list 
 GAME_TIME_REFRESH = 30.0  # s
 _game_clock = {"time": None, "at": 0.0}
 _game_id = None  # the match the values above belong to (gameflow session gameId)
+# One thread at a time reads and changes the four values above. State builds run in several threads (held phone
+# requests, auto mode, the analysis loop) and can disagree about the phase for a moment when a match starts or ends:
+# without the lock, one build's reset (not in a game) could land between another's "the timer is set" and its use of
+# the timer, and that /api/state answered 500 (found by a stress run, 2026-12-25). Reentrant: game_status resets.
+_game_lock = threading.RLock()
 
 
 def _live_json(path):
@@ -3191,12 +3196,13 @@ def _live_json(path):
 def reset_loading_timer():
     """Resets the timer for the next loading screen after leaving the game phase."""
     global _loading_since, _game_loaded, _game_id
-    if _loading_since is not None or _game_loaded:
-        LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
-    _loading_since = None
-    _game_loaded = False
-    _game_clock.update(time=None, at=0.0)
-    _game_id = None
+    with _game_lock:
+        if _loading_since is not None or _game_loaded:
+            LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
+        _loading_since = None
+        _game_loaded = False
+        _game_clock.update(time=None, at=0.0)
+        _game_id = None
 
 
 def game_started(events, game_time):
@@ -3225,6 +3231,11 @@ def game_status(game_id=None):
 
     Note: no local source gives the loading percentage (Riot does not share it); instead
     the time spent on the loading screen (`loadingSeconds`) is sent."""
+    with _game_lock:
+        return _game_status(game_id)
+
+
+def _game_status(game_id):
     global _loading_since, _game_loaded, _game_id
     if game_id and game_id != _game_id:
         if _game_id is not None:
