@@ -878,7 +878,66 @@ class ActionCombosTest(HttpBase):
         self.assertEqual(lcu.written(), [("POST", "/lol-perks/v1/pages"), ("PUT", "/lol-perks/v1/pages/5"),
                                          ("PUT", "/lol-perks/v1/currentpage")])
         self.assertNotIn("isTemporary", lcu.calls[1][2])
-        self.assertEqual(lcu.calls[1][2]["name"], "League Remote: Annie")  # the old "Kumanda: Annie" page is reused
+        # The old "Kumanda: Annie" page is reused, and loses the product's old name.
+        self.assertEqual(lcu.calls[1][2]["name"], "League Remote")
+
+    def fallback_write(self, pages, action=None, can_add=True):
+        """apply_runes when the client rejects the temporary page: (reply, the writes to normal pages)."""
+        class RejectsTemporary(FakeLCU):
+            def request(self, method, path, body=None, raw=False, timeout=5):
+                if method == "POST" and path == "/lol-perks/v1/pages" and (body or {}).get("isTemporary"):
+                    return 400, {"message": "nope"}
+                return super().request(method, path, body, raw=raw, timeout=timeout)
+
+        routes = action_routes()
+        routes["/lol-perks/v1/pages"] = pages
+        routes["/lol-perks/v1/inventory"] = {"canAddCustomPage": can_add}
+        self.reset_caches()
+        server.lcu = RejectsTemporary(routes, write=(200, {"id": 42}))
+        status, reply = self.action({"type": "apply_runes", "index": 0, **(action or {})})
+        return reply, [c for c in server.lcu.calls if c[1].startswith("/lol-perks/v1/pages")]
+
+    def test_apply_runes_does_not_rename_the_page_it_writes_to(self):
+        own = {"id": 5, "name": "League Remote: Annie", "isEditable": True}
+        mine = {"id": 7, "name": "My AP page", "isEditable": True}
+        # Our own page from 1.7.3 keeps its name.
+        reply, writes = self.fallback_write([own, mine])
+        self.assertEqual(reply["ok"], True, reply)
+        self.assertEqual((writes[0][0], writes[0][1], writes[0][2]["name"]),
+                         ("PUT", "/lol-perks/v1/pages/5", "League Remote: Annie"))
+        # A page the user chose to overwrite keeps the user's name for it.
+        reply, writes = self.fallback_write([mine], action={"overwritePageId": 7}, can_add=False)
+        self.assertEqual(reply["ok"], True, reply)
+        self.assertEqual((writes[0][1], writes[0][2]["name"]), ("/lol-perks/v1/pages/7", "My AP page"))
+        # No page of ours and room for one: the new page is plainly named after the app.
+        reply, writes = self.fallback_write([mine])
+        self.assertEqual(reply["ok"], True, reply)
+        self.assertEqual((writes[0][0], writes[0][2]["name"]), ("POST", "League Remote"))
+
+    def test_save_page_keeps_the_name_of_an_existing_page(self):
+        pages = [{"id": 5, "name": "My AP page", "isEditable": True}, {"id": 8, "name": "Kumanda: Annie", "isEditable": True}]
+        base = {k: v for k, v in ACTIONS["save_page"][0].items() if k != "name"}
+        cases = (
+            (5, None, "My AP page"),             # no name given: the page keeps its own
+            (5, "", "My AP page"),
+            (5, "Kumanda: Ahri", "My AP page"),  # what apps up to 1.7.2 fill in by themselves is not a choice
+            (5, "Poke build", "Poke build"),     # a name the user typed is used
+            (8, None, "League Remote"),          # the old product name goes when the page is written again
+            ("new", None, "League Remote"),
+            ("new", "Kumanda: Ahri", "League Remote"),
+            ("new", "Poke build", "Poke build"),
+        )
+        for page_id, name, expected in cases:
+            with self.subTest(pageId=page_id, name=name):
+                routes = action_routes()
+                routes["/lol-perks/v1/pages"] = pages
+                lcu = self.use(routes, write=(200, {"id": 77}))
+                action = {**base, "type": "save_page", "pageId": page_id}
+                if name is not None:
+                    action["name"] = name
+                status, body = self.action(action)
+                self.assertEqual(body["ok"], True, body)
+                self.assertEqual(lcu.calls[0][2]["name"], expected)
 
     def test_rune_page_not_made_current_is_an_error(self):
         writes = {("POST", "/lol-perks/v1/pages"): (200, {"id": 42}),

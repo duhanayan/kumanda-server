@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Rune pages keep their name:** applying recommended runes or saving from the rune editor no longer renames the page it writes to. A page you chose to overwrite keeps your name for it. A new page is called "League Remote". The old name "Kumanda" is no longer written anywhere: a page still called "Kumanda: ..." becomes "League Remote" the next time the app writes to it, also when an older phone app asks for the old name.
 - **Menu bar icon (macOS):** the menu bar showed the colored app icon on a dark square. It is now a plain shape that macOS paints white or black like the other menu bar icons.
 - **Freeze reports reach us:** at start the app looked for a recorded freeze (`hang.log`) in a different folder than the one the recorder writes to when it runs from source or still uses the old data folder, so the record was never reported. It now uses the same folder. Starting the app a second time no longer touches the record of the copy that is already running.
 - **A failed move to the new name no longer loses other error reports:** that failure was sent with a report type the report server does not know, so the server rejected the whole batch.
