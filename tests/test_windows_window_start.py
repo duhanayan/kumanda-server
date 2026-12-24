@@ -128,5 +128,71 @@ class TrayQuitWithoutWindowTest(unittest.TestCase):
         exit_.assert_not_called()
 
 
+class TrayShowWindowTest(unittest.TestCase):
+    """Opening the window from the tray froze the app on 1.7.3: the tray thread changed the form itself (and held
+    Python's lock while Windows made it wait for the window's thread)."""
+
+    load = TrayQuitWithoutWindowTest.load
+
+    def test_show_hands_the_work_to_the_window_thread_and_touches_nothing_itself(self):
+        mod = self.load()
+        window, form, posted = mock.Mock(), mock.Mock(), []
+        with mock.patch.object(mod, "window_form", return_value=form), \
+                mock.patch.object(mod, "post_to_window", side_effect=lambda f, work: posted.append((f, work))):
+            mod.WinTray(window).show_window()
+        self.assertEqual(len(posted), 1)
+        self.assertIs(posted[0][0], form)
+        self.assertEqual(window.mock_calls, [], "the tray thread must not call or set anything on the window")
+        self.assertEqual(form.mock_calls, [], "the form is only changed by the posted work, on its own thread")
+
+    def test_the_posted_work_shows_restores_and_brings_the_window_forward(self):
+        mod = self.load()
+        form, posted = mock.MagicMock(), []
+        state = types.SimpleNamespace(Minimized="minimized", Normal="normal")
+        form.WindowState = state.Minimized
+        topmost = []
+        type(form).TopMost = mock.PropertyMock(side_effect=lambda *v: topmost.append(v[0]) if v else None)
+        self.addCleanup(lambda: delattr(type(form), "TopMost"))
+        forms = types.ModuleType("System.Windows.Forms")
+        forms.FormWindowState = state
+        fakes = {"System": types.ModuleType("System"), "System.Windows": types.ModuleType("System.Windows"),
+                 "System.Windows.Forms": forms}
+        with mock.patch.object(mod, "window_form", return_value=form), \
+                mock.patch.object(mod, "post_to_window", side_effect=lambda f, work: posted.append(work)), \
+                mock.patch.dict(sys.modules, fakes):
+            mod.WinTray(mock.Mock()).show_window()
+            posted[0]()
+        form.Show.assert_called_once()
+        form.Activate.assert_called_once()
+        self.assertEqual(form.WindowState, state.Normal)
+        self.assertEqual(topmost, [True, False])
+
+    def test_the_posted_work_survives_a_window_that_is_closing(self):
+        mod = self.load()
+        form = mock.Mock()
+        form.Show.side_effect = RuntimeError("the form is disposed")
+        mod.bring_forward(form)  # must not raise: it runs inside the window's message loop
+
+    def test_without_a_form_the_window_is_shown_the_plain_way(self):
+        mod = self.load()
+        window = mock.Mock()
+        with mock.patch.object(mod, "window_form", return_value=None), \
+                mock.patch.object(mod, "post_to_window") as post:
+            mod.WinTray(window).show_window()
+        window.show.assert_called_once()
+        window.restore.assert_called_once()
+        post.assert_not_called()
+
+    def test_no_code_sets_a_window_property_from_another_thread(self):
+        # `window.on_top = x` (and any other property set on a pywebview window) goes straight to the form from the
+        # calling thread. Only method calls are safe from other threads.
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("kumanda_tray_win.py", "kumanda_tray.py", "kumanda_desktop.py"):
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                for number, line in enumerate(f, 1):
+                    code = line.split("#", 1)[0]
+                    self.assertNotRegex(code, r"\bwindow\.(on_top|title|x|y|width|height)\s*=[^=]", f"{name}:{number}")
+
+
 if __name__ == "__main__":
     unittest.main()
