@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.4 - 2026-12-24
 
 - **Opening the window from the tray no longer freezes the app (Windows):** clicking the tray icon, or starting League Remote again while it was hidden, could leave the window white and the app not answering the phone for a minute or longer. The tray changed the window from its own thread at the moment the window was waiting for the app, and the two blocked each other. The window is now shown by its own thread and the tray does not wait for it.
 - **Rune pages keep their name:** the app no longer changes the name of a rune page by itself. Applying recommended runes or saving from the rune editor leaves the page's name as it is, whatever it is; only a name you type in the editor changes it. A new page is named the way the League client names its own (for example "Annie - Electrocute"), not after the app. The name "Kumanda" is no longer given to any page, also when an older phone app asks for it.
