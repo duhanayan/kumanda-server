@@ -19,7 +19,18 @@ webview/
 build/
 dist/
 *.tmp
-crash.log
 desktop.json
 desktop-instance.json
 relay/.wrangler/
+
+# Runtime files: the data folder is the repo folder when the app runs from source (kumanda_paths.resolve_data_dir)
+logs/
+crash.log
+error.log
+hang.log
+/telemetry.json
+/telemetry-*.json
+/firewall.json
+/rename.json
+/update/
+/test-computer

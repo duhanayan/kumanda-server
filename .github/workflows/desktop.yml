@@ -2,7 +2,8 @@
 # Every release also carries the old-layout zips (Kumanda-<os>.zip, Kumanda.app / a folder with Kumanda.exe and
 # League Remote.exe): the updater of versions before 1.7.3 only looks for those names, and the app then moves itself
 # to the new name (kumanda_rename). Kumanda-windows-setup.exe is a copy of the setup for old download links.
-# Runs only on version tags and manually, not on every push, to save Actions minutes.
+# Runs only on version tags and manually: building both bundles takes about 20 minutes. Pull requests and pushes to
+# main run the tests alone (tests.yml).
 name: Desktop build
 
 on:
