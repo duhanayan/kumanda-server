@@ -60,6 +60,37 @@ def session_ending():
         return False
 
 
+def window_form(window):
+    """The WinForms form behind a pywebview window, or None."""
+    try:
+        from webview.platforms import winforms
+        return winforms.BrowserView.instances.get(window.uid)
+    except Exception:  # noqa: BLE001 - not the WinForms backend, or it is not loaded
+        return None
+
+
+def post_to_window(form, work):
+    """Runs `work` on the window's thread without waiting for it. BeginInvoke is a method call, so pythonnet lets go
+    of Python's lock while it runs; it only queues the work and returns."""
+    from System import Action
+    form.BeginInvoke(Action(work))
+
+
+def bring_forward(form):
+    """Runs on the window's thread: show, undo a minimize, and come to the front. Windows does not let a background
+    app bring itself forward; being "topmost" for a moment gets the window in front of the others."""
+    try:
+        from System.Windows.Forms import FormWindowState
+        form.Show()
+        if form.WindowState == FormWindowState.Minimized:
+            form.WindowState = FormWindowState.Normal
+        form.Activate()
+        form.TopMost = True
+        form.TopMost = False
+    except Exception:  # noqa: BLE001 - the window is closing: nothing to bring forward
+        pass
+
+
 class WinTray:
     def __init__(self, window):
         self.window = window
@@ -68,15 +99,21 @@ class WinTray:
 
     # --- TrayController arka ucu ---
     def show_window(self):
-        self.window.show()
-        self.window.restore()  # restore if it was hidden while minimized
-        # Windows blocks a background app from bringing itself forward; briefly making it "topmost"
-        # brings the window in front of the others.
-        try:
-            self.window.on_top = True
-            self.window.on_top = False
-        except Exception:  # noqa: BLE001
-            pass
+        """Shows the window and brings it in front of the others. Called from the tray thread and from the thread
+        that answers a second start, never from the window's own thread.
+
+        Everything is handed to the window's thread in one piece and this thread does not wait for it. Changing the
+        window from here froze the whole app for a minute or more (seen on 1.7.3): assigning to the window's `on_top`
+        sets a property of the form, which pythonnet does while holding Python's lock, and Windows makes it wait for
+        the window's thread; if the window's thread was just then waiting for Python (the page had called
+        `pywebview.api`), neither could go on, and with the lock held every other thread stopped too.
+        """
+        form = window_form(self.window)
+        if form is None:  # no form (the window is not up yet, or another backend): pywebview's own calls, which wait
+            self.window.show()
+            self.window.restore()
+            return
+        post_to_window(form, lambda: bring_forward(form))
 
     def hide_window(self):
         self.window.hide()
