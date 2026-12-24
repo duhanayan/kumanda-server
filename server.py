@@ -1312,10 +1312,10 @@ def save_page(a):
     ids = _int_list_arg(a, "selectedPerkIds")
     if not validate_page(primary, sub, ids):
         return 400, err("RUNES_INVALID", "Rune selection is incomplete or invalid")
-    # The name is the user's to choose in the editor. No name, or the old product name that apps up to 1.7.2
-    # fill in by themselves ("Kumanda: Annie"), means "none given": an existing page then keeps the name it has.
+    # The name is the user's to choose in the editor. No name, or what phone apps up to 1.7.2 fill in by themselves
+    # ("Kumanda: Annie"), means "none given": an existing page then keeps the name it has.
     name = str(a.get("name") or "").strip()[:40]
-    if name.startswith(OLD_PAGE):
+    if name.startswith(OLD_APP_DEFAULT):
         name = ""
     body = {"primaryStyleId": primary, "subStyleId": sub, "selectedPerkIds": ids, "current": True}
 
@@ -1323,7 +1323,7 @@ def save_page(a):
     if target == "new":
         if not (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
             return 400, err("CANNOT_ADD_PAGE", "Cannot add a new page, save to an existing one")
-        status, data = lcu.request("POST", "/lol-perks/v1/pages", {"name": name or OWN_PAGE, **body})
+        status, data = lcu.request("POST", "/lol-perks/v1/pages", {"name": name or new_page_name(ids), **body})
         page_id = data.get("id") if isinstance(data, dict) else None
     else:
         page_id = _int_arg(a, "pageId")
@@ -1331,7 +1331,7 @@ def save_page(a):
         if not page or not page.get("isEditable"):
             return 400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")
         status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{page_id}",
-                                   {"name": name or kept_page_name(page), **body, "id": page_id})
+                                   {"name": name or page.get("name") or new_page_name(ids), **body, "id": page_id})
     if not 200 <= status < 300:
         return status, data
     if page_id is not None:
@@ -1341,20 +1341,24 @@ def save_page(a):
     return 200, {"message": None}
 
 
-# Rune page names. A page the app writes to keeps the name it has: applying or saving runes does not rename a page
-# (owner's decision, 2026-12-24). A new page is called OWN_PAGE. The one exception is the product's old name: a page
-# still called "Kumanda" or "Kumanda: Annie" (written before 1.7.3) becomes OWN_PAGE when it is written again.
-# Pages whose name starts with either prefix are the ones we created ("League Remote: Annie" from 1.7.3 included), so
-# they are reused instead of taking another page slot.
-OWN_PAGE = "League Remote"
-OLD_PAGE = "Kumanda"
-OWN_PAGE_PREFIXES = (OWN_PAGE, OLD_PAGE)
+# Rune page names (owner's decision, 2026-12-24): the app never changes the name of a page by itself. A page that is
+# written to keeps the name it has, whatever that is; only a name the user typed in the rune editor changes it. A new
+# page must have a name: it gets the kind of name the League client gives its own recommended pages ("Annie -
+# Electrocute", or the keystone alone), never the app's name.
+#
+# Pages the app created before this rule are still found by the prefixes it used then, so the fallback path below
+# reuses them instead of taking another page slot. A page it creates or is told to overwrite now is found again by
+# id for as long as the app runs (_own_page).
+EARLIER_OWN_PREFIXES = ("League Remote", "Kumanda")
+# What phone apps up to 1.7.2 put into `name` by themselves ("Kumanda", "Kumanda: Annie"): not the user's choice.
+OLD_APP_DEFAULT = "Kumanda"
+_own_page = {"id": None}
 
 
-def kept_page_name(page):
-    """The name a write to an existing rune page keeps."""
-    name = str(page.get("name") or "").strip()
-    return OWN_PAGE if not name or name.startswith(OLD_PAGE) else name
+def new_page_name(perks, champ=""):
+    """Name for a page that does not exist yet, in the client's own style."""
+    keystone = (perk_info().get(perks[0]) or {}).get("name", "") if perks else ""
+    return " - ".join(x for x in (champ, keystone) if x) or "Runes"
 
 
 def _apply_temporary(r, idx, champion_id, champ, perks):
@@ -1391,21 +1395,26 @@ def _apply_to_custom_page(a, champ, r, perks):
         "selectedPerkIds": perks,
         "current": True,
     }
-    pages = lcu.get("/lol-perks/v1/pages") or []
-    target = next((p for p in pages if p.get("isEditable") and not p.get("isTemporary")
-                   and p.get("name", "").startswith(OWN_PAGE_PREFIXES)), None)
+    pages = [p for p in lcu.get("/lol-perks/v1/pages") or [] if p.get("isEditable") and not p.get("isTemporary")]
+    target = (next((p for p in pages if p["id"] == _own_page["id"]), None)
+              or next((p for p in pages if p.get("name", "").startswith(EARLIER_OWN_PREFIXES)), None))
     if not target and a.get("overwritePageId") is not None:
-        target = next((p for p in pages if p["id"] == _int_arg(a, "overwritePageId") and p.get("isEditable")), None)
+        target = next((p for p in pages if p["id"] == _int_arg(a, "overwritePageId")), None)
         if not target:
             return None, (400, err("PAGE_NOT_EDITABLE", "This page cannot be edited")), None
     if target:
+        name = target.get("name") or new_page_name(perks, champ)  # the page keeps its name
         status, data = lcu.request("PUT", f"/lol-perks/v1/pages/{target['id']}",
-                                   {"name": kept_page_name(target), **body, "id": target["id"]})
-        return status, data, target["id"]
-    if (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
-        status, data = lcu.request("POST", "/lol-perks/v1/pages", {"name": OWN_PAGE, **body})
-        return status, data, data.get("id") if isinstance(data, dict) else None
-    return None, (409, err("NEED_OVERWRITE", "need_overwrite")), None
+                                   {"name": name, **body, "id": target["id"]})
+        page_id = target["id"]
+    elif (lcu.get("/lol-perks/v1/inventory") or {}).get("canAddCustomPage"):
+        status, data = lcu.request("POST", "/lol-perks/v1/pages", {"name": new_page_name(perks, champ), **body})
+        page_id = data.get("id") if isinstance(data, dict) else None
+    else:
+        return None, (409, err("NEED_OVERWRITE", "need_overwrite")), None
+    if 200 <= status < 300 and page_id is not None:
+        _own_page["id"] = page_id
+    return status, data, page_id
 
 
 def apply_recommended(a):
