@@ -81,6 +81,34 @@ class HandlerErrorTest(unittest.TestCase):
             status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 200})
         self.assertEqual((status, body["code"]), (413, "BODY_TOO_LARGE"))
 
+    def test_too_large_body_is_read_before_the_reply(self):
+        # Without reading it first, Windows resets the connection and the sender never sees the 413 (this made the
+        # test above fail now and then on the Windows runners).
+        seen = []
+        real = server.Handler._discard_body
+        with mock.patch.object(server.Handler, "MAX_BODY", 100), \
+                mock.patch.object(server.Handler, "_discard_body", autospec=True,
+                                  side_effect=lambda handler, length: (seen.append(length), real(handler, length))):
+            for _ in range(5):
+                status, body = self.request("/api/action", {"type": "accept", "pad": "x" * 5000})
+                self.assertEqual((status, body["code"]), (413, "BODY_TOO_LARGE"))
+        self.assertEqual(len(seen), 5)
+        self.assertTrue(all(n > 5000 for n in seen))
+
+    def test_a_refused_body_is_only_read_up_to_a_limit(self):
+        handler = mock.Mock(DISCARD_LIMIT=1000, DISCARD_SECONDS=2.0)
+        handler.rfile.read.side_effect = lambda n: b"x" * min(n, 300)
+        server.Handler._discard_body(handler, 10 ** 9)
+        asked = [c.args[0] for c in handler.rfile.read.call_args_list]
+        self.assertEqual(sum(min(n, 300) for n in asked), 1200 - 200)  # 300 + 300 + 300 + the last 100
+        self.assertEqual(asked[-1], 100)
+        handler.connection.settimeout.assert_called_once_with(2.0)
+
+    def test_a_refused_body_that_never_arrives_does_not_raise(self):
+        handler = mock.Mock(DISCARD_LIMIT=1000, DISCARD_SECONDS=2.0)
+        handler.rfile.read.side_effect = TimeoutError("timed out")
+        server.Handler._discard_body(handler, 500)  # must return; the reply is still sent by the caller
+
     def test_past_match_analysis_only_in_dev_mode(self):
         with mock.patch.object(server, "analysis_state", return_value={"status": "idle"}) as state, \
                 mock.patch.object(server, "dev_mode", return_value=False):
