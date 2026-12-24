@@ -190,5 +190,26 @@ class CommandHookTest(unittest.TestCase):
         self.assertTrue(re.match(r"hover 204 - \d+ms", t.trail_items[-1][2]))
 
 
+class ErrorKindsTest(unittest.TestCase):
+    """The report server rejects a whole post (up to 10 reports) when one report has a kind it does not know, and the
+    client drops a rejected post for good. So every kind the desktop sends must be in telemetry/src/schema.ts."""
+
+    def test_every_kind_the_desktop_sends_is_known_to_the_server(self):
+        import glob
+        import re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "telemetry", "src", "schema.ts"), encoding="utf-8") as f:
+            block = re.search(r"export const ERROR_KINDS = \[(.*?)\] as const;", f.read(), re.S).group(1)
+        known = set(re.findall(r'^\s*"([a-z_]+)"', block, re.M))
+        self.assertIn("python", known)
+        sent = {}
+        for path in glob.glob(os.path.join(root, "*.py")):
+            with open(path, encoding="utf-8") as f:
+                for kind in re.findall(r'\.(?:event|exception)\(\s*"([a-z_]+)"', f.read()):
+                    sent.setdefault(kind, os.path.basename(path))
+        self.assertGreaterEqual(len(sent), 5)
+        self.assertEqual({k: v for k, v in sent.items() if k not in known}, {})
+
+
 if __name__ == "__main__":
     unittest.main()

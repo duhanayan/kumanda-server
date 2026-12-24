@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Menu bar icon (macOS):** the menu bar showed the colored app icon on a dark square. It is now a plain shape that macOS paints white or black like the other menu bar icons.
+- **Freeze reports reach us:** at start the app looked for a recorded freeze (`hang.log`) in a different folder than the one the recorder writes to when it runs from source or still uses the old data folder, so the record was never reported. It now uses the same folder. Starting the app a second time no longer touches the record of the copy that is already running.
+- **A failed move to the new name no longer loses other error reports:** that failure was sent with a report type the report server does not know, so the server rejected the whole batch.
+
 ## 1.7.3 - 2026-12-22
 
 - **The desktop app is League Remote everywhere:** `League Remote.exe` / `League Remote.app`, data in a `League Remote` folder, start-at-login entry `League Remote` (Windows) / `com.leagueremote.desktop` (macOS), release files `LeagueRemote-Setup.exe`, `LeagueRemote-windows.zip`, `LeagueRemote-macos.zip`. The repository is now `duhanayan/league-remote-desktop` (GitHub redirects the old name).
