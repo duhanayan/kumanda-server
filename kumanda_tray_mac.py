@@ -72,7 +72,25 @@ _tray = None
 
 def icon_path():
     here = kumanda_paths.resource_dir(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(here, "assets", "icon", "kumanda.png")
+    # Black mark on a transparent canvas (scripts/make_icons.py); "@2x" next to it is the Retina version.
+    return os.path.join(here, "assets", "icon", "menu-bar-template.png")
+
+
+def menu_bar_image():
+    """18 pt template image with a 1x and a 2x representation, or None when the files are missing."""
+    size = Foundation.NSMakeSize(18, 18)
+    image = AppKit.NSImage.alloc().initWithSize_(size)
+    base, ext = os.path.splitext(icon_path())
+    for path in (base + ext, base + "@2x" + ext):
+        rep = AppKit.NSImageRep.imageRepWithContentsOfFile_(path)
+        if rep is not None:
+            rep.setSize_(size)
+            image.addRepresentation_(rep)
+    if not image.representations():
+        return None
+    # Template: macOS uses only the shape and paints it white or black like the other menu bar icons.
+    image.setTemplate_(True)
+    return image
 
 
 def applescript_string(text):
@@ -152,9 +170,8 @@ class MacTray:
 
         item = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(AppKit.NSSquareStatusItemLength)
         button = item.button()
-        image = AppKit.NSImage.alloc().initWithContentsOfFile_(icon_path())
+        image = menu_bar_image()
         if image is not None:
-            image.setSize_(Foundation.NSMakeSize(18, 18))
             button.setImage_(image)
         else:
             button.setTitle_("K")
