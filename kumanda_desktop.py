@@ -304,6 +304,16 @@ def use_net_framework(platform=None, env=None):
         env["PYTHONNET_RUNTIME"] = "netfx"
 
 
+def collect_freeze(data_dir):
+    """Moves a freeze recorded by the previous run from hang.log into crash.log. `data_dir` must be the folder the
+    watchdog writes to (server.DATA_DIR): with any other folder the record is never found. Never raises."""
+    try:
+        import kumanda_hang
+        return kumanda_hang.collect(data_dir, __version__)
+    except Exception:  # noqa: BLE001 - diagnostics never stop the app
+        return None
+
+
 def main(argv=None):
     args = parse_args(argv)
     use_net_framework()  # before anything imports pywebview
@@ -316,14 +326,17 @@ def main(argv=None):
         return self_test(args.self_test, SELF_TEST_PORT)
     os.environ["PORT"] = str(args.port)  # read when server.py is imported
 
-    # A freeze recorded by the previous run goes into crash.log before server.py starts telemetry, which reports it.
     import kumanda_hang
     import kumanda_paths
-    data_dir = os.environ.get("KUMANDA_DATA_DIR") or kumanda_paths.user_data_dir()
-    try:
-        kumanda_hang.collect(data_dir, __version__)
-    except Exception:  # noqa: BLE001 - diagnostics never stop the app
-        pass
+    import kumanda_tray
+
+    # The folder server.py is about to use (the same call; it is safe to make twice).
+    data_dir = kumanda_paths.resolve_data_dir(os.path.dirname(os.path.abspath(__file__)))
+    # Single instance, checked before anything in that folder is touched: hang.log belongs to the running copy.
+    if kumanda_tray.signal_running(data_dir):
+        return 0
+    # A freeze recorded by the previous run goes into crash.log before server.py starts telemetry, which reports it.
+    collect_freeze(data_dir)
 
     import server
 
@@ -343,9 +356,7 @@ def main(argv=None):
         webview = None
         window_error = __import__("traceback").format_exc()
 
-    import kumanda_tray
-
-    # Single instance: if League Remote is already running, bring its window forward and exit quietly.
+    # Single instance, once more: another copy may have finished starting while this one loaded the window code.
     if kumanda_tray.signal_running(server.DATA_DIR):
         return 0
 

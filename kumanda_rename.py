@@ -413,8 +413,10 @@ def _count(name):
 
 
 def _report(exc, step):
+    # Kind "updater": the report server only accepts the kinds in telemetry/src/schema.ts (ERROR_KINDS) and rejects
+    # the whole post, other reports included, for an unknown one. The step name says it was the move to the new name.
     try:
         import kumanda_telemetry
-        kumanda_telemetry.exception("rename", exc, context={"step": step})
+        kumanda_telemetry.exception("updater", exc, context={"step": f"rename_{step}"})
     except Exception:  # noqa: BLE001
         pass
