@@ -13,6 +13,7 @@ set -eu
 cd "$(dirname "$0")/.."
 name=${1:-errors}
 days=${2:-7}
+case "$days" in '' | *[!0-9]*) days=7 ;; esac  # `samples <fingerprint>` passes a fingerprint here, not a number
 where="--remote"
 for a in "$@"; do [ "$a" = "--local" ] && where="--local"; done
 since="date('now', '-$((days - 1)) days')"

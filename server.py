@@ -24,7 +24,6 @@ import json
 import os
 import re
 import secrets
-import socket
 import ssl
 import subprocess
 import threading
@@ -4585,7 +4584,10 @@ def hello():
 def hello_icon():
     """Profile icon of the signed-in player (only that; no keyless access to other images)."""
     s = hello_summoner()
-    return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+    try:
+        return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+    except LCUOffline:
+        return None  # the client closed between the two reads: no image, like a closed client (not a 500)
 
 
 # Set by the desktop app (kumanda_update.Updater); None when run from source.
