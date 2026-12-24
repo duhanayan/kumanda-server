@@ -294,6 +294,39 @@ class LcuAccessTest(unittest.TestCase):
         self.assertEqual(self.lcu.get(OTHER), [1])
         self.assertEqual(self.lcu.get(OTHER), [2])
 
+    def test_no_penalty_answer_is_cached_like_an_answer(self):
+        # A player without a ban or a ranked restriction: the client answers 404, on every state build.
+        for path in sorted(server.LCU_CACHE_404):
+            self.assertIn(path, server.LCU_CACHE_TTL)
+            FakeConn.script = [ok(b'{"httpStatus":404,"message":"Not found"}', status=404)]
+            self.assertIsNone(self.lcu.get(path))
+            self.assertIsNone(self.lcu.get(path))  # no second request: the script is empty
+            self.assertEqual(self.lcu.request("GET", path)[0], 404)
+            self.assertEqual(FakeConn.script, [])
+
+    def test_cached_no_penalty_answer_goes_with_a_command_an_event_and_time(self):
+        path = "/lol-player-behavior/v1/ban"
+        ban = b'{"isPermaBan":false,"timeUntilBanExpires":60000,"reason":"x"}'
+        FakeConn.script = [ok(b"{}", status=404), ok(b"null", status=204), ok(ban)]
+        self.assertIsNone(self.lcu.get(path))
+        self.lcu.request("POST", "/lol-lobby/v2/lobby/matchmaking/search")
+        self.assertEqual(self.lcu.get(path)["timeUntilBanExpires"], 60000)
+        FakeConn.script = [ok(b"{}", status=404), ok(ban)]
+        self.lcu.clear_cache()
+        self.assertIsNone(self.lcu.get(path))
+        self.lcu.invalidate(path)
+        self.assertIsNotNone(self.lcu.get(path))
+        FakeConn.script = [ok(b"{}", status=404), ok(ban)]
+        self.lcu.clear_cache()
+        self.assertIsNone(self.lcu.get(path))
+        with mock.patch.object(server.time, "monotonic", return_value=time.monotonic() + server.LCU_CACHE_TTL[path] + 1):
+            self.assertIsNotNone(self.lcu.get(path))
+
+    def test_other_404_answers_are_still_not_cached(self):
+        FakeConn.script = [ok(b"{}", status=404), ok(b'"Lobby"')]
+        self.assertIsNone(self.lcu.get(PHASE))
+        self.assertEqual(self.lcu.get(PHASE), "Lobby")
+
     def test_client_restart_drops_cache_and_pool(self):
         FakeConn.script = [ok(b'"Lobby"'), ok(b"[9]"), ok(b'"None"')]
         self.lcu.get(PHASE)

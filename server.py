@@ -340,6 +340,13 @@ LCU_CACHE_TTL = {
     "/lol-leaver-buster/v1/notifications": 10,
     "/lol-player-behavior/v1/ban": 10,
 }
+# "Nothing there" answers that are cached like an answer. For a player without a penalty the client answers 404 on
+# these two ("Restrictions not enabled", "Not found"), which is the normal case: as only 2xx answers were cached,
+# both were read again on every state build outside a game (two of the three requests of such a build).
+LCU_CACHE_404 = frozenset({
+    "/lol-leaver-buster/v1/ranked-restriction",
+    "/lol-player-behavior/v1/ban",
+})
 # With the client's event stream up, these are kept longer: an event for the resource (or one of LCU_INVALIDATE's
 # prefixes) drops the entry at once, so the TTL is only a safety net for a missed event. Without the stream only
 # LCU_CACHE_TTL applies (paths missing there are not cached at all), as before.
@@ -572,7 +579,7 @@ class LCU:
             _note_lcu(method, path, t0, status)
             if method != "GET":
                 self.clear_cache(keep=LCU_KEEP_LAST)  # the command changed state: the next read must be fresh
-            elif ttl and 200 <= status < 300:
+            elif ttl and (200 <= status < 300 or (status == 404 and path in LCU_CACHE_404)):
                 with self._get_lock:
                     if gen == self._cache_gen:
                         self._get_cache[(path, raw)] = (time.monotonic(), status, content)
