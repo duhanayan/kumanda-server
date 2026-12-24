@@ -2,31 +2,33 @@
 
 **League Remote**: League of Legends phone remote (desktop app and iOS/Android app)
 
-Effective date: **2026-12-17**
+Effective date: **2026-12-24**
 
 A Turkish translation is provided at the end: [Turkish translation (Türkçe)](#turkish-translation-türkçe).
 
 ## Summary
 
 League Remote does not sell or share personal data. There are no accounts and no advertising. Your
-game data stays between your phone and your own computer on your local network. Optional iPhone
-notifications pass through a small relay that stores nothing (see "Push notifications" below), and
-the apps send diagnostic reports that contain no Riot ID, chat, friends or other personal details
-and can be turned off at any time (see "Diagnostic reports" below).
+game data stays between your phone and your own computer on your local network. Optional notifications pass through a small relay that stores nothing (see "Push notifications" below), and
+the apps send diagnostic reports, and the phone app sends anonymous usage statistics through Google
+Analytics for Firebase. Neither contains a Riot ID, chat, friends or other personal details, and both
+can be turned off at any time (see "Diagnostic reports" and "Usage statistics" below).
 
 ## How League Remote works
 
 - The **desktop app** runs on your own computer. It talks to the League of Legends client that is
-  running on the same computer (via the client's local API on `127.0.0.1`) and serves the phone app on your local network.
+  running on the same computer (via the client's local API on `127.0.0.1`) and serves the League Remote
+  interface on your local network.
 - The **phone app** connects directly to that desktop app over your local
   network (Wi-Fi). Nothing is routed through servers operated by the developer, except optional
-  iPhone notifications (see "Push notifications" below).
+  notifications (see "Push notifications" below).
 
 ## Data we collect
 
-**Only diagnostic reports.** The developer does not collect names, Riot IDs, match history, friends
-or chat. Diagnostic reports are described under "Diagnostic reports" below. The notification relay
-described below only passes messages on to Apple and keeps nothing.
+**Only diagnostic reports and anonymous usage statistics.** The developer does not collect names,
+Riot IDs, match history, friends or chat. Both are described under "Diagnostic reports" and "Usage
+statistics" below. The notification relay described below only passes messages on to Apple and
+keeps nothing.
 
 ## Data processed on your own devices
 
@@ -80,6 +82,26 @@ and may process the data outside your country.
   the phone app under **Profile → Diagnostics** and in the desktop app's window under
   **Diagnostics**. Turning a switch off stops sending at once.
 
+## Usage statistics (phone app)
+
+To see which features are used and where the app is hard to use, the phone app sends anonymous usage
+statistics to Google Analytics for Firebase (Google acts as a service provider and may process the
+data outside your country).
+
+- **What is sent:** which screens and tabs you open and for how long, which buttons and commands you
+  use (for example "find match", "lock in", "pair"), the game mode and champion ids involved, error
+  codes, counts and durations, together with the app version, operating system, device model,
+  language, approximate country (derived by Google from the IP address, which Google does not store)
+  and a random app instance ID that is not linked to you or your Riot account.
+- **What is never sent:** Riot IDs, player or friend names, chat text, account ids, the computer's
+  name or address, your access key, passwords or e-mail addresses. The advertising ID is not
+  collected, and the data is not used for advertising, tracking across apps or profiling.
+- **Purpose and legal basis:** improving the app, which is the developer's legitimate interest (EU
+  GDPR, Turkish KVKK).
+- **How long:** Google keeps the event data for 2 months.
+- **Turning it off:** in the phone app under **Profile → Diagnostics → Share usage statistics**.
+  Turning it off stops sending at once. Demo mode only records that it was started and ended.
+
 ## Permissions
 
 - **Camera:** used only to scan the pairing QR code shown by the desktop app. No photos or videos are
@@ -88,14 +110,11 @@ and may process the data outside your country.
 - **Notifications (optional):** used to alert you when a match is found or when it is your turn to
   pick or ban. You can deny or revoke this at any time.
 
-## Push notifications (optional, iPhone)
+## Push notifications (optional)
 
-If you enable notifications on iPhone, the app registers Apple push tokens with **your own**
-desktop app. The tokens are stored only on your computer (in the League Remote data folder). When a match
+If you enable notifications, the app registers its push tokens (issued by Apple on iPhone and by Google's Firebase Cloud Messaging on Android) with **your own** desktop app. The tokens are stored only on your computer (in the League Remote data folder). When a match
 is found, when it is your turn, or when the lock screen Live Activity changes, your computer sends a
-short request to the League Remote push relay (`push.leagueremote.com`), which forwards it to Apple Push
-Notification service (APNs). Apple requires the sending key to stay with the developer, which is
-why the relay exists.
+short request to the League Remote push relay (`push.leagueremote.com`), which forwards it to Apple Push Notification service (APNs) for an iPhone or to Firebase Cloud Messaging (FCM) for an Android phone. The sending keys must stay with the developer, which is why the relay exists.
 
 Each relay request contains only: the push token, the event (for example "match found" or "your
 turn"), the queue name, the name of the champion you picked, the phase and its timer, and your
@@ -103,22 +122,17 @@ computer's local network address (so tapping the notification opens the right co
 not contain your Riot ID, summoner name, chat, friends or match history. Notification texts are
 fixed phrases built into the app.
 
-The relay is stateless: it does not store or log requests and keeps nothing after passing the
-notification to Apple. It runs on Cloudflare Workers, whose platform may keep standard technical logs (such
-as IP addresses) under its own privacy policy. If you set up your own APNs key on your computer,
-notifications go directly from your computer to Apple and the relay is not used. Turning
-notifications off in the app or setting `KUMANDA_PUSH_RELAY=off` stops all relay requests. On Android,
-notifications are generated by the app itself; no push service is used. While notifications are
-on, a background service keeps the connection to your own computer open so the app can notice a
-match or your turn; it connects only to your computer.
+The relay is stateless: it does not store or log requests and keeps nothing after passing the notification to Apple or Google. It runs on Cloudflare Workers, whose platform may keep standard technical logs (such
+as IP addresses) under its own privacy policy. If you set up your own APNs key on your computer, notifications for an iPhone go directly from your computer to Apple and the relay is not used. Turning
+notifications off in the app or setting `KUMANDA_PUSH_RELAY=off` stops all relay requests.
 
 ## Third parties
 
-League Remote does not include third-party advertising or tracking SDKs. Besides the League client on
-your computer and the game's local Live Client Data API, it communicates with GitHub and
-CommunityDragon (see "Internet connections" above), the developer's report server (hosted on
-Cloudflare) and, if you turn on iPhone notifications, the League Remote push relay (hosted on
-Cloudflare Workers) and Apple APNs. Your use of League of Legends is governed by Riot Games' own
+League Remote does not include advertising or cross-app tracking SDKs. The phone app includes Google
+Analytics for Firebase for anonymous usage statistics (see "Usage statistics" above). Besides the
+League client on your computer and the game's local Live Client Data API, it communicates with GitHub
+and CommunityDragon (see "Internet connections" above), the developer's report server (hosted on
+Cloudflare), Google Analytics for Firebase and, if you turn on notifications, the League Remote push relay (hosted on Cloudflare Workers) and Apple APNs or Google Firebase Cloud Messaging. Your use of League of Legends is governed by Riot Games' own
 terms and privacy policy.
 
 ## Children
@@ -149,24 +163,27 @@ associated properties are trademarks or registered trademarks of Riot Games, Inc
 ### Özet
 
 League Remote kişisel veri satmaz veya paylaşmaz. Hesap ve reklam yoktur. Oyun verilerin yerel
-ağında, telefonun ile kendi bilgisayarın arasında kalır. İsteğe bağlı iPhone bildirimleri hiçbir şey
+ağında, telefonun ile kendi bilgisayarın arasında kalır. İsteğe bağlı bildirimler hiçbir şey
 saklamayan küçük bir röleden geçer (aşağıdaki "Anlık bildirimler" bölümüne bak). Uygulamalar ayrıca
-tanılama raporları gönderir; bu raporlarda Riot ID, sohbet, arkadaş veya başka kişisel bilgi yoktur
-ve istediğin zaman kapatılabilir (aşağıdaki "Tanılama raporları" bölümüne bak).
+tanılama raporları gönderir, telefon uygulaması da Google Analytics for Firebase üzerinden anonim
+kullanım istatistikleri gönderir. İkisinde de Riot ID, sohbet, arkadaş veya başka kişisel bilgi yoktur
+ve ikisi de istediğin zaman kapatılabilir (aşağıdaki "Tanılama raporları" ve "Kullanım istatistikleri"
+bölümlerine bak).
 
 ### League Remote nasıl çalışır
 
 - **Masaüstü uygulaması** kendi bilgisayarında çalışır. Aynı bilgisayarda açık olan League of
   Legends istemcisiyle (istemcinin `127.0.0.1` üzerindeki yerel API'si aracılığıyla) konuşur ve
   League Remote arayüzünü yerel ağında sunar.
-- **Telefon uygulaması** ve **web arayüzü** bu masaüstü uygulamasına yerel ağ (Wi-Fi) üzerinden
-  doğrudan bağlanır. İsteğe bağlı iPhone bildirimleri dışında hiçbir şey geliştiricinin
+- **Telefon uygulaması** bu masaüstü uygulamasına yerel ağ (Wi-Fi) üzerinden
+  doğrudan bağlanır. İsteğe bağlı bildirimler dışında hiçbir şey geliştiricinin
   işlettiği bir sunucudan geçmez (aşağıdaki "Anlık bildirimler" bölümüne bak).
 
 ### Topladığımız veriler
 
-**Yalnız tanılama raporları.** Geliştirici ad, Riot ID, maç geçmişi, arkadaş veya sohbet toplamaz.
-Tanılama raporları aşağıda "Tanılama raporları" bölümünde anlatılır. Aşağıda anlatılan bildirim
+**Yalnız tanılama raporları ve anonim kullanım istatistikleri.** Geliştirici ad, Riot ID, maç
+geçmişi, arkadaş veya sohbet toplamaz. İkisi aşağıda "Tanılama raporları" ve "Kullanım istatistikleri"
+bölümlerinde anlatılır. Aşağıda anlatılan bildirim
 rölesi iletileri yalnız Apple'a aktarır ve hiçbir şey saklamaz.
 
 ### Kendi cihazlarında işlenen veriler
@@ -197,7 +214,7 @@ sunucu IP adresini görür:
   oyun verilerinin herkese açık bir kopyası olan CommunityDragon'dan (`raw.communitydragon.org`)
   indirilir.
 
-Telefon uygulaması ve web arayüzü yalnız kendi bilgisayarına bağlanır; yazı tipleri uygulamayla
+Telefon uygulaması yalnız kendi bilgisayarına bağlanır; yazı tipleri uygulamayla
 gelir, oyun görselleri bilgisayarından alınır. Tek istisna telefon uygulamasının demo modudur: şampiyon
 ve simge görsellerini CommunityDragon'dan yükler.
 
@@ -221,6 +238,26 @@ hizmet sağlayıcı olarak Cloudflare barındırır ve verileri ülken dışınd
   telefon uygulamasında **Profil → Tanılama**, masaüstü uygulamasının penceresinde **Tanılama**
   bölümünde. Düğmeyi kapatınca gönderim hemen durur.
 
+### Kullanım istatistikleri (telefon uygulaması)
+
+Hangi özelliklerin kullanıldığını ve uygulamanın nerede zor kullanıldığını görmek için telefon
+uygulaması Google Analytics for Firebase'e anonim kullanım istatistikleri gönderir (Google hizmet
+sağlayıcı olarak çalışır ve verileri ülken dışında işleyebilir).
+
+- **Ne gönderilir:** hangi ekranları ve sekmeleri ne kadar süre açtığın, hangi düğmeleri ve komutları
+  kullandığın (örneğin "sıraya gir", "kilitle", "eşle"), ilgili oyun modu ve şampiyon kimlikleri,
+  hata kodları, sayılar ve süreler; bunlarla birlikte uygulama sürümü, işletim sistemi, cihaz modeli,
+  dil, yaklaşık ülke (Google tarafından IP adresinden çıkarılır, Google IP adresini saklamaz) ve
+  seninle ya da Riot hesabınla ilişkilendirilmeyen rastgele bir uygulama örneği kimliği.
+- **Ne asla gönderilmez:** Riot ID, oyuncu veya arkadaş adları, sohbet metni, hesap kimlikleri,
+  bilgisayarın adı veya adresi, erişim anahtarın, parolalar veya e-posta adresleri. Reklam kimliği
+  toplanmaz; veriler reklam, uygulamalar arası izleme veya profilleme için kullanılmaz.
+- **Amaç ve hukuki dayanak:** uygulamayı geliştirmek; bu, geliştiricinin meşru menfaatidir (AB GDPR,
+  KVKK).
+- **Ne kadar süre:** Google olay verilerini 2 ay saklar.
+- **Kapatmak için:** telefon uygulamasında **Profil → Tanılama → Kullanım istatistiklerini paylaş**.
+  Kapatınca gönderim hemen durur. Demo modunda yalnız demonun başladığı ve bittiği kaydedilir.
+
 ### İzinler
 
 - **Kamera:** yalnız masaüstü uygulamasının gösterdiği eşleştirme QR kodunu okumak için kullanılır.
@@ -229,36 +266,29 @@ hizmet sağlayıcı olarak Cloudflare barındırır ve verileri ülken dışınd
 - **Bildirimler (isteğe bağlı):** maç bulunduğunda veya seçim/yasaklama sırası sana geldiğinde haber
   vermek için kullanılır. İstediğin zaman reddedebilir veya kapatabilirsin.
 
-### Anlık bildirimler (isteğe bağlı, iPhone)
+### Anlık bildirimler (isteğe bağlı)
 
-iPhone'da bildirimleri açarsan uygulama Apple anlık bildirim jetonlarını **kendi** masaüstü
-uygulamana kaydeder. Jetonlar yalnız bilgisayarında (League Remote veri klasöründe) saklanır. Maç
+Bildirimleri açarsan uygulama anlık bildirim jetonlarını (iPhone'da Apple'ın, Android'de Google'ın Firebase Cloud Messaging hizmetinin verdiği) **kendi** masaüstü uygulamana kaydeder. Jetonlar yalnız bilgisayarında (League Remote veri klasöründe) saklanır. Maç
 bulunduğunda, sıra sana geldiğinde veya kilit ekranındaki canlı etkinlik değiştiğinde bilgisayarın
-League Remote bildirim rölesine (`push.leagueremote.com`) kısa bir istek gönderir, röle de bunu Apple Push
-Notification service'e (APNs) iletir. Apple gönderim anahtarının geliştiricide kalmasını istediği
-için röle vardır.
+League Remote bildirim rölesine (`push.leagueremote.com`) kısa bir istek gönderir, röle de bunu iPhone için Apple Push Notification service'e (APNs), Android telefon için Firebase Cloud Messaging'e (FCM) iletir. Gönderim anahtarlarının geliştiricide kalması gerektiği için röle vardır.
 
 Her röle isteği yalnız şunları içerir: anlık bildirim jetonu, olay ("maç bulundu", "sıra sende"
 gibi), sıra adı, seçtiğin şampiyonun adı, aşama ve süresi, bir de bilgisayarının yerel ağ adresi
 (bildirime dokununca doğru bilgisayar açılsın diye). Riot ID, sihirdar adı, sohbet, arkadaşlar veya
 maç geçmişi gönderilmez. Bildirim metinleri uygulamaya gömülü sabit ifadelerdir.
 
-Röle durumsuzdur: istekleri saklamaz veya kaydetmez, bildirimi Apple'a ilettikten sonra hiçbir şey
-tutmaz. Cloudflare Workers üzerinde çalışır; bu platform kendi gizlilik politikası kapsamında standart
-teknik kayıtlar (IP adresi gibi) tutabilir. Bilgisayarına kendi APNs anahtarını kurarsan
-bildirimler doğrudan bilgisayarından Apple'a gider ve röle kullanılmaz. Uygulamada bildirimleri
-kapatmak veya `KUMANDA_PUSH_RELAY=off` ayarlamak tüm röle isteklerini durdurur. Android'de
-bildirimleri uygulamanın kendisi üretir; anlık bildirim servisi kullanılmaz. Bildirimler açıkken
-bir arka plan hizmeti, maçı veya sıranı fark edebilmek için kendi bilgisayarınla bağlantıyı açık
-tutar; yalnız bilgisayarına bağlanır.
+Röle durumsuzdur: istekleri saklamaz veya kaydetmez, bildirimi Apple'a veya Google'a ilettikten sonra hiçbir şey tutmaz. Cloudflare Workers üzerinde çalışır; bu platform kendi gizlilik politikası kapsamında standart
+teknik kayıtlar (IP adresi gibi) tutabilir. Bilgisayarına kendi APNs anahtarını kurarsan iPhone bildirimleri doğrudan bilgisayarından Apple'a gider ve röle kullanılmaz. Uygulamada bildirimleri
+kapatmak veya `KUMANDA_PUSH_RELAY=off` ayarlamak tüm röle isteklerini durdurur.
 
 ### Üçüncü taraflar
 
-League Remote'ta üçüncü taraf reklam veya izleme SDK'sı yoktur. League Remote, bilgisayarındaki
-League istemcisi ve oyunun yerel Live Client Data API'si dışında GitHub ve CommunityDragon ile
-(yukarıdaki "internet bağlantıları" bölümüne bak), geliştiricinin rapor sunucusuyla (Cloudflare
-üzerinde) ve iPhone bildirimlerini açarsan League Remote bildirim rölesi (Cloudflare Workers
-üzerinde) ve Apple APNs ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi
+League Remote'ta reklam veya uygulamalar arası izleme SDK'sı yoktur. Telefon uygulamasında anonim
+kullanım istatistikleri için Google Analytics for Firebase bulunur (yukarıdaki "Kullanım
+istatistikleri" bölümüne bak). League Remote, bilgisayarındaki League istemcisi ve oyunun yerel Live
+Client Data API'si dışında GitHub ve CommunityDragon ile (yukarıdaki "internet bağlantıları"
+bölümüne bak), geliştiricinin rapor sunucusuyla (Cloudflare üzerinde), Google Analytics for Firebase
+ile ve bildirimleri açarsan League Remote bildirim rölesi (Cloudflare Workers üzerinde) ve Apple APNs veya Google Firebase Cloud Messaging ile iletişim kurar. League of Legends kullanımın Riot Games'in kendi
 koşullarına ve gizlilik politikasına tabidir.
 
 ### Çocuklar
