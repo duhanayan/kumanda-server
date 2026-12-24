@@ -58,7 +58,7 @@ def windows_client_folder(folder):
 
 
 class FakeProcess:
-    def __init__(self, mode="real", rate=1.0, live=True, extra_args=(), startup_timeout=20.0):
+    def __init__(self, mode="real", rate=1.0, live=True, extra_args=(), startup_timeout=60.0):
         self.mode, self.rate, self.live = mode, rate, live
         self.extra_args = list(extra_args)
         self.startup_timeout = startup_timeout
@@ -93,17 +93,24 @@ class FakeProcess:
             os.makedirs(self.folder)
             exe = windows_client_folder(self.folder)
             args.append(f"--lockfile={self.folder}")
-        self.proc = subprocess.Popen([exe] + args + self.extra_args, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.PIPE)
-        deadline = time.monotonic() + self.startup_timeout
+        # Its output goes to a file, not a pipe: nobody reads a pipe while it runs, and a full pipe would block it.
+        # If it has not reported ready after a while it writes where every thread is (see __main__), so a slow or
+        # stuck start on a build machine can be told apart.
+        env["FAKECLIENT_START_TRACE"] = str(max(5, int(self.startup_timeout * 0.6)))
+        self._err_path = os.path.join(self._tmp, "stderr.txt")
+        with open(self._err_path, "wb") as err_file:
+            self.proc = subprocess.Popen([exe] + args + self.extra_args, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                                         stderr=err_file)
+        started = time.monotonic()
+        deadline = started + self.startup_timeout
         while not os.path.exists(ready):
-            if self.proc.poll() is not None:
-                err = self.proc.stderr.read().decode("utf-8", "replace")[-2000:]
+            code = self.proc.poll()
+            if code is not None or time.monotonic() > deadline:
+                waited = time.monotonic() - started
+                output = self._stderr_text()
                 self.stop()
-                raise RuntimeError(f"the fake client did not start (exit code {self.proc.returncode}):\n{err}")
-            if time.monotonic() > deadline:
-                self.stop()
-                raise RuntimeError("the fake client did not start in time")
+                how = f"ended with exit code {code}" if code is not None else f"was not ready after {waited:.0f} s"
+                raise RuntimeError(f"the fake client did not start ({how}). Its output:\n{output}")
             time.sleep(0.02)
         with open(ready, encoding="utf-8") as f:
             info = json.load(f)
@@ -131,6 +138,13 @@ class FakeProcess:
             raise RuntimeError(f"control {name}: {status} {data}")
         return data["result"] if method == "POST" else data
 
+    def _stderr_text(self):
+        try:
+            with open(self._err_path, encoding="utf-8", errors="replace") as f:
+                return f.read()[-6000:]
+        except (OSError, AttributeError, TypeError):
+            return ""
+
     def stop(self):
         proc, self.proc = self.proc, None
         if proc is not None and proc.poll() is None:
@@ -141,8 +155,6 @@ class FakeProcess:
             except Exception:  # noqa: BLE001 - it must end either way
                 proc.kill()
                 proc.wait(timeout=5)
-        if proc is not None and proc.stderr is not None:
-            proc.stderr.close()
         if self._tmp:
             shutil.rmtree(self._tmp, ignore_errors=True)
             self._tmp = None

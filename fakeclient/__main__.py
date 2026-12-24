@@ -37,6 +37,12 @@ def run(argv):
                     "like on the real client")
     args = ap.parse_args(argv)
 
+    # Set by fakeclient.process: if the start takes this long, write where every thread is to stderr (once).
+    trace_after = os.environ.get("FAKECLIENT_START_TRACE")
+    if trace_after:
+        import faulthandler
+        faulthandler.dump_traceback_later(float(trace_after), exit=False)
+
     fake = httpd.FakeClient(port=args.app_port, token=args.remoting_auth_token,
                             live_port=None if args.no_live else args.live_port, mode=args.mode, rate=args.rate)
     fake.start()
@@ -51,6 +57,8 @@ def run(argv):
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(info, f)
             os.replace(tmp, args.ready_file)
+        if trace_after:
+            faulthandler.cancel_dump_traceback_later()
         # The password is not printed: it is in the process arguments or the ready file for whoever may know it.
         print(f"fake League client: https://127.0.0.1:{fake.port} (mode {args.mode}, in-game data port "
               f"{fake.live_port}, pid {os.getpid()})", flush=True)
