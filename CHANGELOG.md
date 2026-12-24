@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fewer questions to the League client outside a game:** for a player without a ranked restriction or a ban, which is almost everyone, the client answers "nothing" (404) on those two questions, and that answer was never remembered: both were asked again every time the phone's state was built in the home screen, the lobby and the queue, two of the three questions of such a build. The answer is now kept for 10 s like the other penalty answers (a command or a change reported by the client still drops it at once).
+- **`/api/hello/icon` no longer answers 500** when the League client closes between reading the player's name and the image.
+
 ## 1.7.4 - 2026-12-24
 
 - **Opening the window from the tray no longer freezes the app (Windows):** clicking the tray icon, or starting League Remote again while it was hidden, could leave the window white and the app not answering the phone for a minute or longer. The tray changed the window from its own thread at the moment the window was waiting for the app, and the two blocked each other. The window is now shown by its own thread and the tray does not wait for it.
