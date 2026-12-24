@@ -27,8 +27,7 @@ can be turned off at any time (see "Diagnostic reports" and "Usage statistics" b
 
 **Only diagnostic reports and anonymous usage statistics.** The developer does not collect names,
 Riot IDs, match history, friends or chat. Both are described under "Diagnostic reports" and "Usage
-statistics" below. The notification relay described below only passes messages on to Apple and
-keeps nothing.
+statistics" below. The notification relay described below only passes messages on to Apple or Google and keeps nothing.
 
 ## Data processed on your own devices
 
@@ -184,7 +183,7 @@ bölümlerine bak).
 **Yalnız tanılama raporları ve anonim kullanım istatistikleri.** Geliştirici ad, Riot ID, maç
 geçmişi, arkadaş veya sohbet toplamaz. İkisi aşağıda "Tanılama raporları" ve "Kullanım istatistikleri"
 bölümlerinde anlatılır. Aşağıda anlatılan bildirim
-rölesi iletileri yalnız Apple'a aktarır ve hiçbir şey saklamaz.
+rölesi iletileri yalnız Apple'a veya Google'a aktarır ve hiçbir şey saklamaz.
 
 ### Kendi cihazlarında işlenen veriler
 
