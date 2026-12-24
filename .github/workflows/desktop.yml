@@ -4,12 +4,20 @@
 # to the new name (kumanda_rename). Kumanda-windows-setup.exe is a copy of the setup for old download links.
 # Runs only on version tags and manually: building both bundles takes about 20 minutes. Pull requests and pushes to
 # main run the tests alone (tests.yml).
+# A manual run can build one platform only (for a test build that goes to one computer, so it does not wait for the
+# other platform's runner). A tag always builds both; only a tag makes a release.
 name: Desktop build
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Which bundle to build (a version tag always builds both)"
+        type: choice
+        options: [both, windows, macos]
+        default: both
 
 permissions:
   contents: write  # to attach files to the GitHub Release on tags
@@ -19,11 +27,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            os_name: macos
-          - os: windows-latest
-            os_name: windows
+        # `inputs.platform` is empty on a tag push, which falls through to both.
+        include: >-
+          ${{ fromJSON(
+            inputs.platform == 'windows' && '[{"os":"windows-latest","os_name":"windows"}]'
+            || inputs.platform == 'macos' && '[{"os":"macos-latest","os_name":"macos"}]'
+            || '[{"os":"macos-latest","os_name":"macos"},{"os":"windows-latest","os_name":"windows"}]'
+          ) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
