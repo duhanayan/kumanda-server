@@ -22,7 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Both Windows families users have: windows-latest is Windows Server 2025 (the Windows 11 code base),
+        # windows-2022 is the Windows 10 code base.
+        os: [macos-latest, windows-latest, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -46,6 +48,38 @@ jobs:
       # The seed is printed; reproduce with `python scripts/test_shuffled.py <seed>`.
       - name: Tests (random order)
         run: python scripts/test_shuffled.py
+
+  # The app as users run it, next to a fake League client (fakeclient/), with a script playing the phone: pairing,
+  # lobby, queue, ready check, draft champion select, game, end of game, the client closing and reopening. The real
+  # client cannot run on a build machine (its anti-cheat refuses virtual machines), and almost all users are on
+  # Windows, so this is the closest thing to a real game on Windows that can run on every pull request.
+  app-with-fake-client:
+    name: Packaged app with a fake League client (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: PyInstaller
+        run: pyinstaller --noconfirm league-remote.spec
+
+      - name: One full game against the fake client
+        run: python scripts/e2e_fake_client.py --app "dist/League Remote/League Remote.exe"
 
   workers:
     name: Workers (relay, report server)
