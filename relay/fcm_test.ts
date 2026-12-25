@@ -18,7 +18,7 @@ Deno.test("fcm notify: data-only, high priority, fixed vocabulary", () => {
   assertEquals(m.data, {
     k: "1", type: "notify", event: "pick_turn", host: "192.168.1.4:8765", dedupe: "12", auto: "0", seconds: "27",
   });
-  assertEquals(m.android, { priority: "HIGH", ttl: "60s", collapse_key: "pick_turn" });
+  assertEquals(m.android, { priority: "HIGH", ttl: "60s" });
   for (const v of Object.values(m.data)) assertEquals(typeof v, "string");
   assertEquals(buildFcmNotify({ token, event: "push_test" }).android.ttl, "300s");
 });
@@ -41,6 +41,9 @@ Deno.test("fcm activity: state as strings, start becomes update, priority follow
   assertEquals(buildFcmActivity({ token, event: "update", state: { ...state, phase: "queue" } }, now).android.priority, "NORMAL");
   const urgent = buildFcmActivity({ token, event: "update", urgent: true, state: { ...state, phase: "locked" } }, now);
   assertEquals([urgent.android.priority, urgent.data.alert], ["HIGH", "0"]);
+  // FCM lets 20 collapsible messages per burst through: only a moved timer may carry a collapse key.
+  assertEquals([m.android.collapse_key, urgent.android.collapse_key], [undefined, undefined]);
+  assertEquals(buildFcmActivity({ token, event: "update", state: { ...state, phase: "queue" } }, now).android.collapse_key, "activity");
   assertEquals(buildFcmActivity({ token, event: "update", alert: true, state: { ...state, phase: "loading" } }, now).data.phase, "loading");
   assertEquals(buildFcmActivity({ token, event: "start", state }, now).data.event, "update");
   const end = buildFcmActivity({ token, event: "end", state: { ...state, phase: "started" }, dismiss: now }, now);

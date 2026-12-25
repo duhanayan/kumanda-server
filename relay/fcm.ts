@@ -39,7 +39,10 @@ export function buildFcmNotify(b: Record<string, unknown>): FcmMessage {
   return {
     token: b.token,
     data,
-    android: { priority: "HIGH", ttl: event === "push_test" ? "300s" : "60s", collapse_key: event },
+    // No collapse key: FCM lets only 20 collapsible messages through per app and device in a burst and then one
+    // every 3 minutes (firebase.google.com/docs/cloud-messaging/throttling-and-quotas). A second match in a row
+    // ran into that: "your pick" and everything after it never reached the phone (seen 2026-12-25).
+    android: { priority: "HIGH", ttl: event === "push_test" ? "300s" : "60s" },
   };
 }
 
@@ -78,12 +81,15 @@ export function buildFcmActivity(b: Record<string, unknown>, now = Date.now() / 
   // A time that has just passed means "now" (same rule as main.ts dismissAt).
   const dismiss = typeof b.dismiss === "number" && b.dismiss < t && b.dismiss >= t - 3600 ? t : intIn(b.dismiss, t, t + 4 * 3600);
   if (dismiss !== undefined) data.dismiss = String(dismiss);
+  const atOnce = alert || b.urgent === true || event !== "update";
   return {
     token: b.token,
     data,
     // A timer that moved inside the same phase may wait for the phone to wake up; alerts, a new phase (`urgent`) and
-    // the end go out at once. Same rule as APNs priority.
-    android: { priority: alert || b.urgent === true || event !== "update" ? "HIGH" : "NORMAL", ttl: "120s", collapse_key: "activity" },
+    // the end go out at once (same rule as APNs priority).
+    // Only a moved timer inside the same phase is collapsible (and may be held back by FCM's limit of 20 collapsible
+    // messages per burst, see buildFcmNotify): a new phase, an alert and the end must always get through.
+    android: atOnce ? { priority: "HIGH", ttl: "120s" } : { priority: "NORMAL", ttl: "120s", collapse_key: "activity" },
   };
 }
 
