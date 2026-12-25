@@ -13,7 +13,7 @@
 export class FcmBadRequest extends Error {}
 
 const EVENTS = new Set(["ready_check", "ban_turn", "pick_turn", "push_test", "game_start"]);
-const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started"]);
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "loading", "started"]);
 
 /** FCM registration tokens: URL-safe text, ~150-200 characters today; no fixed format is documented. */
 export const isFcmToken = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_:\-]{100,4096}$/.test(v);
@@ -39,7 +39,10 @@ export function buildFcmNotify(b: Record<string, unknown>): FcmMessage {
   return {
     token: b.token,
     data,
-    android: { priority: "HIGH", ttl: event === "push_test" ? "300s" : "60s", collapse_key: event },
+    // No collapse key: FCM lets only 20 collapsible messages through per app and device in a burst and then one
+    // every 3 minutes (firebase.google.com/docs/cloud-messaging/throttling-and-quotas). A second match in a row
+    // ran into that: "your pick" and everything after it never reached the phone (seen 2026-12-25).
+    android: { priority: "HIGH", ttl: event === "push_test" ? "300s" : "60s" },
   };
 }
 
@@ -74,13 +77,19 @@ export function buildFcmActivity(b: Record<string, unknown>, now = Date.now() / 
     alert: alert ? "1" : "0",
   };
   if (deadline !== undefined) data.deadline = String(deadline);
-  const dismiss = intIn(b.dismiss, Math.floor(now), Math.floor(now) + 4 * 3600);
+  const t = Math.floor(now);
+  // A time that has just passed means "now" (same rule as main.ts dismissAt).
+  const dismiss = typeof b.dismiss === "number" && b.dismiss < t && b.dismiss >= t - 3600 ? t : intIn(b.dismiss, t, t + 4 * 3600);
   if (dismiss !== undefined) data.dismiss = String(dismiss);
+  const atOnce = alert || b.urgent === true || event !== "update";
   return {
     token: b.token,
     data,
-    // Silent updates may wait for the phone to wake up; alerts and the end go out at once. Same rule as APNs priority.
-    android: { priority: alert || event !== "update" ? "HIGH" : "NORMAL", ttl: "120s", collapse_key: "activity" },
+    // A timer that moved inside the same phase may wait for the phone to wake up; alerts, a new phase (`urgent`) and
+    // the end go out at once (same rule as APNs priority).
+    // Only a moved timer inside the same phase is collapsible (and may be held back by FCM's limit of 20 collapsible
+    // messages per burst, see buildFcmNotify): a new phase, an alert and the end must always get through.
+    android: atOnce ? { priority: "HIGH", ttl: "120s" } : { priority: "NORMAL", ttl: "120s", collapse_key: "activity" },
   };
 }
 

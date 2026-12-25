@@ -14,10 +14,12 @@ content state and only returns a new state when something visible changes. The s
 | `waiting`    | champ select, someone else's turn                     | timer (if any)            |
 | `locked`     | my champion is locked, select still running           | timer (if any)            |
 | `finalizing` | final phase (skins, rune edits)                       | timer                     |
+| `loading`    | loading screen, after an activity was running         | none                      |
 | `started`    | game started (only at the end, with an alert)         | none                      |
 
-When the match really starts (the server holds `GameLoading` over the loading screen, then passes the client phase
-`GameStart`/`InProgress`/`Reconnect`) the activity ends with `started` content; back in
+The server reports `GameLoading` over the loading screen: the activity then shows `loading` (only phones whose app
+says it knows that phase get it, see `PushService.activity`; for the others the last state stays). When the match
+really starts (client phase `GameStart`/`InProgress`/`Reconnect`) the activity ends with `started` content; back in
 the lobby it ends with the last content (`end`). No hidden info:
 only the player's own turn, own champion and the timers the client already shows.
 """
@@ -26,7 +28,7 @@ import time
 
 import kumanda_push_events as push_events
 
-PHASES = ("queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started")
+PHASES = ("queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "loading", "started")
 IN_GAME = ("GameStart", "InProgress", "Reconnect")
 READY_CHECK_SECONDS = 12
 
@@ -108,8 +110,16 @@ class ActivityTracker:
             if deadline:
                 st["deadline"] = deadline
             return st
-        if phase in ("ChampSelect", "Matchmaking", "ReadyCheck", push_events.LOADING):
-            return self.state  # session not readable yet, or loading screen: keep the state
+        if phase == push_events.LOADING:
+            # Loading screen: its own step, but only as the next step of a running activity (a desktop started while
+            # the game loads shows nothing). Champion and queue stay as they were.
+            old = self.state
+            if not old:
+                return None
+            return {"phase": "loading", "since": old.get("since"), "queue": old.get("queue", ""),
+                    "champion": old.get("champion", ""), "auto": auto}
+        if phase in ("ChampSelect", "Matchmaking", "ReadyCheck"):
+            return self.state  # session not readable yet: keep the state
         self.queue_since = None
         return None
 
