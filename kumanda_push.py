@@ -435,8 +435,10 @@ class PushService:
                 self.devices.clear_activity_token(tok)
                 n += 1
             elif tok:
+                # An end that is not "game started" (queue left, declined, back in the lobby) is dismissed at once:
+                # with the default 30 s the lock screen showed "In queue" and a running stopwatch after a cancel.
                 self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done,
-                                                     urgent=urgent))
+                                                     urgent=urgent, dismiss_now=kind == "end"))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1

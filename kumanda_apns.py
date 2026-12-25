@@ -169,6 +169,7 @@ ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN
 NO_AUTO_TEXT = ("started", "loading")  # phases without a `_BODY_AUTO` text
 START_ALERT = {"title": {"loc-key": "PUSH_TEST_TITLE"}, "body": ""}  # "League Remote"
 STARTED_DISMISS = 60  # s: "Game started" stays on the lock screen this long
+DISMISS_LEAD = 2  # s added to "dismiss now" on the relay path (see ApnsSender._relay_request)
 
 
 def activity_stale_date(state, now):
@@ -572,7 +573,10 @@ class ApnsSender:
             if getattr(note, "urgent", False):
                 body["urgent"] = True
             if getattr(note, "dismiss_now", False):
-                body["dismiss"] = int(self.clock())
+                # A little ahead: the relay takes a time before its own clock for "not given" (relays before
+                # 2026-12-26) and then keeps the ended activity for 30 s. Seen 2026-12-25: a declined match stayed on
+                # the lock screen as "Match found" with its buttons.
+                body["dismiss"] = int(self.clock()) + DISMISS_LEAD
             return "/v1/activity", body
         payload = {**android, "token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
                    "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}

@@ -74,7 +74,9 @@ export function buildFcmActivity(b: Record<string, unknown>, now = Date.now() / 
     alert: alert ? "1" : "0",
   };
   if (deadline !== undefined) data.deadline = String(deadline);
-  const dismiss = intIn(b.dismiss, Math.floor(now), Math.floor(now) + 4 * 3600);
+  const t = Math.floor(now);
+  // A time that has just passed means "now" (same rule as main.ts dismissAt).
+  const dismiss = typeof b.dismiss === "number" && b.dismiss < t && b.dismiss >= t - 3600 ? t : intIn(b.dismiss, t, t + 4 * 3600);
   if (dismiss !== undefined) data.dismiss = String(dismiss);
   return {
     token: b.token,

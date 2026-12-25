@@ -117,6 +117,13 @@ export function staleDate(cs: Record<string, unknown>, t: number): number {
   return t + (cs.phase === "accepted" ? 60 : 30 * 60);
 }
 
+/** When an ended activity leaves the screen: the desktop's time, or now if that time has just passed (its clock is
+ *  behind ours, or the request took a second: "dismiss now" must not fall back to the 30 s default). */
+export function dismissAt(v: unknown, t: number): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v) && v < t && v >= t - 3600) return t;
+  return intIn(v, t, t + 4 * 3600);
+}
+
 /** POST /v1/activity → a Live Activity push: event update | end, or start (push-to-start token). */
 export function buildActivity(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
   if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
@@ -125,7 +132,7 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
   const t = Math.floor(now);
   const aps: Record<string, unknown> = { timestamp: t, event, "content-state": contentState(b.state, now) };
   const endPhase = String((b.state as Record<string, unknown> | undefined)?.phase);
-  if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + (endPhase === "started" ? 60 : 30);
+  if (event === "end") aps["dismissal-date"] = dismissAt(b.dismiss, t) ?? t + (endPhase === "started" ? 60 : 30);
   else aps["stale-date"] = staleDate(aps["content-state"] as Record<string, unknown>, t);
   if (event === "start") {
     aps["attributes-type"] = "KumandaActivityAttributes";

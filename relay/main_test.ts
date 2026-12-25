@@ -93,6 +93,12 @@ Deno.test("activity: game started alerts with sound, no auto text, and stays 60 
   assert(!("sound" in found.alert));
 });
 
+Deno.test("activity: a dismiss time that has just passed means now", () => {
+  const st = { phase: "found", since: now - 30, deadline: now + 5, queue: "Ranked Solo/Duo" };
+  const at = (dismiss: number) => JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: st, dismiss }, now).body).aps["dismissal-date"];
+  assertEquals([at(now - 1), at(now), at(now + 2), at(now - 7200)], [now, now, now + 2, now + 30]);
+});
+
 Deno.test("activity: end gets a dismissal date, start carries attributes", () => {
   const end = JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: { phase: "locked", since: now } }, now).body).aps;
   assertEquals(end["dismissal-date"], now + 30);
