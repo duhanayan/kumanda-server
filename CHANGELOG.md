@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **"Game started" stays readable in the Dynamic Island:** the Live Activity was ended in the same moment the "Game started" alert was sent, and an ended activity leaves the Dynamic Island at once, so the alert closed before it could be read. The end now follows 3 seconds later.
 - **Android: the second match in a row keeps its alerts:** Google delivers only 20 "replaceable" messages in a burst to one phone, then one every three minutes, and every live notification update was sent as replaceable. After a dodge or a quick second queue, "Your pick", "Locked in" and "Game started" did not arrive. Only a moved timer is sent as replaceable now. Needs the updated push relay.
 - **A finished step leaves the lock screen at once:** after cancelling the queue, declining a match or going back to the lobby, the Live Activity could stay for 30 seconds with its old text ("In queue" with a running stopwatch, "Match found" with its buttons). It is now removed immediately.
 - **The loading screen has its own step on the phone:** when champion select is over and the game loads, the Live Activity (iPhone) and the live notification (Android) say "Loading screen" and the phone lights up, instead of keeping "Locked in" from champion select. "Game started" still comes when the match really begins. Needs the phone app 1.7.3 or newer and the updated push relay; older apps keep the last champion select step as before.

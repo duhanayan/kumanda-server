@@ -116,6 +116,10 @@ def normalize_registration(body):
 
 
 # Live Activity phase → fallback alert notification (if the activity cannot be sent)
+# s: on an iPhone the end of the activity follows the alerting "Game started" update this much later. An ended activity
+# leaves the Dynamic Island at once, so with both sent together the alert closed before it could be read.
+STARTED_END_DELAY = 3
+
 ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn", "started": "game_start"}
 
 
@@ -218,6 +222,12 @@ class DeviceRegistry:
             return changed
 
 
+def _later(seconds, fn):
+    t = threading.Timer(seconds, fn)
+    t.daemon = True
+    t.start()
+
+
 class PushService:
     """Registrations + APNs config + sender. A single instance in the server."""
 
@@ -229,6 +239,7 @@ class PushService:
         self.sender = apns.ApnsSender(self.config, on_dead_token=self._dead_token,
                                       transport_factory=transport_factory, log=log, **sender_kw)
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
+        self.later = _later  # (seconds, function): runs it after the wait; tests put a direct call here
         self._started = set()  # devices sent a push-to-start in this cycle (token)
         self._android_live = set()  # Android devices showing the ongoing notification in this cycle (token)
         self._activity_phase = None  # last Live Activity phase sent (to alert only once)
@@ -428,10 +439,13 @@ class PushService:
                 if "appState" not in dev:
                     self.sender.submit(apns.ActivityNote(dev, tok, "end", last or state, host))
                 else:
+                    end = apns.ActivityNote(dev, tok, "end", state, host)
                     if self.delivery(dev) in ("activity", "both"):
                         self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=True,
                                                              done=self._fallback(dev, state, host)))
-                    self.sender.submit(apns.ActivityNote(dev, tok, "end", state, host))
+                        self.later(STARTED_END_DELAY, lambda end=end: self.sender.submit(end))
+                    else:
+                        self.sender.submit(end)
                 self.devices.clear_activity_token(tok)
                 n += 1
             elif tok:

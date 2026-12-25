@@ -254,7 +254,14 @@ class ServiceTest(unittest.TestCase):
         svc.devices.register(push.normalize_registration(reg(token="ee" * 32, activityToken=old)))
         svc.activity(("update", pick))
         svc.sender.notes.clear()
+        waits = []
+        svc.later = lambda seconds, fn: waits.append((seconds, fn))
         self.assertEqual(svc.activity(("end", started)), 3)
+        # The background phone's end waits: an ended activity leaves the Dynamic Island at once, so the "Game started"
+        # alert would close before it can be read.
+        self.assertEqual([n.event for n in svc.sender.notes if n.token == bg], ["update"])
+        self.assertEqual([w[0] for w in waits], [push.STARTED_END_DELAY])
+        waits[0][1]()
         got = {(n.token, n.event, n.state["phase"], n.alert) for n in svc.sender.notes}
         self.assertEqual(got, {(bg, "update", "started", True), (bg, "end", "started", False),
                                (fg, "end", "started", False), (old, "end", "pick", False)})
