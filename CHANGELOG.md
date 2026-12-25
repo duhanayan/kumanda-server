@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.5 - 2026-12-26
 
 - **Arena: only your own team is listed as teammates in champion select:** the phone showed every player of the match as a teammate until the game loaded. The League client lists everyone in one team for this mode and groups them by slot on its own screen; the app now does the same (teams of two, or three in the trio queues), so the other players are on the enemy side and bans and hovers are split the same way.
 - **A skipped ban keeps its place:** when a player banned nothing, that ban was left out of the list sent to the phone, so every later ban moved one slot to the left and the phone showed the bans in the wrong order. Each ban slot now has its own value (the champion, "no ban", or still open), in the client's order.
