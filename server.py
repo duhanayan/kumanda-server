@@ -3039,11 +3039,44 @@ def _normalized_session(s):
             "myTeam": players(s.get("myTeam")), "theirTeam": players(s.get("theirTeam"))}
 
 
+# Arena (game mode CHERRY): the client's session lists every player of the match in `myTeam`. Who plays together is
+# not in the session at all: the client's own champ select screen groups the cells by their number, two per team, or
+# three in the queues below (its table GAME_MODES_WITH_SUBTEAMS, read 2026-12-26). A new trio queue must be added here.
+ARENA_MODE = "CHERRY"
+ARENA_TEAM_SIZE = 2
+ARENA_TRIO_QUEUES = {1740, 1750, 1751, 1753, 1756, 1759, 1762, 1765}
+_session_mode = {"key": None, "mode": None}
+
+
+def session_mode(s):
+    """Game mode of this champ select (CLASSIC, ARAM, CHERRY...), asked once per session."""
+    key = (s.get("gameId"), s.get("queueId"))
+    if _session_mode["key"] != key:
+        _session_mode.update(key=key, mode=str(current_map()[0]).upper())
+    return _session_mode["mode"]
+
+
+def split_subteams(s):
+    """In Arena, moves everyone who is not in the player's own team of two or three from `myTeam` to `theirTeam`, so
+    that teammates, bans and hovers mean the same as in every other mode. Other modes: unchanged."""
+    if session_mode(s) != ARENA_MODE:
+        return s
+    me = s.get("localPlayerCellId")
+    if not isinstance(me, int) or me < 0:
+        return s
+    size = 3 if s.get("queueId") in ARENA_TRIO_QUEUES else ARENA_TEAM_SIZE
+    everyone = sorted(s["myTeam"] + s["theirTeam"], key=lambda p: p.get("cellId") if isinstance(p.get("cellId"), int) else 0)
+    mine = [p for p in everyone if isinstance(p.get("cellId"), int) and p["cellId"] // size == me // size]
+    if not mine:
+        return s
+    return {**s, "myTeam": mine, "theirTeam": [p for p in everyone if p not in mine]}
+
+
 def champ_select_session():
-    """The champ select session with null or broken list fields replaced (see _normalized_session); None outside
-    champ select."""
+    """The champ select session with null or broken list fields replaced (see _normalized_session) and, in Arena,
+    split into the player's own team and the others (see split_subteams); None outside champ select."""
     s = lcu.get("/lol-champ-select/v1/session")
-    return _normalized_session(s) if isinstance(s, dict) and s else None
+    return split_subteams(_normalized_session(s)) if isinstance(s, dict) and s else None
 
 
 def champ_select_state():

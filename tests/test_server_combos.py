@@ -1372,6 +1372,23 @@ class ChampSelectCombosTest(Base, StateShape):
                 out = self.cs(s)
                 self.assertEqual((out["side"], out["skinSelectable"], out["skinId"]), (side, selectable, 103001))
 
+    def test_arena_teams(self):
+        """Arena: the client lists every player in myTeam. The own team is the cells that share the player's group of
+        two (three in the trio queues), as the client's own screen groups them; everyone else is the other side."""
+        arena = {"/lol-gameflow/v1/session": {"map": {"gameMode": "CHERRY", "id": 30}}}
+        everyone = [mate(c) for c in range(16)]
+        for queue, me, mine in ((1700, 5, [4, 5]), (1700, 0, [0, 1]), (1750, 5, [3, 4, 5]), (1750, 15, [15])):
+            with self.subTest(queue=queue, me=me):
+                s = cs_session(gameId=queue * 100 + me, queueId=queue, localPlayerCellId=me, myTeam=everyone,
+                               theirTeam=[], actions=[[act(1, "pick", me, True)]])
+                out = self.cs(s, extra=arena)
+                self.assertEqual([p["cellId"] for p in out["myTeam"]], mine)
+                self.assertEqual(len(out["theirTeam"]), 16 - len(mine))
+        # Another mode with the same shape is left alone.
+        s = cs_session(gameId=991, localPlayerCellId=5, myTeam=everyone[:10], theirTeam=[],
+                       actions=[[act(1, "pick", 5, True)]])
+        self.assertEqual(len(self.cs(s)["myTeam"]), 10)
+
     def test_mode_features(self):
         for mode, spells, runes, has_spells in (("CLASSIC", True, True, True), ("CHERRY", True, False, False),
                                                 ("STRAWBERRY", True, False, False), ("URF", False, True, False)):
