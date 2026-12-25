@@ -139,6 +139,22 @@ class EndpointsTest(unittest.TestCase):
                 self.assertEqual(r.read(), b"JPEG")
         server._cache["icons"].clear()
 
+    def test_hello_icon_when_the_client_closes_before_the_image_is_read(self):
+        from unittest import mock
+
+        class ClosingLCU:
+            def get(self, path, timeout=5):
+                return {"gameName": "Duhan", "tagLine": "EUW", "profileIconId": 29}
+
+            def request(self, method, path, body=None, raw=False, timeout=5):
+                raise server.LCUOffline()
+
+        with mock.patch.object(server, "lcu", ClosingLCU()), mock.patch.object(server, "log_handler_error") as logged:
+            server._cache["icons"].clear()
+            status, body = self.call("GET", "/api/hello/icon")
+        self.assertEqual((status, body.get("code")), (404, "ASSET_NOT_FOUND"))
+        logged.assert_not_called()
+
     def test_no_connected_phone_pairs_at_once(self):
         server.disconnect_phone()
         server._kicked.clear()
