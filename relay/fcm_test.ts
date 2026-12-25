@@ -39,6 +39,8 @@ Deno.test("fcm activity: state as strings, start becomes update, priority follow
   });
   assertEquals(m.android.priority, "HIGH");
   assertEquals(buildFcmActivity({ token, event: "update", state: { ...state, phase: "queue" } }, now).android.priority, "NORMAL");
+  const urgent = buildFcmActivity({ token, event: "update", urgent: true, state: { ...state, phase: "locked" } }, now);
+  assertEquals([urgent.android.priority, urgent.data.alert], ["HIGH", "0"]);
   assertEquals(buildFcmActivity({ token, event: "start", state }, now).data.event, "update");
   const end = buildFcmActivity({ token, event: "end", state: { ...state, phase: "started" }, dismiss: now }, now);
   assertEquals([end.data.event, end.data.dismiss, end.android.priority], ["end", String(now), "HIGH"]);

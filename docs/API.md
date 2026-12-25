@@ -192,7 +192,7 @@ Game start ends the activity with `phase: "started"`: a phone in the background 
 in the foreground gets only the end (the app shows it itself); an app that never reported its state (1.6.0) doesn't
 know `started` and gets the end with the last content. Lobby or the client closing ends the activity with the last
 content (`event: end`, dismissed after 30 s). Topic
-`<bundleId>.push-type.liveactivity`, `apns-push-type: liveactivity`, priority 5 for updates and 10 for start/end.
+`<bundleId>.push-type.liveactivity`, `apns-push-type: liveactivity`, priority 10 for start/end, for an update that alerts and for an update that shows another phase than the one before (the relay request carries `urgent: true` for it); priority 5 only for an update inside the same phase (a moved timer).
 Only the player's own turn, own champion and timers the client already shows are included.
 
 ### APNs key (optional, developers)

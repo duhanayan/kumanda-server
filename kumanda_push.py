@@ -397,6 +397,9 @@ class PushService:
         # On entering a phase that waits for the player (match found, ban/pick turn) the update carries an alert.
         phase = (state or {}).get("phase") if kind != "end" else None
         alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
+        # Another phase than the one on the phone's screen must not wait (priority 10 / FCM HIGH); a timer that
+        # moved inside the same phase may (the phone counts by itself).
+        urgent = kind == "update" and phase != self._activity_phase
         self._activity_phase = phase
         started = kind == "end" and (state or {}).get("phase") == "started"
         last = self._activity_last
@@ -404,7 +407,7 @@ class PushService:
         n = 0
         for dev in self.devices.all():
             if dev.get("platform") == "android":
-                n += self._activity_android(dev, kind, state, host, alert, started)
+                n += self._activity_android(dev, kind, state, host, alert, started, urgent)
                 continue
             # The end always goes out (no stale activity left on screen); start / update only to a device in the
             # background with Live Activities on.
@@ -426,7 +429,8 @@ class PushService:
                 self.devices.clear_activity_token(tok)
                 n += 1
             elif tok:
-                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done,
+                                                     urgent=urgent))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1
@@ -439,7 +443,7 @@ class PushService:
             self._android_live.clear()
         return n
 
-    def _activity_android(self, dev, kind, state, host, alert, started):
+    def _activity_android(self, dev, kind, state, host, alert, started, urgent=False):
         """Android: the app's ongoing notification instead of the iOS Live Activity, to the device token (FCM).
         Updates go out every time (no push-to-start); the end only to a device that got an update in this cycle.
         Returns the number queued."""
@@ -447,7 +451,9 @@ class PushService:
         wanted = self.delivery(dev) in ("activity", "both")
         if kind == "update" and wanted:
             done = self._fallback(dev, state, host) if alert else None
-            self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=alert, done=done))
+            # The first update a phone gets in this cycle is urgent too: it creates the notification.
+            self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=alert, done=done,
+                                                 urgent=urgent or tok not in self._android_live))
             self._android_live.add(tok)
             return 1
         if kind == "end" and tok in self._android_live:

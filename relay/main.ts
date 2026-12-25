@@ -149,7 +149,9 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
     token: b.token,
     headers: {
       "apns-push-type": "liveactivity",
-      "apns-priority": b.alert === true || event !== "update" ? "10" : "5",
+      // A new phase (`urgent`, sent by desktops from 1.7.5) or an alert must not wait: APNs delivers priority 5
+      // "when it suits the phone", and a locked phone kept showing the previous phase.
+      "apns-priority": b.alert === true || b.urgent === true || event !== "update" ? "10" : "5",
       "apns-topic": `${bundle()}.push-type.liveactivity`,
       "apns-expiration": String(t + 120),
     },

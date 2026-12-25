@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The lock screen keeps up with champion select:** on a locked phone the Live Activity (iPhone) and the live notification (Android) could keep showing the previous step, for example "Your pick" with a running countdown after the pick was locked, or "Match found" after accepting. Updates that only moved to another step were sent at low priority, which a locked phone may show late or never. Every new step is now sent at once; only a moved timer inside the same step may wait. Needs the updated push relay.
+
 ## 1.7.4 - 2026-12-24
 
 - **Opening the window from the tray no longer freezes the app (Windows):** clicking the tray icon, or starting League Remote again while it was hidden, could leave the window white and the app not answering the phone for a minute or longer. The tray changed the window from its own thread at the moment the window was waiting for the app, and the two blocked each other. The window is now shown by its own thread and the tray does not wait for it.

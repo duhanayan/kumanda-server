@@ -208,12 +208,15 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
     return {"aps": aps}
 
 
-def build_activity_headers(event, bundle_id, jwt, now=None):
+def build_activity_headers(event, bundle_id, jwt, now=None, urgent=False):
+    """`urgent`: the update shows another phase than the one before it (or alerts). APNs delivers priority 5 "when
+    it suits the phone", which on a locked phone can be never: the lock screen then kept "Your pick" with a running
+    countdown after the pick was locked (seen 2026-12-25). Only a moved timer inside the same phase may wait."""
     t = int(time.time() if now is None else now)
     return {
         "authorization": f"bearer {jwt}",
         "apns-push-type": "liveactivity",
-        "apns-priority": "5" if event == "update" else "10",
+        "apns-priority": "5" if event == "update" and not urgent else "10",
         "apns-topic": f"{bundle_id}.push-type.liveactivity",
         "apns-expiration": str(t + 120),
     }
@@ -467,9 +470,11 @@ class ActivityNote:
     push-to-start token (start)."""
     kind = "activity"
 
-    def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False):
+    def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False,
+                 urgent=False):
         self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
         self.alert = alert
+        self.urgent = urgent or alert  # must reach the phone now: a new phase (see build_activity_headers)
         self.dismiss_now = dismiss_now  # dismiss at once on end (orphan activity: no final state to show)
 
 
@@ -561,6 +566,8 @@ class ApnsSender:
                     "state": note.state, "host": note.host or ""}
             if getattr(note, "alert", False):
                 body["alert"] = True
+            if getattr(note, "urgent", False):
+                body["urgent"] = True
             if getattr(note, "dismiss_now", False):
                 body["dismiss"] = int(self.clock())
             return "/v1/activity", body
@@ -581,7 +588,8 @@ class ApnsSender:
                                           alert=getattr(note, "alert", False),
                                           dismiss_now=getattr(note, "dismiss_now", False))
             return (f"{base}/3/device/{note.token}",
-                    lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock()), body)
+                    lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock(),
+                                                       urgent=getattr(note, "urgent", False)), body)
         body = build_payload(note.event, note.host, note.auto, note.seconds)
         return (f"{base}/3/device/{dev['token']}",
                 lambda jwt: build_headers(note.event, note.dedupe, dev.get("bundleId"), jwt, note.expires_in,

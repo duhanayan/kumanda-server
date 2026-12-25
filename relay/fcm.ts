@@ -79,8 +79,9 @@ export function buildFcmActivity(b: Record<string, unknown>, now = Date.now() / 
   return {
     token: b.token,
     data,
-    // Silent updates may wait for the phone to wake up; alerts and the end go out at once. Same rule as APNs priority.
-    android: { priority: alert || event !== "update" ? "HIGH" : "NORMAL", ttl: "120s", collapse_key: "activity" },
+    // A timer that moved inside the same phase may wait for the phone to wake up; alerts, a new phase (`urgent`) and
+    // the end go out at once. Same rule as APNs priority.
+    android: { priority: alert || b.urgent === true || event !== "update" ? "HIGH" : "NORMAL", ttl: "120s", collapse_key: "activity" },
   };
 }
 

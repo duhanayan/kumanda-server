@@ -46,6 +46,11 @@ Deno.test("activity: update with a validated content state", () => {
   assertEquals(r.headers["apns-push-type"], "liveactivity");
   assertEquals(r.headers["apns-topic"], "com.duhanayan.kumanda.push-type.liveactivity");
   assertEquals(r.headers["apns-priority"], "5");
+  // A new phase (desktop 1.7.5 and later mark it) does not wait for the phone to feel like it.
+  const urgent = buildActivity({ token, env: "sandbox", event: "update", urgent: true,
+    state: { phase: "locked", since: now - 30, queue: "Ranked Solo/Duo" } }, now);
+  assertEquals(urgent.headers["apns-priority"], "10");
+  assertEquals(JSON.parse(urgent.body).aps.alert, undefined);
 });
 
 Deno.test("activity: alert only for phases that need the player", () => {

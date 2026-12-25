@@ -95,6 +95,27 @@ class RelayServiceTest(unittest.TestCase):
         self.assertEqual(self.relays[0].calls[-1][1]["event"], "end")
         self.assertEqual(self.svc.devices.all()[0]["activityToken"], "")  # ended: token cleared
 
+    def test_a_new_phase_is_urgent_and_a_moved_timer_is_not(self):
+        """Seen 2026-12-25 on a locked phone: updates without an alert went out at low priority and were not shown,
+        so the lock screen kept "Your pick" with a running countdown after the pick was locked."""
+        self.reg(activityToken=ACT)
+        st = {"phase": "pick", "since": 1, "deadline": 100, "queue": "", "champion": "", "auto": False}
+        for change in (st, dict(st, deadline=130), dict(st, phase="locked"), dict(st, phase="locked", deadline=90),
+                       dict(st, phase="finalizing"), dict(st, phase="waiting")):
+            self.svc.activity(("update", change))
+        sent = [(b["state"]["phase"], b.get("urgent", False), b.get("alert", False))
+                for _, b in self.relays[0].calls]
+        self.assertEqual(sent, [("pick", True, True), ("pick", False, False), ("locked", True, False),
+                                ("locked", False, False), ("finalizing", True, False), ("waiting", True, False)])
+
+    def test_android_first_update_of_a_cycle_is_urgent(self):
+        self.svc.devices.register(push.normalize_registration(
+            {"platform": "android", "token": "f" * 140, "appState": "background"}))
+        st = {"phase": "queue", "since": 1, "queue": "", "champion": "", "auto": False}
+        self.svc.activity(("update", st))
+        self.svc.activity(("update", dict(st, queue="Ranked Solo/Duo")))
+        self.assertEqual([b.get("urgent", False) for _, b in self.relays[0].calls], [True, False])
+
     def test_dead_activity_token_keeps_device(self):
         self.reg(activityToken=ACT)
         self.svc.sender._relay_t = FakeRelay("https://relay.test")
@@ -116,6 +137,9 @@ class ActivityPayloadTest(unittest.TestCase):
         h = apns.build_activity_headers("update", "com.x", "jwt", now=100)
         self.assertEqual((h["apns-push-type"], h["apns-topic"], h["apns-priority"]),
                          ("liveactivity", "com.x.push-type.liveactivity", "5"))
+        self.assertEqual(apns.build_activity_headers("update", "com.x", "jwt", now=100, urgent=True)["apns-priority"],
+                         "10", "a new phase does not wait")
+        self.assertEqual(apns.build_activity_headers("end", "com.x", "jwt", now=100)["apns-priority"], "10")
 
 
 if __name__ == "__main__":
