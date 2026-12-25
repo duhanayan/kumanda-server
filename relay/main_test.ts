@@ -46,6 +46,20 @@ Deno.test("activity: update with a validated content state", () => {
   assertEquals(r.headers["apns-push-type"], "liveactivity");
   assertEquals(r.headers["apns-topic"], "com.duhanayan.kumanda.push-type.liveactivity");
   assertEquals(r.headers["apns-priority"], "5");
+  // A new phase (desktop 1.7.5 and later mark it) does not wait for the phone to feel like it.
+  const urgent = buildActivity({ token, env: "sandbox", event: "update", urgent: true,
+    state: { phase: "locked", since: now - 30, queue: "Ranked Solo/Duo" } }, now);
+  assertEquals(urgent.headers["apns-priority"], "10");
+  assertEquals(JSON.parse(urgent.body).aps.alert, undefined);
+});
+
+Deno.test("activity: loading screen step, alert without auto text", () => {
+  const r = buildActivity({ token, env: "sandbox", event: "update", alert: true, urgent: true,
+    state: { phase: "loading", since: now - 90, queue: "Ranked Solo/Duo", champion: "Ahri", auto: true } }, now);
+  const aps = JSON.parse(r.body).aps;
+  assertEquals(aps["content-state"].phase, "loading");
+  assertEquals(aps.alert, { title: { "loc-key": "PUSH_GAME_LOADING_TITLE" }, body: { "loc-key": "PUSH_GAME_LOADING_BODY", "loc-args": ["0"] } });
+  assertEquals(r.headers["apns-priority"], "10");
 });
 
 Deno.test("activity: alert only for phases that need the player", () => {
@@ -77,6 +91,12 @@ Deno.test("activity: game started alerts with sound, no auto text, and stays 60 
   const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
     state: { phase: "found", since: now, deadline: now + 10 } }, now).body).aps;
   assert(!("sound" in found.alert));
+});
+
+Deno.test("activity: a dismiss time that has just passed means now", () => {
+  const st = { phase: "found", since: now - 30, deadline: now + 5, queue: "Ranked Solo/Duo" };
+  const at = (dismiss: number) => JSON.parse(buildActivity({ token, env: "sandbox", event: "end", state: st, dismiss }, now).body).aps["dismissal-date"];
+  assertEquals([at(now - 1), at(now), at(now + 2), at(now - 7200)], [now, now, now + 2, now + 30]);
 });
 
 Deno.test("activity: end gets a dismissal date, start carries attributes", () => {

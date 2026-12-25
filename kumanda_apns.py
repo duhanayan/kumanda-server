@@ -164,9 +164,12 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
 ACTIVITY_EVENTS = ("start", "update", "end")
 
 
-ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START",
+                   "loading": "GAME_LOADING"}
+NO_AUTO_TEXT = ("started", "loading")  # phases without a `_BODY_AUTO` text
 START_ALERT = {"title": {"loc-key": "PUSH_TEST_TITLE"}, "body": ""}  # "League Remote"
 STARTED_DISMISS = 60  # s: "Game started" stays on the lock screen this long
+DISMISS_LEAD = 2  # s added to "dismiss now" on the relay path (see ApnsSender._relay_request)
 
 
 def activity_stale_date(state, now):
@@ -190,7 +193,8 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
         deadline = state.get("deadline")
         left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
         started = state.get("phase") == "started"
-        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not started else f"PUSH_{name}_BODY"
+        no_auto = state.get("phase") in NO_AUTO_TEXT
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not no_auto else f"PUSH_{name}_BODY"
         aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
         if started:
             aps["alert"]["sound"] = "default"  # no separate push for game start: the activity plays the sound
@@ -208,12 +212,15 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
     return {"aps": aps}
 
 
-def build_activity_headers(event, bundle_id, jwt, now=None):
+def build_activity_headers(event, bundle_id, jwt, now=None, urgent=False):
+    """`urgent`: the update shows another phase than the one before it (or alerts). APNs delivers priority 5 "when
+    it suits the phone", which on a locked phone can be never: the lock screen then kept "Your pick" with a running
+    countdown after the pick was locked (seen 2026-12-25). Only a moved timer inside the same phase may wait."""
     t = int(time.time() if now is None else now)
     return {
         "authorization": f"bearer {jwt}",
         "apns-push-type": "liveactivity",
-        "apns-priority": "5" if event == "update" else "10",
+        "apns-priority": "5" if event == "update" and not urgent else "10",
         "apns-topic": f"{bundle_id}.push-type.liveactivity",
         "apns-expiration": str(t + 120),
     }
@@ -467,9 +474,11 @@ class ActivityNote:
     push-to-start token (start)."""
     kind = "activity"
 
-    def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False):
+    def __init__(self, device, token, event, state, host="", done=None, alert=False, dismiss_now=False,
+                 urgent=False):
         self.device, self.token, self.event, self.state, self.host, self.done = device, token, event, state, host, done
         self.alert = alert
+        self.urgent = urgent or alert  # must reach the phone now: a new phase (see build_activity_headers)
         self.dismiss_now = dismiss_now  # dismiss at once on end (orphan activity: no final state to show)
 
 
@@ -561,8 +570,13 @@ class ApnsSender:
                     "state": note.state, "host": note.host or ""}
             if getattr(note, "alert", False):
                 body["alert"] = True
+            if getattr(note, "urgent", False):
+                body["urgent"] = True
             if getattr(note, "dismiss_now", False):
-                body["dismiss"] = int(self.clock())
+                # A little ahead: the relay takes a time before its own clock for "not given" (relays before
+                # 2026-12-26) and then keeps the ended activity for 30 s. Seen 2026-12-25: a declined match stayed on
+                # the lock screen as "Match found" with its buttons.
+                body["dismiss"] = int(self.clock()) + DISMISS_LEAD
             return "/v1/activity", body
         payload = {**android, "token": dev["token"], "env": dev.get("env") or "production", "event": note.event,
                    "auto": bool(note.auto), "host": note.host or "", "dedupe": str(note.dedupe)[:40]}
@@ -581,7 +595,8 @@ class ApnsSender:
                                           alert=getattr(note, "alert", False),
                                           dismiss_now=getattr(note, "dismiss_now", False))
             return (f"{base}/3/device/{note.token}",
-                    lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock()), body)
+                    lambda jwt: build_activity_headers(note.event, dev.get("bundleId"), jwt, self.clock(),
+                                                       urgent=getattr(note, "urgent", False)), body)
         body = build_payload(note.event, note.host, note.auto, note.seconds)
         return (f"{base}/3/device/{dev['token']}",
                 lambda jwt: build_headers(note.event, note.dedupe, dev.get("bundleId"), jwt, note.expires_in,

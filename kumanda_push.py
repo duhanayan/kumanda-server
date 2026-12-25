@@ -92,7 +92,10 @@ def normalize_registration(body):
     name = body.get("name")
     name = str(name).strip()[:64] if name else ""
     reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
-           "liveActivity": body.get("liveActivity", True) is not False}
+           "liveActivity": body.get("liveActivity", True) is not False,
+           # The app knows the Live Activity phase "loading" (app 1.7.3 and later say so). An older widget shows a
+           # phase it does not know as "Champion select", so it never gets that phase.
+           "loadingPhase": body.get("loadingPhase") is True}
     state = body.get("appState")
     if state is not None:
         if state not in APP_STATES:
@@ -113,6 +116,10 @@ def normalize_registration(body):
 
 
 # Live Activity phase → fallback alert notification (if the activity cannot be sent)
+# s: on an iPhone the end of the activity follows the alerting "Game started" update this much later. An ended activity
+# leaves the Dynamic Island at once, so with both sent together the alert closed before it could be read.
+STARTED_END_DELAY = 3
+
 ACTIVITY_FALLBACK = {"found": "ready_check", "ban": "ban_turn", "pick": "pick_turn", "started": "game_start"}
 
 
@@ -215,6 +222,12 @@ class DeviceRegistry:
             return changed
 
 
+def _later(seconds, fn):
+    t = threading.Timer(seconds, fn)
+    t.daemon = True
+    t.start()
+
+
 class PushService:
     """Registrations + APNs config + sender. A single instance in the server."""
 
@@ -226,6 +239,7 @@ class PushService:
         self.sender = apns.ApnsSender(self.config, on_dead_token=self._dead_token,
                                       transport_factory=transport_factory, log=log, **sender_kw)
         self.sender.on_dead_activity_token = self.devices.clear_activity_token
+        self.later = _later  # (seconds, function): runs it after the wait; tests put a direct call here
         self._started = set()  # devices sent a push-to-start in this cycle (token)
         self._android_live = set()  # Android devices showing the ongoing notification in this cycle (token)
         self._activity_phase = None  # last Live Activity phase sent (to alert only once)
@@ -397,14 +411,20 @@ class PushService:
         # On entering a phase that waits for the player (match found, ban/pick turn) the update carries an alert.
         phase = (state or {}).get("phase") if kind != "end" else None
         alert = phase in apns.ACTIVITY_ALERTS and phase != self._activity_phase
+        # Another phase than the one on the phone's screen must not wait (priority 10 / FCM HIGH); a timer that
+        # moved inside the same phase may (the phone counts by itself).
+        urgent = kind == "update" and phase != self._activity_phase
         self._activity_phase = phase
         started = kind == "end" and (state or {}).get("phase") == "started"
         last = self._activity_last
-        self._activity_last = dict(state) if kind == "update" and state else None
+        if phase != "loading":  # what an app without that phase last saw (it gets this at the end, see below)
+            self._activity_last = dict(state) if kind == "update" and state else None
         n = 0
         for dev in self.devices.all():
+            if phase == "loading" and not dev.get("loadingPhase"):
+                continue  # an app that does not know the loading step keeps its last state, as before
             if dev.get("platform") == "android":
-                n += self._activity_android(dev, kind, state, host, alert, started)
+                n += self._activity_android(dev, kind, state, host, alert, started, urgent)
                 continue
             # The end always goes out (no stale activity left on screen); start / update only to a device in the
             # background with Live Activities on.
@@ -419,14 +439,20 @@ class PushService:
                 if "appState" not in dev:
                     self.sender.submit(apns.ActivityNote(dev, tok, "end", last or state, host))
                 else:
+                    end = apns.ActivityNote(dev, tok, "end", state, host)
                     if self.delivery(dev) in ("activity", "both"):
                         self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=True,
                                                              done=self._fallback(dev, state, host)))
-                    self.sender.submit(apns.ActivityNote(dev, tok, "end", state, host))
+                        self.later(STARTED_END_DELAY, lambda end=end: self.sender.submit(end))
+                    else:
+                        self.sender.submit(end)
                 self.devices.clear_activity_token(tok)
                 n += 1
             elif tok:
-                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done))
+                # An end that is not "game started" (queue left, declined, back in the lobby) is dismissed at once:
+                # with the default 30 s the lock screen showed "In queue" and a running stopwatch after a cancel.
+                self.sender.submit(apns.ActivityNote(dev, tok, kind, state, host, alert=alert, done=done,
+                                                     urgent=urgent, dismiss_now=kind == "end"))
                 if kind == "end":
                     self.devices.clear_activity_token(tok)
                 n += 1
@@ -439,7 +465,7 @@ class PushService:
             self._android_live.clear()
         return n
 
-    def _activity_android(self, dev, kind, state, host, alert, started):
+    def _activity_android(self, dev, kind, state, host, alert, started, urgent=False):
         """Android: the app's ongoing notification instead of the iOS Live Activity, to the device token (FCM).
         Updates go out every time (no push-to-start); the end only to a device that got an update in this cycle.
         Returns the number queued."""
@@ -447,7 +473,9 @@ class PushService:
         wanted = self.delivery(dev) in ("activity", "both")
         if kind == "update" and wanted:
             done = self._fallback(dev, state, host) if alert else None
-            self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=alert, done=done))
+            # The first update a phone gets in this cycle is urgent too: it creates the notification.
+            self.sender.submit(apns.ActivityNote(dev, tok, "update", state, host, alert=alert, done=done,
+                                                 urgent=urgent or tok not in self._android_live))
             self._android_live.add(tok)
             return 1
         if kind == "end" and tok in self._android_live:

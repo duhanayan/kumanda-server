@@ -33,13 +33,15 @@ const LOC: Record<string, [string, string, string]> = {
 };
 const CATEGORIES: Record<string, string> = { ready_check: "READY_CHECK", ban_turn: "TURN", pick_turn: "TURN" };
 // Live Activity phases (KumandaActivityAttributes.ContentState.phase in the iOS widget extension).
-const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started"]);
-// Live Activity alerts per phase: [title, body, body in auto mode]. "started" (game started) has no auto text.
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "loading", "started"]);
+// Live Activity alerts per phase: [title, body, body in auto mode]. "started" (game started) and "loading" (loading
+// screen, apps from 1.7.3) have no auto text.
 const ACTIVITY_LOC: Record<string, [string, string, string]> = {
   found: LOC.ready_check,
   ban: LOC.ban_turn,
   pick: LOC.pick_turn,
   started: LOC.game_start,
+  loading: ["PUSH_GAME_LOADING_TITLE", "PUSH_GAME_LOADING_BODY", "PUSH_GAME_LOADING_BODY"],
 };
 
 export class BadRequest extends Error {}
@@ -115,6 +117,13 @@ export function staleDate(cs: Record<string, unknown>, t: number): number {
   return t + (cs.phase === "accepted" ? 60 : 30 * 60);
 }
 
+/** When an ended activity leaves the screen: the desktop's time, or now if that time has just passed (its clock is
+ *  behind ours, or the request took a second: "dismiss now" must not fall back to the 30 s default). */
+export function dismissAt(v: unknown, t: number): number | undefined {
+  if (typeof v === "number" && Number.isFinite(v) && v < t && v >= t - 3600) return t;
+  return intIn(v, t, t + 4 * 3600);
+}
+
 /** POST /v1/activity → a Live Activity push: event update | end, or start (push-to-start token). */
 export function buildActivity(b: Record<string, unknown>, now = Date.now() / 1000): ApnsRequest {
   if (!isToken(b.token) || !isEnv(b.env)) throw new BadRequest("token/env");
@@ -123,7 +132,7 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
   const t = Math.floor(now);
   const aps: Record<string, unknown> = { timestamp: t, event, "content-state": contentState(b.state, now) };
   const endPhase = String((b.state as Record<string, unknown> | undefined)?.phase);
-  if (event === "end") aps["dismissal-date"] = intIn(b.dismiss, t, t + 4 * 3600) ?? t + (endPhase === "started" ? 60 : 30);
+  if (event === "end") aps["dismissal-date"] = dismissAt(b.dismiss, t) ?? t + (endPhase === "started" ? 60 : 30);
   else aps["stale-date"] = staleDate(aps["content-state"] as Record<string, unknown>, t);
   if (event === "start") {
     aps["attributes-type"] = "KumandaActivityAttributes";
@@ -149,7 +158,9 @@ export function buildActivity(b: Record<string, unknown>, now = Date.now() / 100
     token: b.token,
     headers: {
       "apns-push-type": "liveactivity",
-      "apns-priority": b.alert === true || event !== "update" ? "10" : "5",
+      // A new phase (`urgent`, sent by desktops from 1.7.5) or an alert must not wait: APNs delivers priority 5
+      // "when it suits the phone", and a locked phone kept showing the previous phase.
+      "apns-priority": b.alert === true || b.urgent === true || event !== "update" ? "10" : "5",
       "apns-topic": `${bundle()}.push-type.liveactivity`,
       "apns-expiration": String(t + 120),
     },

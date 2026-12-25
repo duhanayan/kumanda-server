@@ -24,7 +24,6 @@ import json
 import os
 import re
 import secrets
-import socket
 import ssl
 import subprocess
 import threading
@@ -340,6 +339,13 @@ LCU_CACHE_TTL = {
     "/lol-leaver-buster/v1/notifications": 10,
     "/lol-player-behavior/v1/ban": 10,
 }
+# "Nothing there" answers that are cached like an answer. For a player without a penalty the client answers 404 on
+# these two ("Restrictions not enabled", "Not found"), which is the normal case: as only 2xx answers were cached,
+# both were read again on every state build outside a game (two of the three requests of such a build).
+LCU_CACHE_404 = frozenset({
+    "/lol-leaver-buster/v1/ranked-restriction",
+    "/lol-player-behavior/v1/ban",
+})
 # With the client's event stream up, these are kept longer: an event for the resource (or one of LCU_INVALIDATE's
 # prefixes) drops the entry at once, so the TTL is only a safety net for a missed event. Without the stream only
 # LCU_CACHE_TTL applies (paths missing there are not cached at all), as before.
@@ -572,7 +578,7 @@ class LCU:
             _note_lcu(method, path, t0, status)
             if method != "GET":
                 self.clear_cache(keep=LCU_KEEP_LAST)  # the command changed state: the next read must be fresh
-            elif ttl and 200 <= status < 300:
+            elif ttl and (200 <= status < 300 or (status == 404 and path in LCU_CACHE_404)):
                 with self._get_lock:
                     if gen == self._cache_gen:
                         self._get_cache[(path, raw)] = (time.monotonic(), status, content)
@@ -1878,6 +1884,7 @@ def _partial_data():
 
 
 _live = {"key": None, "players": None}
+NO_BAN = -1  # a ban slot whose player banned nothing
 _last_bans = {"mine": [], "theirs": [], "time": 0, "game": None}
 BANS_MAX_AGE = 20 * 60  # s: bans without a game id are shown only this long after champ select
 
@@ -1888,9 +1895,19 @@ def record_bans(s):
     mine, theirs = [], []
     for group in s.get("actions", []):
         for a in group:
-            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
-                (mine if a.get("actorCellId") in my_cells else theirs).append(a["championId"])
+            if a.get("type") == "ban":
+                (mine if a.get("actorCellId") in my_cells else theirs).append(ban_slot(a))
     _last_bans.update(mine=mine, theirs=theirs, time=time.time(), game=s.get("gameId") or None)
+
+
+def ban_slot(a):
+    """What one ban action shows in its slot: the champion id, NO_BAN when the player banned nothing (the turn is over
+    without a champion), 0 while the turn is still open. One value per ban action, in the client's order, so a slot
+    never moves: with only the banned champions in the list a skipped ban shifted every later one a slot to the left."""
+    if not a.get("completed"):
+        return 0
+    cid = a.get("championId") or 0
+    return cid if cid > 0 else NO_BAN
 
 
 def bans_for(key):
@@ -1901,7 +1918,8 @@ def bans_for(key):
             return None
     elif time.time() - _last_bans["time"] >= BANS_MAX_AGE:
         return None
-    return _last_bans["mine"], _last_bans["theirs"]
+    # The analysis lists banned champions only (apps up to 1.7.2 draw an icon for every entry).
+    return [c for c in _last_bans["mine"] if c > 0], [c for c in _last_bans["theirs"] if c > 0]
 
 
 class LiveClient:
@@ -3209,6 +3227,11 @@ _game_loaded = False   # game start seen once in this match: no more event list 
 GAME_TIME_REFRESH = 30.0  # s
 _game_clock = {"time": None, "at": 0.0}
 _game_id = None  # the match the values above belong to (gameflow session gameId)
+# One thread at a time reads and changes the four values above. State builds run in several threads (held phone
+# requests, auto mode, the analysis loop) and can disagree about the phase for a moment when a match starts or ends:
+# without the lock, one build's reset (not in a game) could land between another's "the timer is set" and its use of
+# the timer, and that /api/state answered 500 (found by a stress run, 2026-12-25). Reentrant: game_status resets.
+_game_lock = threading.RLock()
 
 
 def _live_json(path):
@@ -3218,12 +3241,13 @@ def _live_json(path):
 def reset_loading_timer():
     """Resets the timer for the next loading screen after leaving the game phase."""
     global _loading_since, _game_loaded, _game_id
-    if _loading_since is not None or _game_loaded:
-        LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
-    _loading_since = None
-    _game_loaded = False
-    _game_clock.update(time=None, at=0.0)
-    _game_id = None
+    with _game_lock:
+        if _loading_since is not None or _game_loaded:
+            LIVE_CLIENT.close()  # the match is over: do not keep a connection to its service
+        _loading_since = None
+        _game_loaded = False
+        _game_clock.update(time=None, at=0.0)
+        _game_id = None
 
 
 def game_started(events, game_time):
@@ -3252,6 +3276,11 @@ def game_status(game_id=None):
 
     Note: no local source gives the loading percentage (Riot does not share it); instead
     the time spent on the loading screen (`loadingSeconds`) is sent."""
+    with _game_lock:
+        return _game_status(game_id)
+
+
+def _game_status(game_id):
     global _loading_since, _game_loaded, _game_id
     if game_id and game_id != _game_id:
         if _game_id is not None:
@@ -4611,7 +4640,10 @@ def hello():
 def hello_icon():
     """Profile icon of the signed-in player (only that; no keyless access to other images)."""
     s = hello_summoner()
-    return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+    try:
+        return asset(f"/lol-game-data/assets/v1/profile-icons/{s['icon']}.jpg") if s and s["icon"] else None
+    except LCUOffline:
+        return None  # the client closed between the two reads: no image, like a closed client (not a 500)
 
 
 # Set by the desktop app (kumanda_update.Updater); None when run from source.

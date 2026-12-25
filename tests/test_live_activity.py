@@ -89,6 +89,18 @@ class LiveActivityTest(unittest.TestCase):
                     timer={"phase": "BAN_PICK", "adjustedTimeLeftInPhase": 29000, "internalNowInEpochMs": self.now * 1000})
         self.assertIsNone(self.up("ChampSelect", session=s))
 
+    def test_loading_screen_is_its_own_step(self):
+        import kumanda_push_events as ev
+        self.assertIsNone(self.up(ev.LOADING), "a desktop started while the game loads shows nothing")
+        self.up("Matchmaking", search={"timeInQueue": 42})
+        self.up("ChampSelect", session=session([{"id": 2, "type": "pick", "isInProgress": True}], champion=103))
+        kind, st = self.up(ev.LOADING)
+        self.assertEqual((kind, st["phase"], st["champion"], st["since"]), ("update", "loading", "Ahri", self.now - 42))
+        self.assertNotIn("deadline", st)
+        self.assertIsNone(self.up(ev.LOADING), "nothing changes while it loads")
+        kind, st = self.up("InProgress")
+        self.assertEqual((kind, st["phase"], st["champion"]), ("end", "started", "Ahri"))
+
     def test_missing_session_keeps_state(self):
         self.up("Matchmaking")
         self.assertIsNone(self.up("ChampSelect", session=None))
