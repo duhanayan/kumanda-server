@@ -190,7 +190,7 @@ content state (`kumanda_live_activity.py`) and sends it only when something visi
 ```
 
 Game start ends the activity with `phase: "started"`: a phone in the background first gets an update with an alert
-(`PUSH_GAME_START_*`, default sound; an end event can't carry an alert), then `event: end` dismissed after 60 s. A phone
+(`PUSH_GAME_START_*`, default sound; an end event can't carry an alert), then, 3 s later so that the alert stays readable in the Dynamic Island, `event: end` dismissed after 60 s. A phone
 in the foreground gets only the end (the app shows it itself); an app that never reported its state (1.6.0) doesn't
 know `started` and gets the end with the last content. Lobby or the client closing ends the activity with the last
 content (`event: end`, dismissed after 30 s). Topic
