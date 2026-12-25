@@ -92,7 +92,10 @@ def normalize_registration(body):
     name = body.get("name")
     name = str(name).strip()[:64] if name else ""
     reg = {"platform": platform, "token": token, "env": env, "bundleId": bundle, "events": events, "name": name,
-           "liveActivity": body.get("liveActivity", True) is not False}
+           "liveActivity": body.get("liveActivity", True) is not False,
+           # The app knows the Live Activity phase "loading" (app 1.7.3 and later say so). An older widget shows a
+           # phase it does not know as "Champion select", so it never gets that phase.
+           "loadingPhase": body.get("loadingPhase") is True}
     state = body.get("appState")
     if state is not None:
         if state not in APP_STATES:
@@ -403,9 +406,12 @@ class PushService:
         self._activity_phase = phase
         started = kind == "end" and (state or {}).get("phase") == "started"
         last = self._activity_last
-        self._activity_last = dict(state) if kind == "update" and state else None
+        if phase != "loading":  # what an app without that phase last saw (it gets this at the end, see below)
+            self._activity_last = dict(state) if kind == "update" and state else None
         n = 0
         for dev in self.devices.all():
+            if phase == "loading" and not dev.get("loadingPhase"):
+                continue  # an app that does not know the loading step keeps its last state, as before
             if dev.get("platform") == "android":
                 n += self._activity_android(dev, kind, state, host, alert, started, urgent)
                 continue

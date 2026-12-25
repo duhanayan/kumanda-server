@@ -13,7 +13,7 @@
 export class FcmBadRequest extends Error {}
 
 const EVENTS = new Set(["ready_check", "ban_turn", "pick_turn", "push_test", "game_start"]);
-const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started"]);
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "loading", "started"]);
 
 /** FCM registration tokens: URL-safe text, ~150-200 characters today; no fixed format is documented. */
 export const isFcmToken = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_:\-]{100,4096}$/.test(v);

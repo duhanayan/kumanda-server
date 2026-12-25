@@ -53,6 +53,15 @@ Deno.test("activity: update with a validated content state", () => {
   assertEquals(JSON.parse(urgent.body).aps.alert, undefined);
 });
 
+Deno.test("activity: loading screen step, alert without auto text", () => {
+  const r = buildActivity({ token, env: "sandbox", event: "update", alert: true, urgent: true,
+    state: { phase: "loading", since: now - 90, queue: "Ranked Solo/Duo", champion: "Ahri", auto: true } }, now);
+  const aps = JSON.parse(r.body).aps;
+  assertEquals(aps["content-state"].phase, "loading");
+  assertEquals(aps.alert, { title: { "loc-key": "PUSH_GAME_LOADING_TITLE" }, body: { "loc-key": "PUSH_GAME_LOADING_BODY", "loc-args": ["0"] } });
+  assertEquals(r.headers["apns-priority"], "10");
+});
+
 Deno.test("activity: alert only for phases that need the player", () => {
   const found = JSON.parse(buildActivity({ token, env: "sandbox", event: "update", alert: true,
     state: { phase: "found", since: now, deadline: now + 10 } }, now).body).aps;

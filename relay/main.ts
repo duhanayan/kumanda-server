@@ -33,13 +33,15 @@ const LOC: Record<string, [string, string, string]> = {
 };
 const CATEGORIES: Record<string, string> = { ready_check: "READY_CHECK", ban_turn: "TURN", pick_turn: "TURN" };
 // Live Activity phases (KumandaActivityAttributes.ContentState.phase in the iOS widget extension).
-const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "started"]);
-// Live Activity alerts per phase: [title, body, body in auto mode]. "started" (game started) has no auto text.
+const PHASES = new Set(["queue", "found", "accepted", "ban", "pick", "waiting", "locked", "finalizing", "loading", "started"]);
+// Live Activity alerts per phase: [title, body, body in auto mode]. "started" (game started) and "loading" (loading
+// screen, apps from 1.7.3) have no auto text.
 const ACTIVITY_LOC: Record<string, [string, string, string]> = {
   found: LOC.ready_check,
   ban: LOC.ban_turn,
   pick: LOC.pick_turn,
   started: LOC.game_start,
+  loading: ["PUSH_GAME_LOADING_TITLE", "PUSH_GAME_LOADING_BODY", "PUSH_GAME_LOADING_BODY"],
 };
 
 export class BadRequest extends Error {}

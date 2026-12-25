@@ -164,7 +164,9 @@ def build_headers(event, dedupe, bundle_id, jwt, expires_in, now=None):
 ACTIVITY_EVENTS = ("start", "update", "end")
 
 
-ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START"}
+ACTIVITY_ALERTS = {"found": "READY_CHECK", "ban": "BAN_TURN", "pick": "PICK_TURN", "started": "GAME_START",
+                   "loading": "GAME_LOADING"}
+NO_AUTO_TEXT = ("started", "loading")  # phases without a `_BODY_AUTO` text
 START_ALERT = {"title": {"loc-key": "PUSH_TEST_TITLE"}, "body": ""}  # "League Remote"
 STARTED_DISMISS = 60  # s: "Game started" stays on the lock screen this long
 
@@ -190,7 +192,8 @@ def build_activity_payload(event, state, host="", now=None, alert=False, dismiss
         deadline = state.get("deadline")
         left = max(0, int(deadline) - t) if isinstance(deadline, (int, float)) else 0
         started = state.get("phase") == "started"
-        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not started else f"PUSH_{name}_BODY"
+        no_auto = state.get("phase") in NO_AUTO_TEXT
+        body = f"PUSH_{name}_BODY_AUTO" if state.get("auto") and not no_auto else f"PUSH_{name}_BODY"
         aps["alert"] = {"title": {"loc-key": f"PUSH_{name}_TITLE"}, "body": {"loc-key": body, "loc-args": [str(left)]}}
         if started:
             aps["alert"]["sound"] = "default"  # no separate push for game start: the activity plays the sound

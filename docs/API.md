@@ -102,6 +102,8 @@ Each event plays a sound bundled in the iPhone app: `ready_check` and `push_test
 ```
 
 - `liveActivity` (default `true`): the phone wants the Live Activity (Lock Screen / Dynamic Island).
+- `loadingPhase` (default `false`): the app knows the activity phase `loading` (loading screen). Only such phones get
+  it; for the others the last champion select state stays until `started`.
   `activityToken`: push token of the Live Activity that is running now (update/end); `activityStartToken`:
   push-to-start token (iOS 17.2+), used once per queue to start the activity when the app isn't running.
   Both optional, 32–200 hex characters; omitted or empty clears them. The phone re-registers when either changes.
@@ -181,7 +183,7 @@ While a device has an activity token, the autopilot loop (1 s) turns each client
 content state (`kumanda_live_activity.py`) and sends it only when something visible changes:
 
 ```jsonc
-{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing" | "started",
+{"phase": "queue" | "found" | "accepted" | "ban" | "pick" | "waiting" | "locked" | "finalizing" | "loading" | "started",
  "since": 1765000000,      // epoch s: when the queue started (stopwatch)
  "deadline": 1765000030,   // epoch s, optional: end of the accept timer / champ-select timer
  "queue": "Ranked Solo/Duo", "champion": "Ahri", "auto": false}

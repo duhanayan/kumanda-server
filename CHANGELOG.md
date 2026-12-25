@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The loading screen has its own step on the phone:** when champion select is over and the game loads, the Live Activity (iPhone) and the live notification (Android) say "Loading screen" and the phone lights up, instead of keeping "Locked in" from champion select. "Game started" still comes when the match really begins. Needs the phone app 1.7.3 or newer and the updated push relay; older apps keep the last champion select step as before.
 - **The lock screen keeps up with champion select:** on a locked phone the Live Activity (iPhone) and the live notification (Android) could keep showing the previous step, for example "Your pick" with a running countdown after the pick was locked, or "Match found" after accepting. Updates that only moved to another step were sent at low priority, which a locked phone may show late or never. Every new step is now sent at once; only a moved timer inside the same step may wait. Needs the updated push relay.
 
 ## 1.7.4 - 2026-12-24

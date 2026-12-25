@@ -108,6 +108,22 @@ class RelayServiceTest(unittest.TestCase):
         self.assertEqual(sent, [("pick", True, True), ("pick", False, False), ("locked", True, False),
                                 ("locked", False, False), ("finalizing", True, False), ("waiting", True, False)])
 
+    def test_loading_step_only_for_apps_that_know_it(self):
+        st = {"phase": "locked", "since": 1, "queue": "Q", "champion": "Ahri", "auto": True}
+        loading = dict(st, phase="loading")
+        self.reg(activityToken=ACT)  # an app that does not say it knows the phase
+        self.svc.activity(("update", st))
+        self.assertEqual(self.svc.activity(("update", loading)), 0)
+        self.assertEqual([b["state"]["phase"] for _, b in self.relays[0].calls], ["locked"])
+        self.reg(activityToken=ACT, loadingPhase=True)
+        self.svc.activity(("update", st))
+        self.assertEqual(self.svc.activity(("update", loading)), 1)
+        body = self.relays[0].calls[-1][1]
+        self.assertEqual((body["state"]["phase"], body.get("alert"), body.get("urgent")), ("loading", True, True))
+        p = apns.build_activity_payload("update", loading, now=100, alert=True)
+        self.assertEqual(p["aps"]["alert"]["body"]["loc-key"], "PUSH_GAME_LOADING_BODY", "no auto text for it")
+        self.assertNotIn("sound", p["aps"]["alert"])
+
     def test_android_first_update_of_a_cycle_is_urgent(self):
         self.svc.devices.register(push.normalize_registration(
             {"platform": "android", "token": "f" * 140, "appState": "background"}))
