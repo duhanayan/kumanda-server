@@ -48,6 +48,33 @@ class GameStatusTest(unittest.TestCase):
         self.assertEqual(server.game_status(), {"loaded": True, "gameTime": 12})
 
 
+    def test_a_reset_from_another_thread_waits_for_the_status_being_built(self):
+        # State builds run in several threads and can disagree about the phase when a match ends: one resets the
+        # loading timer while another, in the game phase, is asking the game's data service. That one then
+        # subtracted from an emptied timer and /api/state answered 500.
+        import threading
+        asking, go = threading.Event(), threading.Event()
+
+        def slow(path):
+            asking.set()
+            go.wait(5)
+            return {"gameTime": 0.0} if path == "gamestats" else {"Events": []}
+        server._live_json = slow
+        result = []
+        builder = threading.Thread(target=lambda: result.append(server.game_status(111)))
+        builder.start()
+        self.assertTrue(asking.wait(5))
+        resetter = threading.Thread(target=server.reset_loading_timer)
+        resetter.start()
+        resetter.join(0.2)
+        self.assertTrue(resetter.is_alive(), "the reset waits for the build in progress")
+        go.set()
+        builder.join(5)
+        resetter.join(5)
+        self.assertEqual(result[0]["loaded"], False)
+        self.assertGreaterEqual(result[0]["loadingSeconds"], 0)
+        self.assertIsNone(server._loading_since, "the reset ran afterwards")
+
     def test_a_new_match_starts_over(self):
         # A game process left from an earlier match answered with its own clock on the kept connection.
         closed = []
