@@ -1215,18 +1215,27 @@ class ChampSelectCombosTest(Base, StateShape):
         self.check_champ_select(out)
         return out
 
+    def test_ban_slot_values(self):
+        """One value per ban action: the champion, -1 for a ban that ended without a champion (0 or -1 from the
+        client), 0 while the turn is open."""
+        self.assertEqual([server.ban_slot(a) for a in (
+            act(1, "ban", 0, completed=True, champion=103), act(2, "ban", 1, completed=True, champion=0),
+            act(3, "ban", 2, completed=True, champion=-1), act(4, "ban", 3, True, champion=22), act(5, "ban", 4))],
+            [103, -1, -1, 0, 0])
+
     def test_blind_vs_draft_bans(self):
         blind = [[act(1, "pick", 0, True)], [act(2, "pick", 5)]]
         draft = [[act(10, "ban", 0, completed=True, champion=103), act(11, "ban", 5, completed=True, champion=22),
                   act(12, "ban", 1, completed=True, champion=-1)], [act(1, "pick", 0, True)]]
+        # A player who banned nothing keeps the slot (-1), so the bans after it do not move a slot to the left.
         for name, actions, has_bans, mine, theirs in (("blind", blind, False, [], []),
-                                                      ("draft", draft, True, [103], [22])):
+                                                      ("draft", draft, True, [103, -1], [22])):
             with self.subTest(mode=name):
                 s = cs_session(actions=actions, myTeam=[mate(0), mate(1)], theirTeam=[mate(5)])
                 out = self.cs(s)
                 self.assertEqual(out["hasBans"], has_bans)
                 self.assertEqual((out["bansMine"], out["bansTheirs"]), (mine, theirs))
-                self.assertEqual(out["bans"], mine + theirs)
+                self.assertEqual(out["bans"], [c for c in mine + theirs if c > 0])
                 self.assertEqual(out["myAction"]["type"], "pick")
                 self.assertEqual(out["currentActionType"], "pick")
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A skipped ban keeps its place:** when a player banned nothing, that ban was left out of the list sent to the phone, so every later ban moved one slot to the left and the phone showed the bans in the wrong order. Each ban slot now has its own value (the champion, "no ban", or still open), in the client's order.
+
 ## 1.7.4 - 2026-12-24
 
 - **Opening the window from the tray no longer freezes the app (Windows):** clicking the tray icon, or starting League Remote again while it was hidden, could leave the window white and the app not answering the phone for a minute or longer. The tray changed the window from its own thread at the moment the window was waiting for the app, and the two blocked each other. The window is now shown by its own thread and the tray does not wait for it.

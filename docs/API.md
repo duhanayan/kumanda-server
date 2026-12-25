@@ -395,7 +395,9 @@ the window starts asking. Keep-awake also runs at once on a game phase event.
                    "name": "…"|"",     // name only if the client shows it; hidden (HIDDEN) names are always ""
                    "bot": bool}],      // if the client explicitly reports a bot (isHumanoid / visible player without an account)
                                      // Without a name the app shows "Bot" or, by theirTeam order, "Enemy 1", "Enemy 2"…
-    "bans": [championId], "bansMine": [...], "bansTheirs": [...],
+    "bans": [championId],            // banned champions of both teams (ids above 0 only)
+    "bansMine": [...], "bansTheirs": [...],  // one value per ban slot of the team, in the client's order: a champion id,
+                                     // -1 = the player banned nothing, 0 = that ban is still open
     "myChampionId", "myPosition", "spells": [4, 14], "skinId", "skinSelectable",
     "timerPhase": "PLANNING"|"BAN_PICK"|"FINALIZATION", "timeLeft": 24, "timeTotal": 30,
     "currentActionType": "ban"|"pick"|null,  // type of the actions currently in progress (not completed); null during planning

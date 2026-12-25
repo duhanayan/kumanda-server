@@ -1878,6 +1878,7 @@ def _partial_data():
 
 
 _live = {"key": None, "players": None}
+NO_BAN = -1  # a ban slot whose player banned nothing
 _last_bans = {"mine": [], "theirs": [], "time": 0, "game": None}
 BANS_MAX_AGE = 20 * 60  # s: bans without a game id are shown only this long after champ select
 
@@ -1888,9 +1889,19 @@ def record_bans(s):
     mine, theirs = [], []
     for group in s.get("actions", []):
         for a in group:
-            if a.get("type") == "ban" and a.get("completed") and (a.get("championId") or 0) > 0:
-                (mine if a.get("actorCellId") in my_cells else theirs).append(a["championId"])
+            if a.get("type") == "ban":
+                (mine if a.get("actorCellId") in my_cells else theirs).append(ban_slot(a))
     _last_bans.update(mine=mine, theirs=theirs, time=time.time(), game=s.get("gameId") or None)
+
+
+def ban_slot(a):
+    """What one ban action shows in its slot: the champion id, NO_BAN when the player banned nothing (the turn is over
+    without a champion), 0 while the turn is still open. One value per ban action, in the client's order, so a slot
+    never moves: with only the banned champions in the list a skipped ban shifted every later one a slot to the left."""
+    if not a.get("completed"):
+        return 0
+    cid = a.get("championId") or 0
+    return cid if cid > 0 else NO_BAN
 
 
 def bans_for(key):
@@ -1901,7 +1912,8 @@ def bans_for(key):
             return None
     elif time.time() - _last_bans["time"] >= BANS_MAX_AGE:
         return None
-    return _last_bans["mine"], _last_bans["theirs"]
+    # The analysis lists banned champions only (apps up to 1.7.2 draw an icon for every entry).
+    return [c for c in _last_bans["mine"] if c > 0], [c for c in _last_bans["theirs"] if c > 0]
 
 
 class LiveClient:
